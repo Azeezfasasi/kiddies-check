@@ -9,6 +9,10 @@ import Student from "@/app/server/models/Student";
 import { connectDB } from "@/utils/db";
 import mongoose from "mongoose";
 import { isAcademicAdmin } from "@/utils/roles";
+import { canEditFeedbackEntry, withEditFlags } from "@/app/server/lib/feedbackPermissions";
+
+
+const cleanText = (value) => (typeof value === "string" ? value.trim() : undefined);
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -65,21 +69,28 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
       return Response.json({ error: "Feedback not found" }, { status: 404 });
     }
 
-    // Only author or admin can update
-    if (feedback.author.toString() !== userId) {
-      const user = await User.findById(userId);
-      if (!isAcademicAdmin(user.role)) {
-        return Response.json({ error: "Unauthorized to update this feedback" }, { status: 403 });
-      }
+    const user = await User.findById(userId);
+    if (!(await canEditFeedbackEntry(user, feedback.author, feedback.student, schoolId))) {
+      return Response.json({ error: "You can only edit feedback you wrote or feedback on your own students" }, { status: 403 });
     }
+
+    const newTitle = cleanText(title);
+    const newComment = cleanText(comment);
+    if (newTitle === "" || newComment === "") {
+      return Response.json({ error: "Title and comment can't be empty" }, { status: 400 });
+    }
+
+    const textChanged =
+      (newTitle !== undefined && newTitle !== feedback.title) || (newComment !== undefined && newComment !== feedback.comment);
 
     const updatedFeedback = await Feedback.findByIdAndUpdate(
       id,
       {
-        ...(title && { title }),
-        ...(comment && { comment }),
+        ...(newTitle && { title: newTitle }),
+        ...(newComment && { comment: newComment }),
         ...(category && { category }),
         ...(rating !== undefined && { rating }),
+        ...(textChanged && { editedAt: new Date() }),
         updatedAt: new Date(),
       },
       { new: true }
@@ -87,7 +98,7 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
       .populate('replies.author', 'firstName lastName avatar role');
 
     return Response.json(
-      { message: "Feedback updated successfully", feedback: updatedFeedback },
+      { message: "Feedback updated successfully", feedback: (await withEditFlags([updatedFeedback], user, schoolId))[0] },
       { status: 200 }
     );
   } catch (error) {
@@ -194,10 +205,42 @@ async function patchHandler(req: NextRequest, { params }: { params: Promise<{ id
       }
 
       const updatedFeedback = await Feedback.findById(id)
+        .populate('author', 'firstName lastName avatar role')
         .populate('replies.author', 'firstName lastName avatar role');
 
       return Response.json(
-        { message: "Reply added successfully", feedback: updatedFeedback },
+        { message: "Reply added successfully", feedback: (await withEditFlags([updatedFeedback], user, schoolId))[0] },
+        { status: 200 }
+      );
+    }
+
+    if (action === 'edit-reply') {
+      const replyId = reply?.id;
+      const newComment = cleanText(reply?.comment);
+      if (!replyId || !newComment) {
+        return Response.json({ error: "Reply id and comment are required" }, { status: 400 });
+      }
+
+      const existingReply = feedback.replies.id(replyId);
+      if (!existingReply) {
+        return Response.json({ error: "Reply not found" }, { status: 404 });
+      }
+      if (!(await canEditFeedbackEntry(user, existingReply.author, feedback.student, schoolId))) {
+        return Response.json({ error: "You can only edit replies you wrote or replies on your own students" }, { status: 403 });
+      }
+
+      if (existingReply.comment !== newComment) {
+        existingReply.comment = newComment;
+        existingReply.editedAt = new Date();
+        await feedback.save();
+      }
+
+      const updatedFeedback = await Feedback.findById(id)
+        .populate('author', 'firstName lastName avatar role')
+        .populate('replies.author', 'firstName lastName avatar role');
+
+      return Response.json(
+        { message: "Reply updated successfully", feedback: (await withEditFlags([updatedFeedback], user, schoolId))[0] },
         { status: 200 }
       );
     }
