@@ -37,6 +37,7 @@ import "./ProspectiveStudent";
 import "./PupilEffort";
 import "./Quote";
 import "./ReportCard";
+import "./ReportCardSettings";
 import "./School";
 import "./SchoolMember";
 import "./Services";

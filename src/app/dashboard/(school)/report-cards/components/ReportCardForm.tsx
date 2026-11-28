@@ -7,7 +7,10 @@ import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
 import NurseryReportCard from "@/components/dashboard-components/report-cards/NurseryReportCard";
 import PrimaryReportCard from "@/components/dashboard-components/report-cards/PrimaryReportCard";
+import ScaledPreview from "@/components/dashboard-components/report-cards/ScaledPreview";
+import { Eye, X } from "lucide-react";
 import { Commet } from "react-loading-indicators";
+import { NURSERY_QUESTIONS, fieldOn, groupOn, resolveTypeConfig, visibleRatingRows, type TypeConfig } from "@/utils/reportCardConfig";
 import type { Loose } from "@/types/loose";
 
 const nurseryTemplate = {
@@ -35,31 +38,6 @@ const primaryTemplate = {
   footer: {},
 };
 
-const defaultNurseryQuestions = [
-  { type: "section", label: "SOCIAL AND EMOTIONAL LEARNING" },
-  { type: "question", label: "Adjusting to Nur. Experiments?" },
-  { type: "question", label: "Get along with other?" },
-  { type: "question", label: "Very Shy?" },
-  { type: "question", label: "Fights Often?" },
-  { type: "question", label: "Ready to share with others" },
-  { type: "question", label: "Considerate to others" },
-  { type: "question", label: "Self Confident?" },
-  { type: "question", label: "Punctual?" },
-  { type: "question", label: "Cross Motor Skills - throwing balls, running, jumping, climbing?" },
-  { type: "question", label: "Participate in mutual work e.g gardening?" },
-  { type: "question", label: "Physical defects - easily fatigued?" },
-  { type: "subsection", label: "Language Learning" },
-  { type: "question", label: "Skill in listening and understanding spoken language skills" },
-  { type: "section", label: "INTELLECTUAL DEVELOPMENT" },
-  { type: "question", label: "Able to solve problems" },
-  { type: "question", label: "Able to seek relationships" },
-  { type: "question", label: "Able to extend his experience" },
-  { type: "question", label: "Able to gain information" },
-  { type: "section", label: "PHYSICAL DEVELOPMENT" },
-  { type: "question", label: "Fine Motor Skills - handling small toys, drawing, crayon, writing" },
-  { type: "question", label: "Attention Span" },
-  { type: "question", label: "Personal Attractiveness Neatness - Clothes, Shoes, Hair, Teeth, Nails Skin" },
-];
 
 const defaultPrimarySubjects = [
   "English Language",
@@ -129,11 +107,27 @@ export default function ReportCardForm({ title, description, submitLabel, initia
       : nurseryTemplate
   );
   const [notes, setNotes] = useState(initialCard?.notes || "");
+  // Full-screen preview on phones and tablets
+  const [previewOpen, setPreviewOpen] = useState(false);
+
+  useEffect(() => {
+    if (!previewOpen) return;
+    const close = (e: KeyboardEvent) => e.key === "Escape" && setPreviewOpen(false);
+    document.addEventListener("keydown", close);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", close);
+      document.body.style.overflow = overflow;
+    };
+  }, [previewOpen]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [studentsLoading, setStudentsLoading] = useState(false);
   const [syncingAssessments, setSyncingAssessments] = useState(false);
   const [school, setSchool] = useState(null);
+  // The school's report card settings (create), or the card's own saved setup (edit)
+  const [schoolSettings, setSchoolSettings] = useState<Record<string, TypeConfig> | null>(null);
   const [academicSessions, setAcademicSessions] = useState([]);
   const previewRef = useRef(null);
 
@@ -148,7 +142,7 @@ export default function ReportCardForm({ title, description, submitLabel, initia
     const loadData = async () => {
       setLoading(true);
       try {
-        const [classesRes, schoolRes, calendarRes] = await Promise.all([
+        const [classesRes, schoolRes, settingsRes, calendarRes] = await Promise.all([
           fetch(`/api/teacher/classes?schoolId=${schoolId}`, {
             headers: {
               "x-user-id": user?._id || localStorage.getItem("userId") || "",
@@ -161,6 +155,9 @@ export default function ReportCardForm({ title, description, submitLabel, initia
               Authorization: token ? `Bearer ${token}` : "",
             },
           }),
+          fetch(`/api/report-cards/settings?schoolId=${schoolId}`, {
+            headers: { Authorization: token ? `Bearer ${token}` : "" },
+          }),
           fetch(`/api/admin/academic-calendar`, {
             headers: { Authorization: token ? `Bearer ${token}` : "" },
           }),
@@ -168,6 +165,8 @@ export default function ReportCardForm({ title, description, submitLabel, initia
         const classesData = await classesRes.json();
         const schoolData = await schoolRes.json();
         const calendarData = await calendarRes.json();
+        const settingsData = await settingsRes.json().catch(() => null);
+        if (settingsData?.success && settingsData.settings) setSchoolSettings(settingsData.settings);
 
         if (classesData?.classes) setClasses(classesData.classes);
         if (schoolData?.success && schoolData.school) {
@@ -232,7 +231,7 @@ export default function ReportCardForm({ title, description, submitLabel, initia
 
   useEffect(() => {
     if (cardType === "nursery") {
-      setFormData((prev) => ({ ...nurseryTemplate, ...prev, ratingData: prev.ratingData?.length ? prev.ratingData : defaultNurseryQuestions.map((q) => ({ ...q, rating: 0 })), generalComments: prev.generalComments?.length ? prev.generalComments : ["", "", ""] }));
+      setFormData((prev) => ({ ...nurseryTemplate, ...prev, ratingData: prev.ratingData?.length ? prev.ratingData : NURSERY_QUESTIONS.map((q) => ({ ...q, rating: 0 })), generalComments: prev.generalComments?.length ? prev.generalComments : ["", "", ""] }));
     } else {
       const subjectRows = schoolSubjects.length
         ? schoolSubjects.map((s) => ({ subjectId: s._id, subject: s.name, continuousAssess: "", testScore: "", total: "" }))
@@ -261,6 +260,12 @@ export default function ReportCardForm({ title, description, submitLabel, initia
     // Rebuild subject rows whenever the class's subject list changes, not on every formData edit.
      
   }, [cardType, schoolSubjects, isEdit]);
+
+  const fieldConfig: TypeConfig | null = useMemo(() => {
+    if (isEdit) return initialCard?.fieldConfig ? resolveTypeConfig(initialCard.cardType, initialCard.fieldConfig) : null;
+    return resolveTypeConfig(cardType, schoolSettings?.[cardType]);
+  }, [isEdit, initialCard, cardType, schoolSettings]);
+  const on = (group: string, field?: string) => (field ? fieldOn(fieldConfig, group, field) : groupOn(fieldConfig, group));
 
   const selectedStudent = useMemo(() => students.find((student) => student._id === selectedStudentId) || null, [selectedStudentId, students]);
   const selectedClass = useMemo(() => classes.find((classItem) => classItem._id === selectedClassId) || null, [selectedClassId, classes]);
@@ -434,7 +439,7 @@ export default function ReportCardForm({ title, description, submitLabel, initia
         cardType,
         term: formData.term,
         academicYear: formData.academicYear,
-        nurseryData: cardType === "nursery" ? formData : null,
+        nurseryData: cardType === "nursery" ? { ...formData, ratingData: visibleRatingRows(formData.ratingData || [], fieldConfig) } : null,
         primaryData: cardType === "primary" ? formData : null,
         secondaryData: cardType === "secondary" ? formData : null,
         notes,
@@ -449,6 +454,33 @@ export default function ReportCardForm({ title, description, submitLabel, initia
 
   const schoolName = school?.name || user?.schoolName || user?.school || localStorage.getItem("schoolName") || "School Name";
   const schoolLogo = school?.logo || user?.schoolLogo || localStorage.getItem("schoolLogo") || "";
+
+  const previewCard =
+    cardType === "nursery" ? (
+      <NurseryReportCard
+        data={formData}
+        studentName={selectedStudent ? `${selectedStudent.firstName || ""} ${selectedStudent.lastName || ""}`.trim() : ""}
+        className={selectedClass?.name || formData.className || ""}
+        teacher={formData.teacher}
+        term={formData.term}
+        academicYear={formData.academicYear}
+        schoolName={schoolName}
+        schoolLogo={schoolLogo}
+        config={fieldConfig}
+      />
+    ) : (
+      <PrimaryReportCard
+        data={formData}
+        studentName={selectedStudent ? `${selectedStudent.firstName || ""} ${selectedStudent.lastName || ""}`.trim() : ""}
+        className={selectedClass?.name || formData.className || ""}
+        teacher={formData.teacher}
+        term={formData.term}
+        academicYear={formData.academicYear}
+        schoolName={schoolName}
+        schoolLogo={schoolLogo}
+        config={fieldConfig}
+      />
+    );
 
   if (loading) {
     return (
@@ -509,12 +541,14 @@ export default function ReportCardForm({ title, description, submitLabel, initia
             </div>
           </div>
 
+          {on("details", "teacher") && (
           <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
             <div>
               <label className="mb-2 block text-sm font-medium text-gray-700">Teacher / Observer</label>
               <input value={formData.teacher || ""} onChange={(e) => handleChange("teacher", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
             </div>
           </div>
+          )}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
@@ -544,23 +578,42 @@ export default function ReportCardForm({ title, description, submitLabel, initia
 
           {cardType === "nursery" ? (
             <div className="space-y-4">
+              {on("ratings") && (
               <div className="rounded-xl border border-gray-200 p-3 sm:p-4">
                 <h2 className="mb-3 text-lg font-semibold text-gray-800">Ratings</h2>
                 <div className="space-y-2">
-                  {formData.ratingData?.map((item, index) => (
-                    <div key={`${item.label}-${index}`} className="flex flex-col gap-2 rounded-lg border border-gray-200 p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-                      <span className="text-sm text-gray-700">{item.label}</span>
-                      <select value={item.rating || 0} onChange={(e) => handleNurseryRatingChange(index, Number(e.target.value))} className="w-full rounded-lg border border-gray-300 px-3 py-2 sm:w-auto">
-                        <option value={0}>Excellent</option>
-                        <option value={1}>Good</option>
-                        <option value={2}>Fair</option>
-                        <option value={3}>Poor</option>
-                      </select>
-                    </div>
-                  ))}
+                  {(() => {
+                    const visible = new Set(visibleRatingRows(formData.ratingData || [], fieldConfig));
+                    return formData.ratingData?.map((item, index) => {
+                      if (!visible.has(item)) return null;
+                      if (item.type === "section" || item.type === "subsection") {
+                        return (
+                          <h3
+                            key={`${item.label}-${index}`}
+                            className={`pt-2 text-sm text-gray-800 ${item.type === "section" ? "font-bold uppercase tracking-wide" : "font-semibold italic"}`}
+                          >
+                            {item.label}
+                          </h3>
+                        );
+                      }
+                      return (
+                        <div key={`${item.label}-${index}`} className="flex flex-col gap-2 rounded-lg border border-gray-200 p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                          <span className="text-sm text-gray-700">{item.label}</span>
+                          <select value={item.rating || 0} onChange={(e) => handleNurseryRatingChange(index, Number(e.target.value))} className="w-full rounded-lg border border-gray-300 px-3 py-2 sm:w-auto">
+                            <option value={0}>Excellent</option>
+                            <option value={1}>Good</option>
+                            <option value={2}>Fair</option>
+                            <option value={3}>Poor</option>
+                          </select>
+                        </div>
+                      );
+                    });
+                  })()}
                 </div>
               </div>
+              )}
 
+              {on("generalComments") && (
               <div className="rounded-xl border border-gray-200 p-3 sm:p-4">
                 <h2 className="mb-3 text-lg font-semibold text-gray-800">General Comments</h2>
                 {formData.generalComments?.map((comment, index) => (
@@ -571,101 +624,109 @@ export default function ReportCardForm({ title, description, submitLabel, initia
                   }} className="mb-3 w-full rounded-lg border border-gray-300 px-3 py-2" rows={2} />
                 ))}
               </div>
+              )}
             </div>
           ) : (
             <div className="space-y-4">
+              {on("attendance") && (
               <div className="rounded-xl border border-gray-200 p-3 sm:p-4">
                 <h2 className="mb-3 text-lg font-semibold text-gray-800">Attendance</h2>
-                {formData.attendance?.map((row, index) => (
+                {formData.attendance?.map((row, index) => !on("attendance", `row${index}`) ? null : (
                   <div key={row.label} className="mb-3 grid gap-2 rounded-lg border border-gray-100 p-2 sm:mb-2 sm:grid-cols-2 sm:border-0 sm:p-0 md:grid-cols-4">
                     <div className="sm:col-span-2 md:col-span-1">
                       <label className="mb-1 block text-xs font-medium text-gray-600">Criteria</label>
                       <input value={row.label} onChange={(e) => { const next = [...formData.attendance]; next[index].label = e.target.value; handleChange("attendance", next); }} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
                     </div>
-                    <div>
+                    {on("attendance", "school") && <div>
                       <label className="mb-1 block text-xs font-medium text-gray-600">School</label>
                       <input value={row.school} onChange={(e) => { const next = [...formData.attendance]; next[index].school = e.target.value; handleChange("attendance", next); }} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
-                    </div>
-                    <div>
+                    </div>}
+                    {on("attendance", "sports") && <div>
                       <label className="mb-1 block text-xs font-medium text-gray-600">Sports</label>
                       <input value={row.sports} onChange={(e) => { const next = [...formData.attendance]; next[index].sports = e.target.value; handleChange("attendance", next); }} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
-                    </div>
-                    <div>
+                    </div>}
+                    {on("attendance", "activities") && <div>
                       <label className="mb-1 block text-xs font-medium text-gray-600">Activities</label>
                       <input value={row.activities} onChange={(e) => { const next = [...formData.attendance]; next[index].activities = e.target.value; handleChange("attendance", next); }} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
-                    </div>
+                    </div>}
                   </div>
                 ))}
               </div>
+              )}
 
+              {on("conduct") && (
               <div className="rounded-xl border border-gray-200 p-3 sm:p-4">
                 <h2 className="mb-3 text-lg font-semibold text-gray-800">Conduct</h2>
                 <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
-                  <div>
+                  {on("conduct", "greenNumber") && <div>
                     <label className="mb-1 block text-xs font-medium text-gray-600">Green Number</label>
                     <input value={formData.conduct?.greenNumber || ""} onChange={(e) => handleChange("conduct.greenNumber", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
-                  </div>
-                  <div>
+                  </div>}
+                  {on("conduct", "redNumber") && <div>
                     <label className="mb-1 block text-xs font-medium text-gray-600">Red Number</label>
                     <input value={formData.conduct?.redNumber || ""} onChange={(e) => handleChange("conduct.redNumber", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
-                  </div>
-                  <div>
+                  </div>}
+                  {on("conduct", "greenDeed") && <div>
                     <label className="mb-1 block text-xs font-medium text-gray-600">Green Deed</label>
                     <input value={formData.conduct?.greenDeed || ""} onChange={(e) => handleChange("conduct.greenDeed", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
-                  </div>
-                  <div>
+                  </div>}
+                  {on("conduct", "redDeed") && <div>
                     <label className="mb-1 block text-xs font-medium text-gray-600">Red Deed</label>
                     <input value={formData.conduct?.redDeed || ""} onChange={(e) => handleChange("conduct.redDeed", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
-                  </div>
-                  <div className="sm:col-span-2">
+                  </div>}
+                  {on("conduct", "comments") && <div className="sm:col-span-2">
                     <label className="mb-1 block text-xs font-medium text-gray-600">Comments</label>
                     <textarea value={formData.conduct?.comments || ""} onChange={(e) => handleChange("conduct.comments", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" rows={2} />
-                  </div>
-                  <div className="sm:col-span-2">
+                  </div>}
+                  {on("conduct", "remarks") && <div className="sm:col-span-2">
                     <label className="mb-1 block text-xs font-medium text-gray-600">Remarks</label>
                     <textarea value={formData.conduct?.remarks || ""} onChange={(e) => handleChange("conduct.remarks", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" rows={2} />
-                  </div>
+                  </div>}
                 </div>
               </div>
+              )}
 
+              {on("physical") && (
               <div className="rounded-xl border border-gray-200 p-3 sm:p-4">
                 <h2 className="mb-3 text-lg font-semibold text-gray-800">Physical Development</h2>
                 <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
-                  <div>
+                  {on("physical", "height") && <div>
                     <label className="mb-1 block text-xs font-medium text-gray-600">Height (Start of Term)</label>
                     <input value={formData.physical?.heightStart || ""} onChange={(e) => handleChange("physical.heightStart", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
-                  </div>
-                  <div>
+                  </div>}
+                  {on("physical", "height") && <div>
                     <label className="mb-1 block text-xs font-medium text-gray-600">Height (End of Term)</label>
                     <input value={formData.physical?.heightEnd || ""} onChange={(e) => handleChange("physical.heightEnd", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
-                  </div>
-                  <div>
+                  </div>}
+                  {on("physical", "weight") && <div>
                     <label className="mb-1 block text-xs font-medium text-gray-600">Weight (Start of Term)</label>
                     <input value={formData.physical?.weightStart || ""} onChange={(e) => handleChange("physical.weightStart", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
-                  </div>
-                  <div>
+                  </div>}
+                  {on("physical", "weight") && <div>
                     <label className="mb-1 block text-xs font-medium text-gray-600">Weight (End of Term)</label>
                     <input value={formData.physical?.weightEnd || ""} onChange={(e) => handleChange("physical.weightEnd", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
-                  </div>
-                  <div>
+                  </div>}
+                  {on("physical", "illnessDays") && <div>
                     <label className="mb-1 block text-xs font-medium text-gray-600">Days Absent Due to Illness</label>
                     <input value={formData.physical?.illnessDays || ""} onChange={(e) => handleChange("physical.illnessDays", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
-                  </div>
-                  <div>
+                  </div>}
+                  {on("physical", "illnessNature") && <div>
                     <label className="mb-1 block text-xs font-medium text-gray-600">Nature of Illness</label>
                     <input value={formData.physical?.illnessNature || ""} onChange={(e) => handleChange("physical.illnessNature", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
-                  </div>
-                  <div>
+                  </div>}
+                  {on("physical", "cleanliness") && <div>
                     <label className="mb-1 block text-xs font-medium text-gray-600">Cleanliness Rating</label>
                     <input value={formData.physical?.cleanliness || ""} onChange={(e) => handleChange("physical.cleanliness", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
-                  </div>
-                  <div>
+                  </div>}
+                  {on("physical", "cleanlinessRemarks") && <div>
                     <label className="mb-1 block text-xs font-medium text-gray-600">Cleanliness Remarks</label>
                     <input value={formData.physical?.cleanlinessRemarks || ""} onChange={(e) => handleChange("physical.cleanlinessRemarks", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
-                  </div>
+                  </div>}
                 </div>
               </div>
+              )}
 
+              {on("subjects") && (
               <div className="rounded-xl border border-gray-200 p-3 sm:p-4">
                 <div className="mb-3 flex items-center justify-between gap-3">
                   <h2 className="text-lg font-semibold text-gray-800">Subject Performance</h2>
@@ -681,14 +742,14 @@ export default function ReportCardForm({ title, description, submitLabel, initia
                         <label className="mb-1 block text-xs font-medium text-gray-600">Subject</label>
                         <input value={subject.subject} onChange={(e) => handlePrimarySubjectChange(index, "subject", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
                       </div>
-                      <div>
+                      {on("subjects", "continuousAssess") && <div>
                         <label className="mb-1 block text-xs font-medium text-gray-600">CA/Test (Max 40)</label>
                         <input type="number" min={0} max={40} step="0.5" value={subject.continuousAssess} onChange={(e) => handlePrimarySubjectChange(index, "continuousAssess", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
-                      </div>
-                      <div>
+                      </div>}
+                      {on("subjects", "testScore") && <div>
                         <label className="mb-1 block text-xs font-medium text-gray-600">Exam (Max 60)</label>
                         <input type="number" min={0} max={60} step="0.5" value={subject.testScore} onChange={(e) => handlePrimarySubjectChange(index, "testScore", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
-                      </div>
+                      </div>}
                       <div>
                         <label className="mb-1 block text-xs font-medium text-gray-600">Total (Max 100)</label>
                         <input value={subject.total} readOnly title="Auto-calculated from CA + Exam" className="w-full cursor-not-allowed rounded-lg border border-gray-300 bg-gray-50 px-3 py-2 text-gray-600" />
@@ -697,17 +758,23 @@ export default function ReportCardForm({ title, description, submitLabel, initia
                   ))}
                 </div>
               </div>
+              )}
 
+              {(on("sports") || on("clubs")) && (
               <div className="rounded-xl border border-gray-200 p-3 sm:p-4">
-                <h2 className="mb-3 text-lg font-semibold text-gray-800">Sports and Clubs</h2>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
+                <h2 className="mb-3 text-lg font-semibold text-gray-800">{on("sports") && on("clubs") ? "Sports and Clubs" : on("sports") ? "Sports" : "Clubs"}</h2>
+                <div className={`grid gap-4 ${on("sports") && on("clubs") ? "sm:grid-cols-2" : ""}`}>
+                  {on("sports") && <div>
+                    {on("sports", "level") && <>
                     <label className="mb-1 block text-xs font-medium text-gray-600">Sports Level</label>
-                    <input value={formData.sports?.level || ""} onChange={(e) => handleChange("sports.level", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
-                    <label className="mb-1 mt-3 block text-xs font-medium text-gray-600">Sports Comments</label>
+                    <input value={formData.sports?.level || ""} onChange={(e) => handleChange("sports.level", e.target.value)} className="mb-3 w-full rounded-lg border border-gray-300 px-3 py-2" />
+                    </>}
+                    {on("sports", "comments") && <>
+                    <label className="mb-1 block text-xs font-medium text-gray-600">Sports Comments</label>
                     <textarea value={formData.sports?.comments || ""} onChange={(e) => handleChange("sports.comments", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" rows={2} />
-                  </div>
-                  <div className="space-y-3">
+                    </>}
+                  </div>}
+                  {on("clubs") && <div className="space-y-3">
                     {formData.clubs?.map((club, index) => (
                       <div key={`${club.organization}-${index}`} className="rounded-lg border border-gray-200 p-3">
                         <label className="mb-1 block text-xs font-medium text-gray-600">Organization</label>
@@ -718,45 +785,22 @@ export default function ReportCardForm({ title, description, submitLabel, initia
                         <textarea value={club.contribution} onChange={(e) => { const next = [...formData.clubs]; next[index].contribution = e.target.value; handleChange("clubs", next); }} className="w-full rounded-lg border border-gray-300 px-3 py-2" rows={2} />
                       </div>
                     ))}
-                  </div>
+                  </div>}
                 </div>
               </div>
+              )}
             </div>
           )}
 
-          <div className="hidden lg:block rounded-xl border border-gray-200 bg-gray-50 p-3 sm:rounded-2xl sm:p-4">
-            <div className="mb-4">
+          {/* Live preview: shrunk to fit on phones, full size on wide screens */}
+          <div className="rounded-xl border border-gray-200 bg-gray-50 p-3 sm:rounded-2xl sm:p-4">
+            <div className="mb-3">
               <h2 className="text-lg font-semibold text-gray-800">Printable preview</h2>
-              <p className="text-sm text-gray-600">The preview below shows the report card as it will be saved.</p>
+              <p className="text-sm text-gray-600">Updates as you type. This is how the report card will look when it&apos;s saved.</p>
             </div>
-            <div ref={previewRef} className="-mx-3 overflow-x-auto rounded-xl border border-gray-200 bg-white p-2 sm:mx-0">
-              <div className="min-w-[850px]">
-                {cardType === "nursery" ? (
-                  <NurseryReportCard
-                    data={formData}
-                    studentName={selectedStudent ? `${selectedStudent.firstName || ""} ${selectedStudent.lastName || ""}`.trim() : ""}
-                    className={selectedClass?.name || formData.className || ""}
-                    teacher={formData.teacher}
-                    term={formData.term}
-                    academicYear={formData.academicYear}
-                    schoolName={schoolName}
-                    schoolLogo={schoolLogo}
-                  />
-                ) : (
-                  <PrimaryReportCard
-                    data={formData}
-                    studentName={selectedStudent ? `${selectedStudent.firstName || ""} ${selectedStudent.lastName || ""}`.trim() : ""}
-                    className={selectedClass?.name || formData.className || ""}
-                    teacher={formData.teacher}
-                    term={formData.term}
-                    academicYear={formData.academicYear}
-                    schoolName={schoolName}
-                    schoolLogo={schoolLogo}
-                  />
-                )}
-              </div>
+            <div ref={previewRef} className="rounded-xl border border-gray-200 bg-white p-1 sm:p-2">
+              <ScaledPreview>{previewCard}</ScaledPreview>
             </div>
-            <p className="mt-2 text-xs text-gray-400 sm:hidden">Scroll sideways to see the full preview.</p>
           </div>
 
           <div className="flex justify-center sm:justify-end">
@@ -766,6 +810,38 @@ export default function ReportCardForm({ title, description, submitLabel, initia
           </div>
         </form>
       </div>
+
+      {/* Phones and tablets: open the preview from anywhere in the form */}
+      <button
+        type="button"
+        onClick={() => setPreviewOpen(true)}
+        className="fixed bottom-5 left-4 z-40 flex items-center gap-2 rounded-full bg-blue-600 px-4 py-3 text-sm font-semibold text-white shadow-lg hover:bg-blue-700 lg:hidden"
+      >
+        <Eye className="h-4 w-4" aria-hidden="true" /> Preview
+      </button>
+
+      {previewOpen && (
+        <div className="fixed inset-0 z-50 flex flex-col bg-gray-100 lg:hidden" role="dialog" aria-modal="true" aria-label="Report card preview">
+          <div className="flex items-center justify-between gap-3 border-b border-gray-200 bg-white px-4 py-3">
+            <div className="min-w-0">
+              <p className="font-semibold text-gray-900">Report card preview</p>
+              <p className="truncate text-xs text-gray-500">Updates as you fill in the form</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPreviewOpen(false)}
+              className="flex shrink-0 items-center gap-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+            >
+              <X className="h-4 w-4" aria-hidden="true" /> Back to form
+            </button>
+          </div>
+          <div className="flex-1 overflow-y-auto p-2">
+            <div className="rounded-lg bg-white p-1 shadow-sm">
+              <ScaledPreview>{previewCard}</ScaledPreview>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

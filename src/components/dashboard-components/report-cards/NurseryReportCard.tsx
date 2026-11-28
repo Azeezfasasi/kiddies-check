@@ -3,6 +3,7 @@
 
 import React from "react";
 import type { Loose } from "@/types/loose";
+import { groupOn, fieldOn, visibleRatingRows, type TypeConfig } from "@/utils/reportCardConfig";
 
 const RATING_LABELS = ["Excellent", "Good", "Fair", "Poor"];
 
@@ -124,9 +125,11 @@ interface NurseryReportCardProps {
   schoolName?: string;
   logo?: string;
   schoolLogo?: string;
+  /** Which sections/fields to show (the card's fieldConfig, or the school's settings). Everything when omitted. */
+  config?: TypeConfig | null;
 }
 
-export default function NurseryReportCard({ data = {}, studentName = "", className = "", teacher = "", term = "", academicYear = "", schoolName = "", logo = "", schoolLogo = "" }: NurseryReportCardProps) {
+export default function NurseryReportCard({ data = {}, studentName = "", className = "", teacher = "", term = "", academicYear = "", schoolName = "", logo = "", schoolLogo = "", config = null }: NurseryReportCardProps) {
   const childInfo = {
     name: data.childName || studentName || "",
     className: data.className || className || "",
@@ -137,7 +140,9 @@ export default function NurseryReportCard({ data = {}, studentName = "", classNa
     schoolLogo: data.schoolLogo || schoolLogo || "",
   };
 
-  const reportData = data.ratingData?.length ? data.ratingData : defaultReportData;
+  const reportData = visibleRatingRows<Loose>(data.ratingData?.length ? data.ratingData : defaultReportData, config);
+  const showTeacher = fieldOn(config, "details", "teacher");
+  const showComments = groupOn(config, "generalComments");
   const generalComments = data.generalComments?.length ? data.generalComments : defaultComments;
 
   return (
@@ -167,9 +172,10 @@ export default function NurseryReportCard({ data = {}, studentName = "", classNa
         <FilledField label="Name of Child" value={childInfo.name} />
         <div />
         <FilledField label="Class" value={childInfo.className} />
-        <FilledField label="Teacher / Observer" value={childInfo.teacher} />
+        {showTeacher ? <FilledField label="Teacher / Observer" value={childInfo.teacher} /> : <div />}
       </div>
 
+      {reportData.length > 0 && (<>
       {/* Instruction section */}
       <div className="mt-6 mb-2 flex items-end justify-between">
         <div className="flex items-center gap-1 font-semibold text-blue-900">
@@ -228,7 +234,9 @@ export default function NurseryReportCard({ data = {}, studentName = "", classNa
           })}
         </div>
       </div>
+      </>)}
 
+      {showComments && (
       <div className="mt-8 mb-4">
         <div className="mb-3 flex items-center justify-between text-sm font-semibold">
           <h3 className="text-base font-black uppercase tracking-wide text-blue-950">General comments</h3>
@@ -243,6 +251,7 @@ export default function NurseryReportCard({ data = {}, studentName = "", classNa
           </div>
         ))}
       </div>
+      )}
     </div>
   );
 }

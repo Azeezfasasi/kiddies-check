@@ -7,6 +7,10 @@ import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
 import NurseryReportCard from "@/components/dashboard-components/report-cards/NurseryReportCard";
 import PrimaryReportCard from "@/components/dashboard-components/report-cards/PrimaryReportCard";
+import { resolveTypeConfig } from "@/utils/reportCardConfig";
+
+// The setup the card was created with; older cards (no snapshot) show every section
+const cardFieldConfig = (card) => (card?.fieldConfig ? resolveTypeConfig(card.cardType, card.fieldConfig) : null);
 import Link from "next/link";
 import { Commet } from "react-loading-indicators";
 import { can } from "@/utils/roles";
@@ -213,6 +217,7 @@ export default function ReportCardsPage() {
                 academicYear={downloadCard.academicYear}
                 schoolName={schoolName}
                 schoolLogo={schoolLogo}
+                config={cardFieldConfig(downloadCard)}
               />
             ) : (
               <PrimaryReportCard
@@ -224,6 +229,7 @@ export default function ReportCardsPage() {
                 academicYear={downloadCard.academicYear}
                 schoolName={schoolName}
                 schoolLogo={schoolLogo}
+                config={cardFieldConfig(downloadCard)}
               />
             )}
           </div>

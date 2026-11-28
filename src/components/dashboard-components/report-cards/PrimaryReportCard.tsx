@@ -1,5 +1,7 @@
-import type { Loose } from "@/types/loose";
 "use client";
+
+import type { Loose } from "@/types/loose";
+import { fieldOn, groupOn, type TypeConfig } from "@/utils/reportCardConfig";
 
 const defaultAttendanceData = [
   { label: "No. of Times School Opened/Activities Held", school: 120, sports: 18, activities: 6 },
@@ -72,9 +74,13 @@ interface PrimaryReportCardProps {
   schoolName?: string;
   logo?: string;
   schoolLogo?: string;
+  /** Which sections/fields to show (the card's fieldConfig, or the school's settings). Everything when omitted. */
+  config?: TypeConfig | null;
 }
 
-export default function PrimaryReportCard({ data = {}, studentName = "", className = "", teacher = "", term = "", academicYear = "", date = "", schoolName = "", logo = "", schoolLogo = "" }: PrimaryReportCardProps) {
+export default function PrimaryReportCard({ data = {}, studentName = "", className = "", teacher = "", term = "", academicYear = "", date = "", schoolName = "", logo = "", schoolLogo = "", config = null }: PrimaryReportCardProps) {
+  const on = (group: string, field?: string) => (field ? fieldOn(config, group, field) : groupOn(config, group));
+
   const childInfo = {
     name: data.childName || studentName || "",
     className: data.className || className || "",
@@ -86,7 +92,15 @@ export default function PrimaryReportCard({ data = {}, studentName = "", classNa
     schoolLogo: data.schoolLogo || schoolLogo || "",
   };
 
-  const attendanceRows = Array.isArray(data.attendance) && data.attendance.length ? data.attendance : defaultAttendanceData;
+  const attendanceRows = (Array.isArray(data.attendance) && data.attendance.length ? data.attendance : defaultAttendanceData).filter(
+    (_, index) => on("attendance", `row${index}`)
+  );
+  const attendanceColumns = [
+    { key: "school", label: "School" },
+    { key: "sports", label: "Sports" },
+    { key: "activities", label: "Other Organized Activities" },
+  ].filter((c) => on("attendance", c.key));
+
   const conductData = {
     greenNumber: data.conduct?.greenNumber ?? defaultConductData.greenNumber,
     greenDeed: data.conduct?.greenDeed ?? defaultConductData.greenDeed,
@@ -95,6 +109,10 @@ export default function PrimaryReportCard({ data = {}, studentName = "", classNa
     comments: data.conduct?.comments ?? defaultConductData.comments,
     remarks: data.conduct?.remarks ?? defaultConductData.remarks,
   };
+  const conductNumber = on("conduct", "greenNumber") || on("conduct", "redNumber");
+  const conductDeed = on("conduct", "greenDeed") || on("conduct", "redDeed");
+  const conductLeft = conductNumber || conductDeed;
+  const conductRight = on("conduct", "comments") || on("conduct", "remarks");
 
   const physicalData = {
     heightStart: data.physical?.heightStart ?? defaultPhysicalData.heightStart,
@@ -106,6 +124,14 @@ export default function PrimaryReportCard({ data = {}, studentName = "", classNa
     cleanliness: data.physical?.cleanliness ?? defaultPhysicalData.cleanliness,
     cleanlinessRemarks: data.physical?.cleanlinessRemarks ?? defaultPhysicalData.cleanlinessRemarks,
   };
+  const showHeight = on("physical", "height");
+  const showWeight = on("physical", "weight");
+  const showIllnessDays = on("physical", "illnessDays");
+  const showIllnessNature = on("physical", "illnessNature");
+  const physicalColumns = (showHeight ? 2 : 0) + (showWeight ? 2 : 0) + (showIllnessDays ? 1 : 0) + (showIllnessNature ? 1 : 0);
+  const showCleanliness = on("physical", "cleanliness");
+  const showCleanlinessRemarks = on("physical", "cleanlinessRemarks");
+  const cleanlinessSpan = Math.max(1, physicalColumns);
 
   const subjectPerformance = Array.isArray(data.subjects) && data.subjects.length ? data.subjects : defaultSubjectPerformance;
   const subjectsCount = subjectPerformance.length || 1;
@@ -123,6 +149,15 @@ export default function PrimaryReportCard({ data = {}, studentName = "", classNa
   };
 
   const clubData = Array.isArray(data.clubs) && data.clubs.length ? data.clubs : defaultClubData;
+
+  // Number the sections that are shown: 1, 2, 3... with no gaps
+  const sectionOrder = ["attendance", "conduct", "physical", "subjects", "sports", "clubs"].filter((g) => on(g));
+  const num = (group: string) => sectionOrder.indexOf(group) + 1;
+
+  const subjectRows = [
+    { key: "continuousAssess", label: "Cont. Assess. Scores", max: 40, show: on("subjects", "continuousAssess"), className: "font-bold" },
+    { key: "testScore", label: "Sum. Test Scores (If any)", max: 60, show: on("subjects", "testScore"), className: "font-bold italic text-[11px]" },
+  ].filter((r) => r.show);
 
   return (
     <div className="mx-auto my-4 max-w-[850px] border border-gray-300 bg-white p-6 font-serif text-xs text-black shadow-lg print:my-0 print:p-4 print:shadow-none">
@@ -148,268 +183,346 @@ export default function PrimaryReportCard({ data = {}, studentName = "", classNa
 
       <div className="space-y-0.5 text-center font-bold uppercase tracking-wide">
         <h1 className="text-base">{childInfo.term}</h1>
-        <h2>1. Attendance</h2>
-        <p className="text-[11px] font-normal lowercase italic">(Regularity & Punctuality)</p>
       </div>
 
       <div className="mt-3 flex items-center justify-between text-[11px] font-semibold">
         <span>Name of Child: {childInfo.name}</span>
         <span>Class: {childInfo.className}</span>
       </div>
-      <div className="mt-1 text-[11px] font-semibold">Teacher / Observer: {childInfo.teacher}</div>
+      {on("details", "teacher") && <div className="mt-1 text-[11px] font-semibold">Teacher / Observer: {childInfo.teacher}</div>}
 
       <div className="mt-4 flex justify-between font-bold">
         <div>YEAR: {childInfo.year}</div>
         <div>DATE: {childInfo.date}</div>
       </div>
 
-      <table className="mt-2 w-full border-collapse border-2 border-black text-center font-semibold">
-        <thead>
-          <tr className="border-b-2 border-black">
-            <th className="w-1/2 border-r-2 border-black"></th>
-            <th className="w-1/6 border-r border-black p-1">School</th>
-            <th className="w-1/6 border-r border-black p-1">Sports</th>
-            <th className="w-1/6 p-1 text-[10px] leading-tight">Other Organized Activities</th>
-          </tr>
-        </thead>
-        <tbody>
-          {attendanceRows.map((row) => (
-            <tr key={row.label} className="h-7 border-b border-black last:border-b-0">
-              <td className="border-r-2 border-black px-2 text-left">{row.label}</td>
-              <td className="border-r border-black">{row.school}</td>
-              <td className="border-r border-black">{row.sports}</td>
-              <td>{row.activities}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {on("attendance") && attendanceRows.length > 0 && attendanceColumns.length > 0 && (
+        <>
+          <div className="mt-4 space-y-0.5 text-center font-bold uppercase tracking-wide">
+            <h2>{num("attendance")}. Attendance</h2>
+            <p className="text-[11px] font-normal lowercase italic">(Regularity & Punctuality)</p>
+          </div>
+          <table className="mt-2 w-full border-collapse border-2 border-black text-center font-semibold">
+            <thead>
+              <tr className="border-b-2 border-black">
+                <th className="w-1/2 border-r-2 border-black"></th>
+                {attendanceColumns.map((c, i) => (
+                  <th
+                    key={c.key}
+                    className={`p-1 ${i < attendanceColumns.length - 1 ? "border-r border-black" : ""} ${c.key === "activities" ? "text-[10px] leading-tight" : ""}`}
+                  >
+                    {c.label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {attendanceRows.map((row, rowIndex) => (
+                <tr key={`${row.label}-${rowIndex}`} className="h-7 border-b border-black last:border-b-0">
+                  <td className="border-r-2 border-black px-2 text-left">{row.label}</td>
+                  {attendanceColumns.map((c, i) => (
+                    <td key={c.key} className={i < attendanceColumns.length - 1 ? "border-r border-black" : ""}>
+                      {row[c.key]}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
 
-      <div className="mt-4 border-2 border-black">
-        <div className="grid grid-cols-2 border-b-2 border-black bg-gray-50 text-center font-bold">
-          <div className="border-r-2 border-black p-1 uppercase">Special Reports During the Half-Term</div>
-          <div className="p-1 uppercase">2. Conduct</div>
-        </div>
-
-        <div className="grid grid-cols-2">
-          <div className="flex flex-col border-r-2 border-black">
-            <div className="grid grid-cols-2 border-b border-black bg-green-50/50 text-center text-[10px] font-bold">
-              <div className="border-r p-1 text-green-700">GREEN for Exemplary conduct</div>
-              <div className="p-1 text-red-700 bg-red-50/50">RED for Bad Conduct</div>
-            </div>
-            <div className="grid grid-cols-4 border-b border-black text-center font-bold">
-              <div className="border-r p-0.5">Number</div>
-              <div className="col-span-2 border-r p-0.5">Deed</div>
-              <div className="p-0.5">Number</div>
-            </div>
-            <div className="grid h-7 grid-cols-4 border-b border-black">
-              <div className="border-r px-2 text-center">{conductData.greenNumber}</div>
-              <div className="col-span-2 border-r px-2 text-left">{conductData.greenDeed}</div>
-              <div className="px-2 text-center">{conductData.redNumber}</div>
-            </div>
-            <div className="grid h-7 grid-cols-4">
-              <div className="border-r"></div>
-              <div className="col-span-2 border-r"></div>
-              <div></div>
-            </div>
+      {on("conduct") && (conductLeft || conductRight) && (
+        <div className="mt-4 border-2 border-black">
+          <div className={`grid ${conductLeft && conductRight ? "grid-cols-2" : "grid-cols-1"} border-b-2 border-black bg-gray-50 text-center font-bold`}>
+            {conductLeft && (
+              <div className={`p-1 uppercase ${conductRight ? "border-r-2 border-black" : ""}`}>Special Reports During the Half-Term</div>
+            )}
+            <div className="p-1 uppercase">{num("conduct")}. Conduct</div>
           </div>
 
-          <div className="flex flex-col justify-between p-2">
-            <div className="leading-relaxed">
-              <div>Comments: {conductData.comments}</div>
-              <div className="mt-3 w-full border-b border-dotted border-black"></div>
-              <div className="mt-3 w-full border-b border-dotted border-black"></div>
-            </div>
-            <div className="font-bold">Remarks: {conductData.remarks}</div>
-          </div>
-        </div>
-      </div>
-
-      <div className="mt-4">
-        <div className="border-x-2 border-t-2 border-black bg-gray-50 p-1 text-center font-bold uppercase">
-          3. PHYSICAL DEVELOPMENT, HEALTH AND CLEANLINESS
-        </div>
-        <table className="w-full border-collapse border-2 border-black text-center font-semibold">
-          <thead>
-            <tr className="border-b border-black">
-              <th colSpan={2} className="w-1/3 border-r-2 border-black p-1 uppercase">Height</th>
-              <th colSpan={2} className="w-1/3 border-r-2 border-black p-1 uppercase">Weight</th>
-              <th rowSpan={2} className="w-1/6 border-r border-black p-1 text-[10px] leading-tight">No of Days Absent Due to Illness</th>
-              <th rowSpan={2} className="w-1/6 p-1 text-[10px] uppercase">Nature of illness</th>
-            </tr>
-            <tr className="border-b-2 border-black text-[10px]">
-              <th className="border-r p-1">Beginning of Term</th>
-              <th className="border-r-2 border-black p-1">End of Term</th>
-              <th className="border-r p-1">Beginning of Term</th>
-              <th className="border-r-2 border-black p-1">End of Term</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr className="h-6 border-b border-black font-normal text-gray-500">
-              <td className="border-r">{physicalData.heightStart}</td>
-              <td className="border-r-2 border-black">{physicalData.heightEnd}</td>
-              <td className="border-r">{physicalData.weightStart}</td>
-              <td className="border-r-2 border-black">{physicalData.weightEnd}</td>
-              <td className="border-r border-black">{physicalData.illnessDays}</td>
-              <td>{physicalData.illnessNature}</td>
-            </tr>
-            <tr className="h-8">
-              <td colSpan={3} className="border-r border-black px-2 text-left font-bold">
-                Cleanliness Rating: {physicalData.cleanliness}
-              </td>
-              <td colSpan={3} className="px-2 text-left font-bold">
-                Remarks: {physicalData.cleanlinessRemarks}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div className="mt-4">
-        <div className="border-x-2 border-t-2 border-black bg-gray-50 p-1 text-center font-bold uppercase">
-          4. PERFORMANCE IN SUBJECTS
-        </div>
-        <table className="w-full border-collapse border-2 border-black text-center font-semibold">
-          <thead>
-            <tr className="h-44 border-b-2 border-black">
-              <th className="w-32 border-r-2 border-black"></th>
-              <th className="border-r border-black px-1 text-center">
-                <div className="inline-block w-6 -rotate-90 transform whitespace-nowrap text-center font-bold tracking-tight">
-                  Max Obtainable
+          <div className={`grid ${conductLeft && conductRight ? "grid-cols-2" : "grid-cols-1"}`}>
+            {conductLeft && (
+              <div className={`flex flex-col ${conductRight ? "border-r-2 border-black" : ""}`}>
+                <div className="grid grid-cols-4 border-b border-black text-center font-bold">
+                  <div className="border-r p-0.5"></div>
+                  {conductNumber && <div className="border-r p-0.5">Number</div>}
+                  {conductDeed && <div className={`${conductNumber ? "col-span-2" : "col-span-3"} p-0.5`}>Deed</div>}
                 </div>
-              </th>
-              {subjectPerformance.map((subject, idx) => (
-                <th key={`${subject.subject || "subject"}-${idx}`} className="border-r border-black px-0.5 text-center align-middle">
-                  <div className="mt-8 inline-block max-h-36 w-4 -rotate-90 transform pr-2 text-left text-[10px] font-medium tracking-tight whitespace-nowrap">
-                    {subject.subject}
+                {[
+                  { key: "green", label: "GREEN (Exemplary)", tone: "text-green-700 bg-green-50/50", number: conductData.greenNumber, deed: conductData.greenDeed },
+                  { key: "red", label: "RED (Bad Conduct)", tone: "text-red-700 bg-red-50/50", number: conductData.redNumber, deed: conductData.redDeed },
+                ]
+                  .filter((r) => on("conduct", `${r.key}Number`) || on("conduct", `${r.key}Deed`))
+                  .map((r, i, list) => (
+                    <div key={r.key} className={`grid min-h-7 grid-cols-4 ${i < list.length - 1 ? "border-b border-black" : ""}`}>
+                      <div className={`border-r p-1 text-[10px] font-bold ${r.tone}`}>{r.label}</div>
+                      {conductNumber && <div className="border-r px-2 py-1 text-center">{on("conduct", `${r.key}Number`) ? r.number : ""}</div>}
+                      {conductDeed && (
+                        <div className={`${conductNumber ? "col-span-2" : "col-span-3"} px-2 py-1 text-left`}>
+                          {on("conduct", `${r.key}Deed`) ? r.deed : ""}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+              </div>
+            )}
+
+            {conductRight && (
+              <div className="flex flex-col justify-between gap-3 p-2">
+                {on("conduct", "comments") && (
+                  <div className="leading-relaxed">
+                    <div>Comments: {conductData.comments}</div>
+                    <div className="mt-3 w-full border-b border-dotted border-black"></div>
+                    <div className="mt-3 w-full border-b border-dotted border-black"></div>
+                  </div>
+                )}
+                {on("conduct", "remarks") && <div className="font-bold">Remarks: {conductData.remarks}</div>}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {on("physical") && (physicalColumns > 0 || showCleanliness || showCleanlinessRemarks) && (
+        <div className="mt-4">
+          <div className="border-x-2 border-t-2 border-black bg-gray-50 p-1 text-center font-bold uppercase">
+            {num("physical")}. PHYSICAL DEVELOPMENT, HEALTH AND CLEANLINESS
+          </div>
+          <table className="w-full border-collapse border-2 border-black text-center font-semibold">
+            {physicalColumns > 0 && (
+              <thead>
+                <tr className="border-b border-black">
+                  {showHeight && <th colSpan={2} className="border-r-2 border-black p-1 uppercase">Height</th>}
+                  {showWeight && <th colSpan={2} className="border-r-2 border-black p-1 uppercase">Weight</th>}
+                  {showIllnessDays && (
+                    <th rowSpan={showHeight || showWeight ? 2 : 1} className="border-r border-black p-1 text-[10px] leading-tight">
+                      No of Days Absent Due to Illness
+                    </th>
+                  )}
+                  {showIllnessNature && (
+                    <th rowSpan={showHeight || showWeight ? 2 : 1} className="p-1 text-[10px] uppercase">Nature of illness</th>
+                  )}
+                </tr>
+                {(showHeight || showWeight) && (
+                  <tr className="border-b-2 border-black text-[10px]">
+                    {showHeight && (
+                      <>
+                        <th className="border-r p-1">Beginning of Term</th>
+                        <th className="border-r-2 border-black p-1">End of Term</th>
+                      </>
+                    )}
+                    {showWeight && (
+                      <>
+                        <th className="border-r p-1">Beginning of Term</th>
+                        <th className="border-r-2 border-black p-1">End of Term</th>
+                      </>
+                    )}
+                  </tr>
+                )}
+              </thead>
+            )}
+            <tbody>
+              {physicalColumns > 0 && (
+                <tr className="h-6 border-b border-black font-normal text-gray-500">
+                  {showHeight && (
+                    <>
+                      <td className="border-r">{physicalData.heightStart}</td>
+                      <td className="border-r-2 border-black">{physicalData.heightEnd}</td>
+                    </>
+                  )}
+                  {showWeight && (
+                    <>
+                      <td className="border-r">{physicalData.weightStart}</td>
+                      <td className="border-r-2 border-black">{physicalData.weightEnd}</td>
+                    </>
+                  )}
+                  {showIllnessDays && <td className="border-r border-black">{physicalData.illnessDays}</td>}
+                  {showIllnessNature && <td>{physicalData.illnessNature}</td>}
+                </tr>
+              )}
+              {(showCleanliness || showCleanlinessRemarks) && (
+                <tr className="h-8">
+                  {showCleanliness && (
+                    <td
+                      colSpan={showCleanlinessRemarks ? Math.ceil(cleanlinessSpan / 2) : cleanlinessSpan}
+                      className={`px-2 text-left font-bold ${showCleanlinessRemarks ? "border-r border-black" : ""}`}
+                    >
+                      Cleanliness Rating: {physicalData.cleanliness}
+                    </td>
+                  )}
+                  {showCleanlinessRemarks && (
+                    <td colSpan={showCleanliness ? Math.max(1, Math.floor(cleanlinessSpan / 2)) : cleanlinessSpan} className="px-2 text-left font-bold">
+                      Remarks: {physicalData.cleanlinessRemarks}
+                    </td>
+                  )}
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {on("subjects") && (
+        <div className="mt-4">
+          <div className="border-x-2 border-t-2 border-black bg-gray-50 p-1 text-center font-bold uppercase">
+            {num("subjects")}. PERFORMANCE IN SUBJECTS
+          </div>
+          <table className="w-full border-collapse border-2 border-black text-center font-semibold">
+            <thead>
+              <tr className="h-44 border-b-2 border-black">
+                <th className="w-32 border-r-2 border-black"></th>
+                <th className="border-r border-black px-1 text-center">
+                  <div className="inline-block w-6 -rotate-90 transform whitespace-nowrap text-center font-bold tracking-tight">
+                    Max Obtainable
                   </div>
                 </th>
-              ))}
-              <th className="w-10 text-center font-bold">
-                <div className="inline-block w-4 -rotate-90 transform whitespace-nowrap">Total</div>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr className="h-7 border-b border-black text-left">
-              <td className="border-r-2 border-black px-2 font-bold">Cont. Assess. Scores</td>
-              <td className="border-r border-black text-center font-bold">40</td>
-              {subjectPerformance.map((subject, index) => (
-                <td key={`ca-${index}`} className="border-r border-black text-center">
-                  {subject.continuousAssess}
-                </td>
-              ))}
-              <td className="text-center font-bold">{averagePercent("continuousAssess", 40)}</td>
-            </tr>
-            <tr className="h-7 border-b border-black text-left">
-              <td className="border-r-2 border-black px-2 font-bold italic text-[11px]">Sum. Test Scores (If any)</td>
-              <td className="border-r border-black text-center font-bold">60</td>
-              {subjectPerformance.map((subject, index) => (
-                <td key={`test-${index}`} className="border-r border-black text-center">
-                  {subject.testScore}
-                </td>
-              ))}
-              <td className="text-center font-bold">{averagePercent("testScore", 60)}</td>
-            </tr>
-            <tr className="h-7 bg-gray-50/50 text-left">
-              <td className="border-r-2 border-black px-2 font-bold">Total (Weighted Average)</td>
-              <td className="border-r border-black text-center font-bold">100</td>
-              {subjectPerformance.map((subject, index) => (
-                <td key={`total-${index}`} className="border-r border-black text-center">
-                  {subject.total}
-                </td>
-              ))}
-              <td className="text-center font-bold">{averagePercent("total", 100)}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div className="mt-4">
-        <div className="border-x-2 border-t-2 border-black bg-gray-50 p-0.5 text-center font-bold uppercase">
-          5. SPORTS
-        </div>
-        <table className="w-full border-collapse border-2 border-black text-center font-semibold">
-          <thead>
-            <tr className="border-b border-black">
-              <th className="w-1/5 border-r-2 border-black p-1 px-2 text-left">Events</th>
-              <th className="w-1/5 border-r border-black p-1">Ball Games</th>
-              <th className="w-1/5 border-r border-black p-1">Track</th>
-              <th className="w-1/5 border-r border-black p-1">Jumps</th>
-              <th className="w-1/5 border-r border-black p-1">Throws</th>
-              <th className="w-1/5 p-1">Swimming</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr className="h-7 border-b border-black text-left">
-              <td className="border-r-2 border-black px-2 font-bold">Level Attained</td>
-              <td className="border-r border-black"></td>
-              <td className="border-r border-black"></td>
-              <td className="border-r border-black"></td>
-              <td className="border-r border-black"></td>
-              <td>{sportsData.level}</td>
-            </tr>
-            <tr className="h-10 text-left">
-              <td colSpan={6} className="px-2 pt-1 align-top font-bold">
-                Comments: {sportsData.comments}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div className="mt-4">
-        <div className="border-x-2 border-t-2 border-black bg-gray-50 p-0.5 text-center font-bold uppercase">
-          6. CLUBS, YOUTH, ORGANIZATIONS ETC.
-        </div>
-        <table className="w-full border-collapse border-2 border-black text-center font-semibold">
-          <thead>
-            <tr className="border-b border-black">
-              <th className="w-1/4 border-r-2 border-black p-1 uppercase">Organization</th>
-              <th className="w-1/4 border-r-2 border-black p-1 uppercase">Office Held</th>
-              <th className="w-1/2 p-1 uppercase">Significant Contributions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {clubData.map((row, index) => (
-              <tr key={`${row.organization}-${index}`} className={`h-7 ${index === clubData.length - 1 ? "" : "border-b border-black"}`}>
-                <td className="border-r-2 border-black">{row.organization}</td>
-                <td className="border-r-2 border-black">{row.office}</td>
-                <td>{row.contribution}</td>
+                {subjectPerformance.map((subject, idx) => (
+                  <th key={`${subject.subject || "subject"}-${idx}`} className="border-r border-black px-0.5 text-center align-middle">
+                    <div className="mt-8 inline-block max-h-36 w-4 -rotate-90 transform pr-2 text-left text-[10px] font-medium tracking-tight whitespace-nowrap">
+                      {subject.subject}
+                    </div>
+                  </th>
+                ))}
+                <th className="w-10 text-center font-bold">
+                  <div className="inline-block w-4 -rotate-90 transform whitespace-nowrap">Total</div>
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="mt-6 space-y-5 font-bold">
-        <div>
-          <p>Class Teacher&apos;s Comments............................................................................................................................................</p>
-          <div className="mt-3.5 w-full border-b border-dotted border-black"></div>
-          <div className="mt-2 flex justify-end">
-            <span>Signature..........................................................................</span>
-          </div>
+            </thead>
+            <tbody>
+              {subjectRows.map((row) => (
+                <tr key={row.key} className="h-7 border-b border-black text-left">
+                  <td className={`border-r-2 border-black px-2 ${row.className}`}>{row.label}</td>
+                  <td className="border-r border-black text-center font-bold">{row.max}</td>
+                  {subjectPerformance.map((subject, index) => (
+                    <td key={`${row.key}-${index}`} className="border-r border-black text-center">
+                      {subject[row.key]}
+                    </td>
+                  ))}
+                  <td className="text-center font-bold">{averagePercent(row.key, row.max)}</td>
+                </tr>
+              ))}
+              <tr className="h-7 bg-gray-50/50 text-left">
+                <td className="border-r-2 border-black px-2 font-bold">Total (Weighted Average)</td>
+                <td className="border-r border-black text-center font-bold">100</td>
+                {subjectPerformance.map((subject, index) => (
+                  <td key={`total-${index}`} className="border-r border-black text-center">
+                    {subject.total}
+                  </td>
+                ))}
+                <td className="text-center font-bold">{averagePercent("total", 100)}</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
+      )}
 
-        <div>
-          <p>Headmasters Comments................................................................................................................................................</p>
-          <div className="mt-3.5 w-full border-b border-dotted border-black"></div>
-          <div className="mt-2 flex justify-end">
-            <span>Signature & Date/School Stamp........................................................</span>
+      {on("sports") && (on("sports", "level") || on("sports", "comments")) && (
+        <div className="mt-4">
+          <div className="border-x-2 border-t-2 border-black bg-gray-50 p-0.5 text-center font-bold uppercase">
+            {num("sports")}. SPORTS
           </div>
+          <table className="w-full border-collapse border-2 border-black text-center font-semibold">
+            {on("sports", "level") && (
+              <thead>
+                <tr className="border-b border-black">
+                  <th className="w-1/5 border-r-2 border-black p-1 px-2 text-left">Events</th>
+                  <th className="w-1/5 border-r border-black p-1">Ball Games</th>
+                  <th className="w-1/5 border-r border-black p-1">Track</th>
+                  <th className="w-1/5 border-r border-black p-1">Jumps</th>
+                  <th className="w-1/5 border-r border-black p-1">Throws</th>
+                  <th className="w-1/5 p-1">Swimming</th>
+                </tr>
+              </thead>
+            )}
+            <tbody>
+              {on("sports", "level") && (
+                <tr className={`h-7 text-left ${on("sports", "comments") ? "border-b border-black" : ""}`}>
+                  <td className="border-r-2 border-black px-2 font-bold">Level Attained</td>
+                  <td className="border-r border-black"></td>
+                  <td className="border-r border-black"></td>
+                  <td className="border-r border-black"></td>
+                  <td className="border-r border-black"></td>
+                  <td>{sportsData.level}</td>
+                </tr>
+              )}
+              {on("sports", "comments") && (
+                <tr className="h-10 text-left">
+                  <td colSpan={6} className="px-2 pt-1 align-top font-bold">
+                    Comments: {sportsData.comments}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
         </div>
+      )}
 
-        <div className="flex items-end justify-between pt-2">
-          <div className="w-1/2">Parent&apos;s Name..........................................................................
+      {on("clubs") && (
+        <div className="mt-4">
+          <div className="border-x-2 border-t-2 border-black bg-gray-50 p-0.5 text-center font-bold uppercase">
+            {num("clubs")}. CLUBS, YOUTH, ORGANIZATIONS ETC.
           </div>
-          <div className="w-1/2 text-right">Signature..........................................................................
-          </div>
+          <table className="w-full border-collapse border-2 border-black text-center font-semibold">
+            <thead>
+              <tr className="border-b border-black">
+                <th className="w-1/4 border-r-2 border-black p-1 uppercase">Organization</th>
+                <th className="w-1/4 border-r-2 border-black p-1 uppercase">Office Held</th>
+                <th className="w-1/2 p-1 uppercase">Significant Contributions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {clubData.map((row, index) => (
+                <tr key={`${row.organization}-${index}`} className={`h-7 ${index === clubData.length - 1 ? "" : "border-b border-black"}`}>
+                  <td className="border-r-2 border-black">{row.organization}</td>
+                  <td className="border-r-2 border-black">{row.office}</td>
+                  <td>{row.contribution}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
+      )}
 
-        <div className="space-y-1 pt-1 text-[11px] font-medium italic">
-          <p>Please return this card to the school on..........................................................................................................................</p>
-          <p className="text-right">.........................................................................................................when next term begins</p>
+      {on("signatures") && (
+        <div className="mt-6 space-y-5 font-bold">
+          {on("signatures", "classTeacher") && (
+            <div>
+              <p>Class Teacher&apos;s Comments............................................................................................................................................</p>
+              <div className="mt-3.5 w-full border-b border-dotted border-black"></div>
+              <div className="mt-2 flex justify-end">
+                <span>Signature..........................................................................</span>
+              </div>
+            </div>
+          )}
+
+          {on("signatures", "headTeacher") && (
+            <div>
+              <p>Headmasters Comments................................................................................................................................................</p>
+              <div className="mt-3.5 w-full border-b border-dotted border-black"></div>
+              <div className="mt-2 flex justify-end">
+                <span>Signature & Date/School Stamp........................................................</span>
+              </div>
+            </div>
+          )}
+
+          {on("signatures", "parent") && (
+            <div className="flex items-end justify-between pt-2">
+              <div className="w-1/2">Parent&apos;s Name..........................................................................
+              </div>
+              <div className="w-1/2 text-right">Signature..........................................................................
+              </div>
+            </div>
+          )}
+
+          {on("signatures", "returnNote") && (
+            <div className="space-y-1 pt-1 text-[11px] font-medium italic">
+              <p>Please return this card to the school on..........................................................................................................................</p>
+              <p className="text-right">.........................................................................................................when next term begins</p>
+            </div>
+          )}
         </div>
-      </div>
+      )}
     </div>
   );
 }
