@@ -65,6 +65,12 @@ const reportCardSchema = new mongoose.Schema(
       type: String,
       trim: true,
     },
+    // The school's field settings for this card type when the card was created, so later
+    // settings changes don't alter existing cards. Null for cards made before settings existed.
+    fieldConfig: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
+    },
   },
   { timestamps: true }
 );

@@ -216,6 +216,7 @@ export default function DashboardMenu({ collapsed, mobileOpen = false, onClose =
       children: [
         { href: '/dashboard/report-cards/create', label: 'Create Report Card', roles: withFeature(['admin', 'school-leader', 'learning-specialist', 'teacher'], 'report-cards', 'edit') },
         { href: '/dashboard/report-cards', label: 'All Report Cards', roles: withFeature(['admin', 'school-leader', 'learning-specialist', 'teacher'], 'report-cards') },
+        { href: '/dashboard/report-cards/settings', label: 'Report Card Settings', roles: withFeature(['admin', 'school-leader', 'learning-specialist'], 'report-cards', 'edit') },
       ]
     },
     {

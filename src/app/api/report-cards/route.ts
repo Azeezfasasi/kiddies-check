@@ -3,6 +3,8 @@ import { verifiedUserId } from "@/app/server/lib/requireAccess";
 import { type NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/utils/db";
 import ReportCard from "@/app/server/models/ReportCard";
+import ReportCardSettings from "@/app/server/models/ReportCardSettings";
+import { resolveTypeConfig } from "@/utils/reportCardConfig";
 import Student from "@/app/server/models/Student";
 import Class from "@/app/server/models/Class";
 import User from "@/app/server/models/User";
@@ -73,6 +75,11 @@ async function postHandler(req: NextRequest) {
       primaryData: body.cardType === "primary" ? body.primaryData || null : null,
       secondaryData: body.cardType === "secondary" ? body.secondaryData || null : null,
       notes: body.notes || "",
+      // Snapshot of the school's field settings for this card type (taken on the server)
+      fieldConfig: resolveTypeConfig(
+        body.cardType,
+        (await ReportCardSettings.findOne({ school: body.schoolId }).select(body.cardType).lean())?.[body.cardType]
+      ),
     });
 
     return NextResponse.json({ success: true, reportCard }, { status: 201 });
