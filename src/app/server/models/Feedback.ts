@@ -57,6 +57,8 @@ const feedbackSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    // Set when the title or comment is changed after posting
+    editedAt: Date,
     replies: [
       {
         _id: mongoose.Schema.Types.ObjectId,
@@ -73,6 +75,7 @@ const feedbackSchema = new mongoose.Schema(
           type: Date,
           default: Date.now,
         },
+        editedAt: Date,
       },
     ],
     createdAt: {

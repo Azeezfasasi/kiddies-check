@@ -1,5 +1,6 @@
 import { withAudit } from "@/app/server/lib/audit";
 import { notifyFeedbackParticipants } from "@/app/server/lib/feedbackNotifications";
+import { withEditFlags } from "@/app/server/lib/feedbackPermissions";
 import { verifiedUserId } from "@/app/server/lib/requireAccess";
 import type { NextRequest } from "next/server";
 import Feedback from "@/app/server/models/Feedback";
@@ -55,10 +56,12 @@ export async function GET(req: NextRequest) {
     const feedback = await Feedback.find(query)
       .populate('student', 'firstName lastName enrollmentNo')
       .populate('author', 'firstName lastName avatar role')
+      .populate('replies.author', 'firstName lastName avatar role')
       .sort({ createdAt: -1 })
       .limit(100);
 
-    return Response.json({ feedback }, { status: 200 });
+    // Each note and reply says whether this user may edit it
+    return Response.json({ feedback: await withEditFlags(feedback, user, schoolId) }, { status: 200 });
   } catch (error) {
     console.error("[Get Feedback Error]", error);
     return Response.json({ error: error.message }, { status: 500 });

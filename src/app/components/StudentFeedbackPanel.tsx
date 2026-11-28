@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { X, Send, Loader, MessageSquare, User, Calendar, Plus } from "lucide-react";
+import { X, Send, Loader, MessageSquare, User, Calendar, Plus, Pencil } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuth } from "@/context/AuthContext";
 import { can } from "@/utils/roles";
@@ -27,6 +27,70 @@ export default function StudentFeedbackPanel({
   // Staff and parents add feedback and replies; view-only roles (e.g. Viewer) can only read
   const canComment =
     isAdmin || isSchoolLeader || isLearningSpecialist || isTeacher || isParent || can(user?.role, "academics", "edit");
+
+  // The server marks each note and reply with canEdit: authors edit their own; teachers edit
+  // anything on their own students; school leaders, learning specialists and admins edit
+  // anything at their school. Fall back to "I wrote it" for data without the flag.
+  const currentUserId = String(user?._id || userId || "");
+  const canEdit = (entry) => {
+    if (typeof entry?.canEdit === "boolean") return entry.canEdit;
+    const authorId = String(entry?.author?._id || entry?.author || "");
+    return canComment && authorId !== "" && authorId === currentUserId;
+  };
+
+  const [editingFeedback, setEditingFeedback] = useState<{ id: string; title: string; comment: string } | null>(null);
+  const [editingReply, setEditingReply] = useState<{ feedbackId: string; replyId: string; comment: string } | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  const saveFeedbackEdit = async () => {
+    if (!editingFeedback) return;
+    if (!editingFeedback.title.trim() || !editingFeedback.comment.trim()) {
+      toast.error("Title and comment can't be empty");
+      return;
+    }
+    setSavingEdit(true);
+    try {
+      const response = await fetch(`/api/teacher/feedback/${editingFeedback.id}?schoolId=${schoolId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: editingFeedback.title, comment: editingFeedback.comment }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Failed to update feedback");
+      setFeedback((prev) => prev.map((f) => (f._id === editingFeedback.id ? data.feedback : f)));
+      setEditingFeedback(null);
+      toast.success("Feedback updated");
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const saveReplyEdit = async () => {
+    if (!editingReply) return;
+    if (!editingReply.comment.trim()) {
+      toast.error("Reply can't be empty");
+      return;
+    }
+    setSavingEdit(true);
+    try {
+      const response = await fetch(`/api/teacher/feedback/${editingReply.feedbackId}?schoolId=${schoolId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "edit-reply", reply: { id: editingReply.replyId, comment: editingReply.comment } }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Failed to update reply");
+      setFeedback((prev) => prev.map((f) => (f._id === editingReply.feedbackId ? data.feedback : f)));
+      setEditingReply(null);
+      toast.success("Reply updated");
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setSavingEdit(false);
+    }
+  };
 
   useEffect(() => {
     if (!feedbackLoading && initialFeedback.length === 0) {
@@ -301,17 +365,70 @@ export default function StudentFeedbackPanel({
                   {/* Expanded Details */}
                   {expandedFeedback[item._id] && (
                     <div className="p-4 bg-gray-50 space-y-4 border-t">
-                      {/* Full Comment */}
-                      <div>
-                        <p className="text-sm text-gray-600 mb-2 font-medium">Full Feedback</p>
-                        <p className="text-gray-800 text-sm leading-relaxed">{item.comment}</p>
-                      </div>
+                      {/* Full Comment (or the edit form) */}
+                      {editingFeedback?.id === item._id ? (
+                        <div className="space-y-2">
+                          <label className="block text-sm font-medium text-gray-700">
+                            Title
+                            <input
+                              value={editingFeedback.title}
+                              onChange={(e) => setEditingFeedback({ ...editingFeedback, title: e.target.value })}
+                              className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm font-normal"
+                            />
+                          </label>
+                          <label className="block text-sm font-medium text-gray-700">
+                            Feedback
+                            <textarea
+                              value={editingFeedback.comment}
+                              onChange={(e) => setEditingFeedback({ ...editingFeedback, comment: e.target.value })}
+                              rows={4}
+                              className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none text-sm font-normal"
+                            />
+                          </label>
+                          <div className="flex justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setEditingFeedback(null)}
+                              disabled={savingEdit}
+                              className="px-4 py-2 rounded-lg border border-gray-300 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={saveFeedbackEdit}
+                              disabled={savingEdit}
+                              className="flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+                            >
+                              {savingEdit && <Loader className="w-4 h-4 animate-spin" />}
+                              Save changes
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div>
+                          <div className="mb-2 flex items-center justify-between gap-2">
+                            <p className="text-sm text-gray-600 font-medium">Full Feedback</p>
+                            {canEdit(item) && (
+                              <button
+                                type="button"
+                                onClick={() => setEditingFeedback({ id: item._id, title: item.title, comment: item.comment })}
+                                className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50"
+                              >
+                                <Pencil className="w-3.5 h-3.5" /> Edit
+                              </button>
+                            )}
+                          </div>
+                          <p className="text-gray-800 text-sm leading-relaxed whitespace-pre-wrap">{item.comment}</p>
+                        </div>
+                      )}
 
                       {/* Metadata */}
                       <div className="flex items-center gap-4 text-xs text-gray-600">
                         <div className="flex items-center gap-1">
                           <Calendar className="w-3 h-3" />
                           {formatDate(item.createdAt)}
+                          {item.editedAt && <span className="italic text-gray-500">(edited)</span>}
                         </div>
                       </div>
 
@@ -330,10 +447,55 @@ export default function StudentFeedbackPanel({
                                   <p className="text-xs text-gray-600 capitalize">{reply.authorRole}</p>
                                 </div>
                               </div>
-                              <p className="text-sm text-gray-700">{reply.comment}</p>
-                              <p className="text-xs text-gray-500 mt-1">
-                                {formatDate(reply.createdAt)}
-                              </p>
+                              {editingReply?.replyId === reply._id ? (
+                                <div className="space-y-2">
+                                  <textarea
+                                    value={editingReply.comment}
+                                    onChange={(e) => setEditingReply({ ...editingReply, comment: e.target.value })}
+                                    rows={2}
+                                    aria-label="Edit reply"
+                                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none text-sm"
+                                  />
+                                  <div className="flex justify-end gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingReply(null)}
+                                      disabled={savingEdit}
+                                      className="px-3 py-1.5 rounded-lg border border-gray-300 bg-white text-xs font-medium text-gray-700 hover:bg-gray-50"
+                                    >
+                                      Cancel
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={saveReplyEdit}
+                                      disabled={savingEdit}
+                                      className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-green-600 text-xs font-medium text-white hover:bg-green-700 disabled:opacity-60"
+                                    >
+                                      {savingEdit && <Loader className="w-3.5 h-3.5 animate-spin" />}
+                                      Save
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                <>
+                                  <p className="text-sm text-gray-700 whitespace-pre-wrap">{reply.comment}</p>
+                                  <div className="mt-1 flex items-center justify-between gap-2">
+                                    <p className="text-xs text-gray-500">
+                                      {formatDate(reply.createdAt)}
+                                      {reply.editedAt && <span className="ml-1 italic">(edited)</span>}
+                                    </p>
+                                    {canEdit(reply) && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingReply({ feedbackId: item._id, replyId: reply._id, comment: reply.comment || "" })}
+                                        className="flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium text-blue-700 hover:bg-blue-50"
+                                      >
+                                        <Pencil className="w-3 h-3" /> Edit
+                                      </button>
+                                    )}
+                                  </div>
+                                </>
+                              )}
                             </div>
                           ))}
                         </div>
