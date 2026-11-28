@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { ProtectedRoute } from '@/components/ProtectedRoute'
+import { pageNumbers } from '@/utils/pagination'
 
 // Backend integration: fetch projects from API
 
@@ -270,8 +271,10 @@ export default function AllProjectsPage() {
               Previous
             </button>
 
-            <div className="flex gap-2">
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => (
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {pageNumbers(currentPage, totalPages).map((page, i) => page === '…' ? (
+                <span key={`gap-${i}`} className="px-1 py-2 text-gray-500" aria-hidden="true">…</span>
+              ) : (
                 <button key={page} onClick={() => setCurrentPage(page)} className={`px-3 py-2 rounded-md text-sm font-medium ${currentPage === page ? 'bg-indigo-600 text-white' : 'border border-gray-300 text-gray-700 hover:bg-gray-50'}`}>
                   {page}
                 </button>
@@ -355,7 +358,9 @@ export default function AllProjectsPage() {
               </button>
             </div>
             <div className="flex gap-2 justify-center flex-wrap">
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => (
+              {pageNumbers(currentPage, totalPages).map((page, i) => page === '…' ? (
+                <span key={`gap-${i}`} className="px-1 py-2 text-gray-500" aria-hidden="true">…</span>
+              ) : (
                 <button key={page} onClick={() => setCurrentPage(page)} className={`px-2 py-1 rounded-md text-sm ${currentPage === page ? 'bg-indigo-600 text-white' : 'border border-gray-300 text-gray-700 hover:bg-gray-50'}`}>
                   {page}
                 </button>

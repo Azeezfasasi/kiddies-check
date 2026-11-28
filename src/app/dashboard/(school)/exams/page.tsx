@@ -3,7 +3,8 @@
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Loader, Copy, CheckCircle2, XCircle, BarChart3, Trash2, Eye, Search, ExternalLink, Info, Pencil } from "lucide-react";
+import { Loader, Copy, CheckCircle2, XCircle, BarChart3, Trash2, Eye, Search, ExternalLink, Info, Pencil, ChevronLeft, ChevronRight } from "lucide-react";
+import { pageNumbers } from "@/utils/pagination";
 import toast from "react-hot-toast";
 import { useAuth } from "@/context/AuthContext";
 import { can } from "@/utils/roles";
@@ -283,35 +284,42 @@ export default function ExamsPage() {
                 </div>
 
                 {totalPages > 1 && (
-                  <div className="flex items-center justify-between gap-4 md:justify-center">
+                  <nav aria-label="Pagination" className="flex min-w-0 flex-wrap items-center justify-center gap-1.5 sm:gap-2">
                     <button
                       onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
                       disabled={currentPage === 1}
-                      className="rounded-lg bg-gray-200 px-4 py-2 font-medium text-gray-800 transition-colors hover:bg-gray-300 disabled:cursor-not-allowed disabled:opacity-50"
+                      aria-label="Previous page"
+                      className="flex items-center gap-1 rounded-lg bg-gray-200 px-2.5 py-1.5 text-sm font-medium text-gray-800 transition-colors hover:bg-gray-300 disabled:cursor-not-allowed disabled:opacity-50 sm:px-3"
                     >
-                      Previous
+                      <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                      <span className="hidden sm:inline">Previous</span>
                     </button>
-                    <div className="flex items-center gap-2">
-                      {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
+                    {pageNumbers(currentPage, totalPages).map((page, i) =>
+                      page === "…" ? (
+                        <span key={`gap-${i}`} className="px-1 text-sm text-gray-500" aria-hidden="true">…</span>
+                      ) : (
                         <button
                           key={page}
                           onClick={() => setCurrentPage(page)}
-                          className={`rounded-lg px-3 py-1 font-medium transition-colors ${
+                          aria-current={currentPage === page ? "page" : undefined}
+                          className={`min-w-[2.25rem] rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors ${
                             currentPage === page ? "bg-blue-600 text-white" : "bg-gray-200 text-gray-800 hover:bg-gray-300"
                           }`}
                         >
                           {page}
                         </button>
-                      ))}
-                    </div>
+                      )
+                    )}
                     <button
                       onClick={() => setCurrentPage((prev) => Math.min(prev + 1, totalPages))}
                       disabled={currentPage === totalPages}
-                      className="rounded-lg bg-gray-200 px-4 py-2 font-medium text-gray-800 transition-colors hover:bg-gray-300 disabled:cursor-not-allowed disabled:opacity-50"
+                      aria-label="Next page"
+                      className="flex items-center gap-1 rounded-lg bg-gray-200 px-2.5 py-1.5 text-sm font-medium text-gray-800 transition-colors hover:bg-gray-300 disabled:cursor-not-allowed disabled:opacity-50 sm:px-3"
                     >
-                      Next
+                      <span className="hidden sm:inline">Next</span>
+                      <ChevronRight className="h-4 w-4" aria-hidden="true" />
                     </button>
-                  </div>
+                  </nav>
                 )}
 
                 <div className="text-center text-sm text-gray-600 md:text-right">
