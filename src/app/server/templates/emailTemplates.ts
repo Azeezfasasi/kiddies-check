@@ -397,6 +397,55 @@ export const emailTemplates = {
       </body>
     </html>
   `,
+
+  // bodyHtml must already be sanitised (sanitizeMessageHtml)
+  schoolMessage: ({ schoolName, senderName, subject, bodyHtml, event, attachments, inboxUrl }) => `
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <style>
+          body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
+          .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+          .header { background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%); color: white; padding: 24px 30px; border-radius: 8px 8px 0 0; }
+          .header h2 { margin: 0 0 4px 0; font-size: 20px; }
+          .header p { margin: 0; opacity: 0.9; font-size: 14px; }
+          .content { background: #ffffff; padding: 30px; border: 1px solid #e5e7eb; border-top: 0; border-radius: 0 0 8px 8px; }
+          .content img { max-width: 100%; height: auto; }
+          .event { background: #eff6ff; border-left: 4px solid #2563eb; padding: 14px 16px; margin: 0 0 20px 0; border-radius: 4px; }
+          .event strong { color: #1e3a8a; }
+          .attachments { margin-top: 24px; padding-top: 16px; border-top: 1px solid #e5e7eb; }
+          .button { display: inline-block; background: #2563eb; color: #ffffff !important; padding: 10px 18px; border-radius: 6px; text-decoration: none; font-weight: bold; margin-top: 20px; }
+          .footer { text-align: center; font-size: 12px; color: #666; margin-top: 20px; }
+        </style>
+      </head>
+      <body>
+        <div class="container">
+          <div class="header">
+            <h2>${escapeHtml(subject)}</h2>
+            <p>${escapeHtml(schoolName)} &middot; from ${escapeHtml(senderName)}</p>
+          </div>
+          <div class="content">
+            ${event?.date || event?.venue ? `
+              <div class="event">
+                ${event?.date ? `<div><strong>When:</strong> ${escapeHtml(new Date(event.date).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}${event?.time ? `, ${escapeHtml(event.time)}` : ''}</div>` : ''}
+                ${event?.venue ? `<div><strong>Where:</strong> ${escapeHtml(event.venue)}</div>` : ''}
+              </div>` : ''}
+            ${bodyHtml}
+            ${attachments?.length ? `
+              <div class="attachments">
+                <strong>Attachments</strong>
+                <ul>${attachments.map((a) => `<li><a href="${escapeHtml(a.url)}">${escapeHtml(a.name || 'Attachment')}</a></li>`).join('')}</ul>
+              </div>` : ''}
+            <a class="button" href="${escapeHtml(inboxUrl)}">Open in KiddiesCheck</a>
+          </div>
+          <div class="footer">
+            <p>You received this because you are a member of ${escapeHtml(schoolName)} on KiddiesCheck.</p>
+            <p>This is an automated message. Please do not reply to this email.</p>
+          </div>
+        </div>
+      </body>
+    </html>
+  `,
 };
 
 export default emailTemplates;

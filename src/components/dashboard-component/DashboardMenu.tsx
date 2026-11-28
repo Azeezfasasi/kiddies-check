@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import Image from 'next/image'
-import { LayoutDashboard, NotepadText, Contact, TableProperties, Users, Mails, Images, FileStack, School, GraduationCap, UserRoundPen, UserRoundCogIcon, House, Info, Calendar, Delete, BookOpenText, Wallet  } from 'lucide-react';
+import { LayoutDashboard, NotepadText, Contact, TableProperties, Users, Mails, Images, FileStack, School, GraduationCap, UserRoundPen, UserRoundCogIcon, House, Info, Calendar, Delete, BookOpenText, Wallet, MessageSquare } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext'
 import { ALL_ROLES, withFeature } from '@/utils/roles'
 
@@ -84,6 +84,10 @@ function Icon({ name }) {
     case 'Report Cards':
       return (
         <BookOpenText className="w-5 h-5" />
+      )
+    case 'Messages':
+      return (
+        <MessageSquare className="w-5 h-5" />
       )
     default:
       return null
@@ -229,6 +233,17 @@ export default function DashboardMenu({ collapsed, mobileOpen = false, onClose =
         { href: '/dashboard/exams', label: 'All Exams', roles: withFeature(['admin', 'school-leader', 'learning-specialist', 'teacher'], 'cbt') },
       ]
     },
+    {
+      href: '/dashboard/school-messages',
+      label: 'Messages',
+      icon: 'Messages',
+      roles: ALL_ROLES,
+      children: [
+        { href: '/dashboard/messages', label: 'Inbox', roles: ALL_ROLES },
+        { href: '/dashboard/messages/compose', label: 'New Message', roles: withFeature(['admin', 'school-leader', 'learning-specialist', 'teacher'], 'school-manager', 'edit') },
+        { href: '/dashboard/messages/sent', label: 'Sent Messages', roles: withFeature(['admin', 'school-leader', 'learning-specialist', 'teacher'], 'school-manager', 'edit') },
+      ]
+    },
     { href: '/dashboard/my-profile', label: 'Profile', icon: 'profile', roles: ALL_ROLES },
     { href: '/dashboard/logs', label: 'Logs', icon: 'profile', roles: withFeature(['admin'], 'logs') },
     {
@@ -267,6 +282,28 @@ export default function DashboardMenu({ collapsed, mobileOpen = false, onClose =
   }
 
   const [openKey, setOpenKey] = useState(null)
+
+  // Unread school messages, refreshed on navigation and when a message is opened
+  const [unreadMessages, setUnreadMessages] = useState(0)
+  useEffect(() => {
+    let cancelled = false
+    const refresh = () => {
+      if (typeof window === 'undefined' || !localStorage.getItem('token')) return
+      fetch('/api/messages/inbox?countOnly=1')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => { if (!cancelled && d?.success) setUnreadMessages(d.unreadCount || 0) })
+        .catch(() => {})
+    }
+    refresh()
+    window.addEventListener('messages:read', refresh)
+    return () => { cancelled = true; window.removeEventListener('messages:read', refresh) }
+  }, [pathname])
+  const badge = (href) =>
+    (href === '/dashboard/messages' || href === '/dashboard/school-messages') && unreadMessages > 0 ? (
+      <span className="ml-2 inline-flex min-w-[1.25rem] justify-center rounded-full bg-red-500 px-1.5 text-xs font-semibold text-white" aria-label={`${unreadMessages} unread`}>
+        {unreadMessages > 99 ? '99+' : unreadMessages}
+      </span>
+    ) : null
 
   useEffect(() => {
     const group = items.find(
@@ -307,7 +344,7 @@ export default function DashboardMenu({ collapsed, mobileOpen = false, onClose =
                     >
                       <span className="flex justify-start items-center gap-2">
                         <span className="shrink-0"> <Icon name={i.icon} /> </span>
-                        {!collapsed && <span className="text-sm font-medium whitespace-nowrap">{i.label}</span>}
+                        {!collapsed && <span className="text-sm font-medium whitespace-nowrap">{i.label}{badge(i.href)}</span>}
                       </span>
                       {!collapsed && (
                         <svg className={`w-4 h-4 text-white transition-transform ${isOpen ? 'rotate-90' : ''}`} viewBox="0 0 20 20" fill="none" stroke="currentColor">
@@ -322,7 +359,7 @@ export default function DashboardMenu({ collapsed, mobileOpen = false, onClose =
                         {visibleChildren.map(c => (
                           <li key={c.href}>
                             <Link href={c.href} className={`block px-3 py-2 rounded-md text-sm ${c.href === currentChildHref ? 'bg-indigo-50 text-indigo-600' : 'text-white hover:bg-blue-600'}`}>
-                              {c.label}
+                              {c.label}{badge(c.href)}
                             </Link>
                           </li>
                         ))}
@@ -332,7 +369,7 @@ export default function DashboardMenu({ collapsed, mobileOpen = false, onClose =
                 ) : (
                   <Link href={i.href} className={`flex items-center gap-3 px-3 py-2 rounded-md ${active ? 'bg-indigo-50 text-indigo-600' : 'text-white hover:bg-blue-800'}`}>
                     <span className="shrink-0"> <Icon name={i.icon} /> </span>
-                    {!collapsed && <span className="text-sm font-medium">{i.label}</span>}
+                    {!collapsed && <span className="text-sm font-medium">{i.label}{badge(i.href)}</span>}
                   </Link>
                 )}
               </li>
@@ -380,7 +417,7 @@ export default function DashboardMenu({ collapsed, mobileOpen = false, onClose =
                         <button onClick={() => toggleSub(i.href)} className={`w-full flex items-center justify-between gap-3 px-3 py-2 rounded-md ${active ? 'bg-indigo-50 text-blue-800' : 'text-white hover:bg-blue-900'}`}>
                           <span className="flex items-center gap-3">
                             <span className="shrink-0 text-white"> <Icon name={i.icon} /> </span>
-                            <span className="text-sm font-medium">{i.label}</span>
+                            <span className="text-sm font-medium">{i.label}{badge(i.href)}</span>
                           </span>
                           <svg className={`w-4 h-4 text-white transition-transform ${isOpen ? 'rotate-90' : ''}`} viewBox="0 0 20 20" fill="none" stroke="currentColor">
                             <path strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" d="M6 6l6 4-6 4V6z" />
@@ -393,7 +430,7 @@ export default function DashboardMenu({ collapsed, mobileOpen = false, onClose =
                             {visibleChildren.map(c => (
                               <li key={c.href}>
                                 <Link href={c.href} onClick={onClose} className={`block px-3 py-2 rounded-md text-sm ${c.href === currentChildHref ? 'bg-indigo-50 text-indigo-600' : 'text-white hover:bg-blue-900'}`}>
-                                  {c.label}
+                                  {c.label}{badge(c.href)}
                                 </Link>
                               </li>
                             ))}
@@ -403,7 +440,7 @@ export default function DashboardMenu({ collapsed, mobileOpen = false, onClose =
                     ) : (
                       <Link href={i.href} onClick={onClose} className={`flex items-center gap-3 px-3 py-2 rounded-md ${active ? 'bg-indigo-50 text-indigo-600' : 'text-white hover:bg-blue-900'}`}>
                         <span className="shrink-0 text-white"> <Icon name={i.icon} /> </span>
-                        <span className="text-sm font-medium">{i.label}</span>
+                        <span className="text-sm font-medium">{i.label}{badge(i.href)}</span>
                       </Link>
                     )}
                   </li>

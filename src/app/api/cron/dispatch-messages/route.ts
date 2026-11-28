@@ -1,0 +1,25 @@
+import { type NextRequest, NextResponse } from "next/server";
+import { connectDB } from "@/utils/db";
+import { dispatchDueMessages } from "@/app/server/lib/schoolMessaging";
+
+export const maxDuration = 60;
+
+/**
+ * GET /api/cron/dispatch-messages — sends scheduled school messages that are due.
+ * Called by Vercel Cron (which sends `Authorization: Bearer $CRON_SECRET`) or an external
+ * pinger such as cron-job.org with the same header. Refused without the secret.
+ */
+export async function GET(req: NextRequest) {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
+    return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
+  }
+  try {
+    await connectDB();
+    const result = await dispatchDueMessages(20);
+    return NextResponse.json({ success: true, ...result });
+  } catch (error) {
+    console.error("[Cron dispatch-messages error]", error);
+    return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+  }
+}
