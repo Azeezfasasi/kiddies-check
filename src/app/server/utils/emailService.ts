@@ -218,6 +218,47 @@ export const sendFeedbackNotificationEmail = async ({
 };
 
 /**
+ * Send the same email to many people in as few Brevo requests as possible (each person
+ * gets their own copy; nobody sees the other addresses). Returns how many were accepted.
+ */
+export const sendBulkEmail = async (
+  recipients: { email: string; name?: string }[],
+  subject: string,
+  htmlContent: string
+): Promise<{ sent: number; failed: number }> => {
+  if (!BREVO_API_KEY) throw new Error('BREVO_API_KEY is not configured');
+  const valid = recipients.filter((r) => r.email && /.+@.+\..+/.test(r.email));
+  const BATCH = 500; // Brevo allows up to 1000 message versions per request
+  let sent = 0;
+  let failed = 0;
+
+  for (let i = 0; i < valid.length; i += BATCH) {
+    const batch = valid.slice(i, i + BATCH);
+    try {
+      const response = await fetch(BREVO_API_URL, {
+        method: 'POST',
+        headers: { 'api-key': BREVO_API_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sender: { name: SENDER_NAME, email: SENDER_EMAIL },
+          subject,
+          htmlContent,
+          messageVersions: batch.map((r) => ({ to: [{ email: r.email, name: r.name || r.email }] })),
+        }),
+      });
+      if (!response.ok) {
+        const detail = await response.text();
+        throw new Error(`Brevo API error: ${response.status} ${detail}`);
+      }
+      sent += batch.length;
+    } catch (error) {
+      failed += batch.length;
+      console.error('[Bulk email error]', error);
+    }
+  }
+  return { sent, failed: failed + (recipients.length - valid.length) };
+};
+
+/**
  * Verify email service connection
  */
 export const verifyEmailConnection = async () => {
@@ -242,5 +283,6 @@ export default {
   sendRejectionEmail,
   sendAttendanceNotificationToParent,
   sendFeedbackNotificationEmail,
+  sendBulkEmail,
   verifyEmailConnection,
 };

@@ -38,6 +38,8 @@ import "./PupilEffort";
 import "./Quote";
 import "./ReportCard";
 import "./ReportCardSettings";
+import "./SchoolMessage";
+import "./SchoolMessageRecipient";
 import "./School";
 import "./SchoolMember";
 import "./Services";
