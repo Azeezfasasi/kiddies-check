@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Edit2, Trash2, AlertCircle, Loader, TrendingUp, TrendingDown, Minus, ChevronDown, ChevronUp, Search, X } from "lucide-react";
+import { Plus, Edit2, Trash2, AlertCircle, Loader, TrendingUp, TrendingDown, Minus, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Search, X } from "lucide-react";
+import { pageNumbers } from "@/utils/pagination";
 import toast from "react-hot-toast";
 import AssessmentModal from "@/app/components/AssessmentModal";
 import TrendChart from "@/app/components/TrendChart";
@@ -440,21 +441,26 @@ export default function StudentAssessmentsPage() {
                   </select>
                 </div>
 
-                <div className="flex items-center justify-between md:justify-center gap-4">
+                <nav aria-label="Pagination" className="flex min-w-0 flex-wrap items-center justify-center gap-1.5 sm:gap-2">
                   <button
                     onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
                     disabled={currentPage === 1}
-                    className="px-4 py-2 bg-gray-200 hover:bg-gray-300 disabled:opacity-50 disabled:cursor-not-allowed text-gray-800 rounded-lg font-medium transition-colors"
+                    aria-label="Previous page"
+                    className="flex items-center gap-1 px-2.5 py-1.5 sm:px-3 bg-gray-200 hover:bg-gray-300 disabled:opacity-50 disabled:cursor-not-allowed text-gray-800 rounded-lg text-sm font-medium transition-colors"
                   >
-                    Previous
+                    <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                    <span className="hidden sm:inline">Previous</span>
                   </button>
 
-                  <div className="flex items-center gap-2">
-                    {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
+                  {pageNumbers(currentPage, totalPages).map((page, i) =>
+                    page === "…" ? (
+                      <span key={`gap-${i}`} className="px-1 text-sm text-gray-500" aria-hidden="true">…</span>
+                    ) : (
                       <button
                         key={page}
                         onClick={() => setCurrentPage(page)}
-                        className={`px-3 py-1 rounded-lg font-medium transition-colors ${
+                        aria-current={currentPage === page ? "page" : undefined}
+                        className={`min-w-[2.25rem] px-2.5 py-1.5 rounded-lg text-sm font-medium transition-colors ${
                           currentPage === page
                             ? "bg-purple-600 text-white"
                             : "bg-gray-200 text-gray-800 hover:bg-gray-300"
@@ -462,17 +468,19 @@ export default function StudentAssessmentsPage() {
                       >
                         {page}
                       </button>
-                    ))}
-                  </div>
+                    )
+                  )}
 
                   <button
                     onClick={() => setCurrentPage((prev) => Math.min(prev + 1, totalPages))}
                     disabled={currentPage === totalPages}
-                    className="px-4 py-2 bg-gray-200 hover:bg-gray-300 disabled:opacity-50 disabled:cursor-not-allowed text-gray-800 rounded-lg font-medium transition-colors"
+                    aria-label="Next page"
+                    className="flex items-center gap-1 px-2.5 py-1.5 sm:px-3 bg-gray-200 hover:bg-gray-300 disabled:opacity-50 disabled:cursor-not-allowed text-gray-800 rounded-lg text-sm font-medium transition-colors"
                   >
-                    Next
+                    <span className="hidden sm:inline">Next</span>
+                    <ChevronRight className="h-4 w-4" aria-hidden="true" />
                   </button>
-                </div>
+                </nav>
 
                 <div className="text-sm text-gray-600 text-center md:text-right">
                   Showing {startIndex + 1} to {Math.min(startIndex + itemsPerPage, filteredAssessments.length)} of{" "}

@@ -2,6 +2,7 @@
 
 import React, { useState, useCallback, useEffect } from 'react'
 import { Trash2, Eye, Reply, Search, Filter, ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { pageNumbers } from '@/utils/pagination'
 
 const ContactFormResponses = () => {
 	const [responses, setResponses] = useState([])
@@ -467,9 +468,9 @@ const ContactFormResponses = () => {
 
 						{/* Pagination */}
 						{totalPages > 1 && (
-							<div className="bg-gray-50 px-6 py-4 border-t border-gray-200 flex items-center justify-between">
+							<div className="bg-gray-50 px-4 sm:px-6 py-4 border-t border-gray-200 flex flex-wrap items-center justify-between gap-3">
 								<p className="text-sm text-gray-600">Page {currentPage} of {totalPages}</p>
-								<div className="flex gap-2">
+								<div className="flex flex-wrap items-center gap-2">
 									<button
 										onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
 										disabled={currentPage === 1}
@@ -477,7 +478,9 @@ const ContactFormResponses = () => {
 									>
 										<ChevronLeft className="w-5 h-5" />
 									</button>
-									{Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
+									{pageNumbers(currentPage, totalPages).map((page, i) => page === '…' ? (
+										<span key={`gap-${i}`} className="px-1 text-gray-500" aria-hidden="true">…</span>
+									) : (
 										<button
 											key={page}
 											onClick={() => setCurrentPage(page)}
