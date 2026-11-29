@@ -10,7 +10,7 @@ import { can, hasAllSchoolAccess, isPlatformRole, roleLabel } from '@/utils/role
 
 export default function DashboardHeader({ onToggleSidebar, onToggleMobileMenu, collapsed = false }) {
   const { user, logout } = useAuth();
-  const { notifications, unreadCount } = useNotifications();
+  const { notifications, unreadCount, refresh: refreshNotifications } = useNotifications();
   const fullName = user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() : '';
   const role = roleLabel(user?.role);
   const canSwitchSchools = !!user && (user.role === 'admin' || (isPlatformRole(user.role) && hasAllSchoolAccess(user.role)));
@@ -84,7 +84,10 @@ export default function DashboardHeader({ onToggleSidebar, onToggleMobileMenu, c
               <button
                 type="button"
                 aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
-                onClick={() => setNotificationOpen(true)}
+                onClick={() => {
+                  setNotificationOpen(true);
+                  refreshNotifications();
+                }}
                 className="relative flex h-10 w-10 items-center justify-center rounded-xl text-slate-600 transition hover:bg-kc-cream hover:text-kc-navy"
               >
                 <Bell className="h-5 w-5" aria-hidden="true" />
