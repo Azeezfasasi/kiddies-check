@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { useAuth } from '@/context/AuthContext';
 
@@ -11,8 +11,7 @@ const useNotifications = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  useEffect(() => {
-    const fetchNotifications = async () => {
+  const fetchNotifications = useCallback(async () => {
       try {
         if (!token || !['admin'].includes(user?.role)) {
           setNotifications([]);
@@ -41,14 +40,32 @@ const useNotifications = () => {
           c => c.status?.toLowerCase() === 'pending' || !c.status
         );
 
+        // Demo requests waiting for a reply. Fetched on its own so one failing list
+        // doesn't empty the whole bell.
+        const quotesRes = await axios.get('/api/quote', { headers: { Authorization: `Bearer ${token}` } }).catch(() => null);
+        const pendingDemos = (quotesRes?.data?.quotes || []).filter(
+          q => !q.status || q.status.toLowerCase() === 'pending'
+        );
+
         // Combine notifications
         const combinedNotifications = [
+          ...pendingDemos.map(q => ({
+            id: `demo-${q._id}`,
+            type: 'demo',
+            title: q.type === 'demo' ? 'New demo request' : 'New quote request',
+            message: `${q.name || 'Someone'}${q.company ? ` from ${q.company}` : ''}${q.demo?.location ? ` (${q.demo.location})` : ''}`,
+            time: new Date(q.createdAt).toLocaleDateString(),
+            sortAt: new Date(q.createdAt).getTime(),
+            link: '/dashboard/quote-requests',
+            icon: '📅',
+          })),
           ...pendingRegistrations.map(registration => ({
             id: `registration-${registration._id}`,
             type: 'registration',
             title: 'Pending Registration',
             message: `${registration.firstName} ${registration.lastName} (${registration.school || 'Unknown School'})`,
             time: new Date(registration.createdAt).toLocaleDateString(),
+            sortAt: new Date(registration.createdAt).getTime(),
             link: '/dashboard/manage-registration',
             icon: '👤',
           })),
@@ -58,15 +75,14 @@ const useNotifications = () => {
             title: 'Pending Contact Response',
             message: `Message from ${contact.fullName || contact.name || 'Unknown'}`,
             time: new Date(contact.createdAt).toLocaleDateString(),
+            sortAt: new Date(contact.createdAt).getTime(),
             link: '/dashboard/contact-form-responses',
             icon: '💬',
           })),
         ];
 
         // Sort by most recent
-        combinedNotifications.sort(
-          (a, b) => new Date(b.time).getTime() - new Date(a.time).getTime()
-        );
+        combinedNotifications.sort((a, b) => (b.sortAt || 0) - (a.sortAt || 0));
 
         setNotifications(combinedNotifications.slice(0, 10)); // Show last 10
         setUnreadCount(combinedNotifications.length);
@@ -77,20 +93,21 @@ const useNotifications = () => {
       } finally {
         setLoading(false);
       }
-    };
+  }, [token, user?.role]);
 
+  useEffect(() => {
     fetchNotifications();
-
-    // Refresh less aggressively to avoid unnecessary network traffic
+    // Background refresh; opening the bell also refreshes (see `refresh`)
     const interval = setInterval(fetchNotifications, 5 * 60 * 1000);
     return () => clearInterval(interval);
-  }, [token, user?.role]);
+  }, [fetchNotifications]);
 
   return {
     notifications,
     unreadCount,
     loading,
     error,
+    refresh: fetchNotifications,
   };
 };
 

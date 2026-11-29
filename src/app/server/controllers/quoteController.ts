@@ -11,7 +11,7 @@ import { cleanDemoRequest } from "@/utils/demoRequest";
  * (ADMIN_NOTIFICATION_EMAIL / ADMIN_EMAIL), each address once. Accounts that are switched off,
  * suspended, deleted, or still awaiting approval are left out.
  */
-async function demoAlertRecipients() {
+export async function demoAlertRecipients() {
   const admins = await User.find({
     role: "admin",
     isActive: { $ne: false },
@@ -78,7 +78,7 @@ export const createQuote = async (req) => {
       const baseUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.FRONTEND_URL || "https://kiddiescheck.org";
       const recipients = await demoAlertRecipients();
       const result = await sendBulkEmail(recipients, `New demo request: ${data.schoolName}`, emailTemplates.demoRequestAdmin({ ...data, adminUrl: `${baseUrl}/dashboard/quote-requests` }));
-      if (result.failed > 0) console.error(`[Demo request] admin alert: ${result.sent} sent, ${result.failed} failed`);
+      console.info(`[Demo request] admin alert to ${recipients.length} address(es): ${result.sent} accepted, ${result.failed} failed`);
       await sendBulkEmail([{ email: data.email, name: data.name }], "We've received your KiddiesCheck demo request", emailTemplates.demoRequestConfirmation(data));
     } catch (emailError) {
       console.error("[Demo request] email failed:", emailError);
