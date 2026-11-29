@@ -353,7 +353,7 @@ export default function CostEffectiveness() {
                   href="/request-a-quote"
                   className="inline-flex justify-center items-center rounded-xl bg-white/10 px-5 py-3 font-semibold text-white ring-1 ring-white/20 hover:bg-white/15 transition"
                 >
-                  Request a Quote
+                  Book a demo
                 </a>
               </div>
 

@@ -22,6 +22,24 @@ const quoteSchema = new mongoose.Schema({
   company: String,
   service: String,
   message: String,
+  // "demo" for the school demo-request form; older requests have no type
+  type: { type: String, default: "quote" },
+  // Structured answers from the demo-request form (see src/utils/demoRequest.ts)
+  demo: {
+    role: String,
+    whatsapp: Boolean,
+    schoolLevels: [String],
+    location: String,
+    country: String,
+    studentCount: String,
+    teacherCount: String,
+    interests: [String],
+    currentSystem: String,
+    demoFormat: String,
+    preferredDate: String,
+    preferredTime: String,
+    referral: String,
+  },
   status: {
     type: String,
     enum: ["pending", "in-progress", "completed", "replied", "closed"],

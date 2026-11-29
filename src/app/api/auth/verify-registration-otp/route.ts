@@ -151,7 +151,7 @@ async function postHandler(request: NextRequest) {
 
     // Send admin notification email
     try {
-      const adminEmail = process.env.ADMIN_EMAIL || 'info@kiddiescheck.org';
+      const adminEmail = process.env.ADMIN_NOTIFICATION_EMAIL || process.env.ADMIN_EMAIL || 'info@kiddiescheck.org';
       
       await sendAdminPendingNotification(
         adminEmail,

@@ -446,6 +446,59 @@ export const emailTemplates = {
       </body>
     </html>
   `,
+
+  // Sent to the KiddiesCheck team when a school books a demo
+  demoRequestAdmin: (d) => {
+    const row = (label, value) => (value ? `<tr><td style="padding:6px 12px 6px 0;color:#64748b;white-space:nowrap;vertical-align:top">${escapeHtml(label)}</td><td style="padding:6px 0;color:#13224d">${escapeHtml(value)}</td></tr>` : '');
+    const date = d.preferredDate ? new Date(`${d.preferredDate}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : '';
+    return `
+    <!DOCTYPE html>
+    <html><body style="font-family:Arial,sans-serif;line-height:1.6;color:#333;margin:0;padding:0;background:#fdf8ef">
+      <div style="max-width:600px;margin:0 auto;padding:20px">
+        <div style="background:#13224d;color:#fff;padding:24px 28px;border-radius:12px 12px 0 0">
+          <p style="margin:0;color:#f5b83d;font-size:12px;letter-spacing:2px;text-transform:uppercase">New demo request</p>
+          <h2 style="margin:6px 0 0 0;font-size:22px">${escapeHtml(d.schoolName)}</h2>
+          <p style="margin:4px 0 0 0;opacity:.85">${escapeHtml([d.location, d.country].filter(Boolean).join(', '))}</p>
+        </div>
+        <div style="background:#fff;padding:24px 28px;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 12px 12px">
+          <table style="border-collapse:collapse;font-size:14px">
+            ${row('Contact', `${d.name} (${d.role})`)}
+            ${row('Email', d.email)}
+            ${row('Phone', `${d.phone}${d.whatsapp ? ' · on WhatsApp' : ''}`)}
+            ${row('Levels', d.schoolLevels.join(', '))}
+            ${row('Students', d.studentCount)}
+            ${row('Teachers', d.teacherCount)}
+            ${row('Wants to see', d.interests.join(', '))}
+            ${row('Uses today', d.currentSystem)}
+            ${row('Demo', d.demoFormat)}
+            ${row('Preferred day', date)}
+            ${row('Preferred time', d.preferredTime)}
+            ${row('Heard about us', d.referral)}
+          </table>
+          ${d.message ? `<div style="margin-top:16px;padding:12px 14px;background:#fdf8ef;border-left:4px solid #f5b83d;border-radius:6px;white-space:pre-wrap">${escapeHtml(d.message)}</div>` : ''}
+          <a href="${escapeHtml(d.adminUrl)}" style="display:inline-block;margin-top:20px;background:#1e3a8a;color:#fff;padding:10px 18px;border-radius:999px;text-decoration:none;font-weight:bold">Open demo requests</a>
+        </div>
+      </div>
+    </body></html>`;
+  },
+
+  // Confirmation sent to the person who booked the demo
+  demoRequestConfirmation: (d) => `
+    <!DOCTYPE html>
+    <html><body style="font-family:Arial,sans-serif;line-height:1.6;color:#333;margin:0;padding:0;background:#fdf8ef">
+      <div style="max-width:600px;margin:0 auto;padding:20px">
+        <div style="background:#13224d;color:#fff;padding:24px 28px;border-radius:12px 12px 0 0">
+          <h2 style="margin:0;font-size:22px">Thank you, ${escapeHtml(d.name.split(' ')[0] || d.name)}!</h2>
+          <p style="margin:4px 0 0 0;opacity:.85">Your KiddiesCheck demo request for ${escapeHtml(d.schoolName)} is in.</p>
+        </div>
+        <div style="background:#fff;padding:24px 28px;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 12px 12px">
+          <p>A member of our team will contact you within one working day to arrange a ${escapeHtml(d.demoFormat.toLowerCase())}${d.preferredTime ? `, ideally in the ${escapeHtml(d.preferredTime.split(' (')[0].toLowerCase())}` : ''}.</p>
+          <p>We'll focus on what you told us matters most: <strong>${escapeHtml(d.interests.join(', '))}</strong>.</p>
+          <p>If anything changes, just reply to our team at <a href="mailto:info@kiddiescheck.org">info@kiddiescheck.org</a> or call +234 813 838 6301.</p>
+          <p style="margin-top:20px">Warm regards,<br/>The KiddiesCheck team</p>
+        </div>
+      </div>
+    </body></html>`,
 };
 
 export default emailTemplates;

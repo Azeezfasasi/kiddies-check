@@ -1,11 +1,11 @@
-// import PageTitle from "@/components/home-component/PageTitle";
 import RequestQuote from "@/components/home-component/RequestQuote";
 
+export const metadata = {
+  title: "Book a demo",
+  description: "See KiddiesCheck at your school: book a free, no-obligation demo of attendance, assessments, report cards, CBT exams and parent messaging.",
+  alternates: { canonical: "https://kiddiescheck.org/request-a-quote" },
+};
+
 export default function RequestAQuote() {
-  return (
-    <>
-    {/* <PageTitle title="Request A Quote" subtitle="You can request a free quotes" /> */}
-    <RequestQuote />
-    </>
-  )
+  return <RequestQuote />;
 }

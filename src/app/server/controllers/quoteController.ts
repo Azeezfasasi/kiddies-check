@@ -2,17 +2,63 @@ import Quote from "../models/Quote";
 import { connectDB } from "../db/connect";
 import User from "../models/User";
 import { NextResponse } from "next/server";
+import { sendBulkEmail } from "../utils/emailService";
+import emailTemplates from "../templates/emailTemplates";
+import { cleanDemoRequest } from "@/utils/demoRequest";
 
-// 1. Create quote request
+// 1. Create a demo request (public form). Only the form's own fields are accepted, so a
+//    visitor can't set the status, assignee or replies.
 export const createQuote = async (req) => {
   try {
+    const body = await req.json().catch(() => ({}));
+    // Bots fill every field, including this hidden one; pretend it worked
+    if (body?.website) return NextResponse.json({ success: true }, { status: 201 });
+
+    const { data, errors } = cleanDemoRequest(body || {});
+    if (errors.length) {
+      return NextResponse.json({ success: false, message: `Please add ${errors.join(", ")}.` }, { status: 400 });
+    }
+
     await connectDB();
-    const body = await req.json();
-    const quote = new Quote({ ...body });
-    await quote.save();
-    return NextResponse.json({ success: true, quote }, { status: 201 });
+    const quote = await Quote.create({
+      type: "demo",
+      name: data.name,
+      email: data.email,
+      phone: data.phone,
+      company: data.schoolName,
+      service: `Demo: ${data.interests.join(", ")}`,
+      message: data.message,
+      demo: {
+        role: data.role,
+        whatsapp: data.whatsapp,
+        schoolLevels: data.schoolLevels,
+        location: data.location,
+        country: data.country,
+        studentCount: data.studentCount,
+        teacherCount: data.teacherCount,
+        interests: data.interests,
+        currentSystem: data.currentSystem,
+        demoFormat: data.demoFormat,
+        preferredDate: data.preferredDate,
+        preferredTime: data.preferredTime,
+        referral: data.referral,
+      },
+    });
+
+    // Tell the team, and confirm to the school. Email trouble mustn't lose the request.
+    try {
+      const adminEmail = process.env.ADMIN_NOTIFICATION_EMAIL || process.env.ADMIN_EMAIL || "info@kiddiescheck.org";
+      const baseUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.FRONTEND_URL || "https://kiddiescheck.org";
+      await sendBulkEmail([{ email: adminEmail, name: "KiddiesCheck team" }], `New demo request: ${data.schoolName}`, emailTemplates.demoRequestAdmin({ ...data, adminUrl: `${baseUrl}/dashboard/quote-requests` }));
+      await sendBulkEmail([{ email: data.email, name: data.name }], "We've received your KiddiesCheck demo request", emailTemplates.demoRequestConfirmation(data));
+    } catch (emailError) {
+      console.error("[Demo request] email failed:", emailError);
+    }
+
+    return NextResponse.json({ success: true, id: quote._id }, { status: 201 });
   } catch (error) {
-    return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+    console.error("[Demo request] failed:", error);
+    return NextResponse.json({ success: false, message: "We couldn't send your request. Please try again." }, { status: 500 });
   }
 };
 
