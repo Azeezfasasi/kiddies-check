@@ -21,7 +21,7 @@ export default function CallToAction() {
             href="/request-quote"
             className="bg-white text-blue-900 font-semibold px-8 py-3 rounded-lg shadow hover:bg-gray-100 transition"
           >
-            Request a Quote
+            Book a demo
           </a>
           <a
             href="/contact"
