@@ -6,6 +6,34 @@ import { sendBulkEmail } from "../utils/emailService";
 import emailTemplates from "../templates/emailTemplates";
 import { cleanDemoRequest } from "@/utils/demoRequest";
 
+/**
+ * Who hears about a new demo request: every live admin account, plus the team inbox
+ * (ADMIN_NOTIFICATION_EMAIL / ADMIN_EMAIL), each address once. Accounts that are switched off,
+ * suspended, deleted, or still awaiting approval are left out.
+ */
+async function demoAlertRecipients() {
+  const admins = await User.find({
+    role: "admin",
+    isActive: { $ne: false },
+    accountStatus: { $nin: ["suspended", "deleted"] },
+    approvalStatus: { $nin: ["pending", "rejected"] },
+  })
+    .select("email firstName lastName")
+    .lean();
+
+  const list = [];
+  const seen = new Set();
+  const add = (email, name) => {
+    const key = String(email || "").trim().toLowerCase();
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    list.push({ email: key, name: name || "KiddiesCheck team" });
+  };
+  add(process.env.ADMIN_NOTIFICATION_EMAIL || process.env.ADMIN_EMAIL || "info@kiddiescheck.org", "KiddiesCheck team");
+  for (const a of admins as any[]) add(a.email, `${a.firstName || ""} ${a.lastName || ""}`.trim());
+  return list;
+}
+
 // 1. Create a demo request (public form). Only the form's own fields are accepted, so a
 //    visitor can't set the status, assignee or replies.
 export const createQuote = async (req) => {
@@ -47,9 +75,10 @@ export const createQuote = async (req) => {
 
     // Tell the team, and confirm to the school. Email trouble mustn't lose the request.
     try {
-      const adminEmail = process.env.ADMIN_NOTIFICATION_EMAIL || process.env.ADMIN_EMAIL || "info@kiddiescheck.org";
       const baseUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.FRONTEND_URL || "https://kiddiescheck.org";
-      await sendBulkEmail([{ email: adminEmail, name: "KiddiesCheck team" }], `New demo request: ${data.schoolName}`, emailTemplates.demoRequestAdmin({ ...data, adminUrl: `${baseUrl}/dashboard/quote-requests` }));
+      const recipients = await demoAlertRecipients();
+      const result = await sendBulkEmail(recipients, `New demo request: ${data.schoolName}`, emailTemplates.demoRequestAdmin({ ...data, adminUrl: `${baseUrl}/dashboard/quote-requests` }));
+      if (result.failed > 0) console.error(`[Demo request] admin alert: ${result.sent} sent, ${result.failed} failed`);
       await sendBulkEmail([{ email: data.email, name: data.name }], "We've received your KiddiesCheck demo request", emailTemplates.demoRequestConfirmation(data));
     } catch (emailError) {
       console.error("[Demo request] email failed:", emailError);

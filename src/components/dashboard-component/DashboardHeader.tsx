@@ -78,7 +78,7 @@ export default function DashboardHeader({ onToggleSidebar, onToggleMobileMenu, c
           </Link>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-3">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-3">
           {user?.role === 'admin' && (
             <>
               <button

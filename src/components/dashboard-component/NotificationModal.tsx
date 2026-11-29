@@ -1,128 +1,97 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
+import { Bell, ChevronRight, Clock, X } from 'lucide-react';
 
+/**
+ * Rendered into <body> through a portal: the dashboard header uses backdrop-blur, which makes
+ * it the containing block for `position: fixed` children, so an in-place modal was trapped
+ * inside the 64px header (no visible close button, and the backdrop didn't cover the page).
+ */
 export default function NotificationModal({ isOpen, onClose, notifications, unreadCount }) {
-  if (!isOpen) return null;
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [isOpen, onClose]);
 
-  return (
-    <>
-      {/* Backdrop */}
+  if (!isOpen || typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div className="fixed inset-0 z-[100] flex items-start justify-center bg-kc-ink/50 p-4 pt-[10vh] backdrop-blur-sm sm:items-center sm:pt-4" onClick={onClose}>
       <div
-        className="fixed inset-0 bg-black bg-opacity-50 z-40 transition-opacity duration-300"
-        onClick={onClose}
-      ></div>
-
-      {/* Modal */}
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-0" onClick={onClose}>
-        <div 
-          className="bg-white rounded-lg shadow-2xl max-w-md w-full sm:max-w-lg max-h-[80vh] overflow-hidden flex flex-col animate-slideIn"
-          onClick={(e) => e.stopPropagation()}
-        >
-          {/* Header */}
-          <div className="bg-gradient-to-r from-blue-900 to-blue-800 px-6 py-6 text-white">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-2xl font-bold">Notifications</h2>
-                {unreadCount > 0 && (
-                  <p className="text-blue-100 text-sm mt-1">
-                    {unreadCount} pending {unreadCount === 1 ? 'item' : 'items'}
-                  </p>
-                )}
-              </div>
-              <button
-                onClick={onClose}
-                className="text-white hover:bg-blue-700 p-2 rounded-full transition-colors duration-200"
-                aria-label="Close notifications"
-              >
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="notifications-title"
+        className="kc-anim-drop flex max-h-[80vh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-2xl shadow-kc-navy/20"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between gap-3 bg-kc-navy px-5 py-4 text-white">
+          <div className="min-w-0">
+            <h2 id="notifications-title" className="font-display text-xl font-semibold">Notifications</h2>
+            <p className="mt-0.5 text-sm text-white/70">
+              {unreadCount > 0 ? `${unreadCount} pending ${unreadCount === 1 ? 'item' : 'items'}` : 'Nothing waiting on you'}
+            </p>
           </div>
+          <button
+            type="button"
+            onClick={onClose}
+            autoFocus
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white transition hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-kc-sun"
+            aria-label="Close notifications"
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </div>
 
-          {/* Content */}
-          <div className="flex-1 overflow-y-auto">
-            {notifications.length === 0 ? (
-              <div className="flex flex-col items-center justify-center h-64 text-gray-500">
-                <svg className="w-16 h-16 mb-4 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6 6 0 10-12 0v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-                </svg>
-                <p className="text-center text-lg font-medium">No pending notifications</p>
-                <p className="text-center text-sm mt-2">You're all caught up!</p>
-              </div>
-            ) : (
-              <div className="divide-y divide-gray-200">
-                {notifications.map((notification) => (
-                  <Link
-                    key={notification.id}
-                    href={notification.link}
-                    onClick={onClose}
-                  >
-                    <div className="px-6 py-4 hover:bg-gray-50 transition-colors duration-150 cursor-pointer border-l-4 border-transparent hover:border-blue-900">
-                      <div className="flex items-start gap-4">
-                        <div className="text-3xl flex-shrink-0">{notification.icon}</div>
-                        <div className="flex-1 min-w-0">
-                          <h3 className="text-sm font-semibold text-gray-900">{notification.title}</h3>
-                          <p className="text-sm text-gray-600 mt-1 line-clamp-2">{notification.message}</p>
-                          <p className="text-xs text-gray-400 mt-2 flex items-center gap-1">
-                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                            </svg>
-                            {notification.time}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
+        <div className="flex-1 overflow-y-auto">
+          {notifications.length === 0 ? (
+            <div className="flex flex-col items-center justify-center px-6 py-14 text-center text-slate-500">
+              <span className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-kc-cream text-kc-navy">
+                <Bell className="h-6 w-6" aria-hidden="true" />
+              </span>
+              <p className="font-semibold text-kc-ink">No pending notifications</p>
+              <p className="mt-1 text-sm">You&apos;re all caught up.</p>
+            </div>
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {notifications.map((n) => (
+                <li key={n.id}>
+                  <Link href={n.link} onClick={onClose} className="flex items-start gap-3 px-5 py-4 transition hover:bg-kc-cream/60">
+                    <span className="shrink-0 text-2xl" aria-hidden="true">{n.icon}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold text-kc-ink">{n.title}</span>
+                      <span className="mt-0.5 line-clamp-2 block text-sm text-slate-600">{n.message}</span>
+                      <span className="mt-1.5 flex items-center gap-1 text-xs text-slate-400">
+                        <Clock className="h-3 w-3" aria-hidden="true" /> {n.time}
+                      </span>
+                    </span>
                   </Link>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Footer */}
-          {notifications.length > 0 && (
-            <div className="border-t border-gray-200 bg-gray-50 px-6 py-4">
-              <Link
-                href="/dashboard/quote-requests"
-                onClick={onClose}
-                className="inline-flex items-center gap-2 text-blue-900 hover:text-blue-800 font-semibold text-sm transition-colors duration-200"
-              >
-                View All Pending Items
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                </svg>
-              </Link>
-            </div>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
+
+        {notifications.length > 0 && (
+          <div className="border-t border-slate-100 bg-slate-50 px-5 py-3">
+            <Link href="/dashboard/quote-requests" onClick={onClose} className="inline-flex items-center gap-1 text-sm font-semibold text-kc-navy hover:underline">
+              View all pending items <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          </div>
+        )}
       </div>
-
-      <style jsx>{`
-        @keyframes slideIn {
-          from {
-            opacity: 0;
-            transform: scale(0.95);
-          }
-          to {
-            opacity: 1;
-            transform: scale(1);
-          }
-        }
-
-        .animate-slideIn {
-          animation: slideIn 0.2s ease-out;
-        }
-
-        .line-clamp-2 {
-          display: -webkit-box;
-          -webkit-line-clamp: 2;
-          -webkit-box-orient: vertical;
-          overflow: hidden;
-        }
-      `}</style>
-    </>
+    </div>,
+    document.body
   );
 }

@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { Building2, ChevronDown } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { Building2, Check, ChevronDown, Search } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export function SchoolSwitcher({ currentSchoolId, onSchoolSwitch, isAdmin = false }) {
@@ -10,6 +10,28 @@ export function SchoolSwitcher({ currentSchoolId, onSchoolSwitch, isAdmin = fals
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [currentSchool, setCurrentSchool] = useState(null);
+  const wrapRef = useRef(null);
+  const [query, setQuery] = useState('');
+
+  // Close the list on an outside tap or Escape
+  useEffect(() => {
+    if (!isOpen) {
+      setQuery('');
+      return;
+    }
+    const onDown = (e) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target)) setIsOpen(false);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') setIsOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [isOpen]);
 
   // Only show for admins and platform support roles
   // Don't hide immediately if not admin - let it attempt to load first
@@ -154,55 +176,91 @@ export function SchoolSwitcher({ currentSchoolId, onSchoolSwitch, isAdmin = fals
     }
   };
 
+  const q = query.trim().toLowerCase();
+  const filteredSchools = q
+    ? schools.filter((sc) => [sc.name, sc.email, sc.location].some((v) => typeof v === 'string' && v.toLowerCase().includes(q)))
+    : schools;
+
+  const label = loading ? 'Loading...' : error ? 'Error Loading' : schools.length === 0 ? 'No Schools' : (currentSchool?.name || 'Select School');
+
   return (
-    <div className="relative">
+    <div className="relative" ref={wrapRef}>
       <button
+        type="button"
         onClick={handleOpenDropdown}
-        disabled={loading || error}
-        className={`flex items-center gap-2 px-1 md:px-3 py-2 bg-white border rounded-lg transition ${
+        disabled={loading || !!error}
+        aria-haspopup="true"
+        aria-expanded={isOpen}
+        aria-label={`Switch school. Current: ${label}`}
+        className={`flex h-10 items-center gap-1 rounded-xl border bg-white px-2.5 transition sm:gap-2 sm:px-3 ${
           error
             ? 'border-red-300 bg-red-50 cursor-not-allowed'
             : loading
             ? 'border-gray-300 opacity-50 cursor-not-allowed'
             : 'border-gray-300 hover:bg-gray-50'
         }`}
-        title={error ? `Error: ${error}` : 'Switch school'}
+        title={error ? `Error: ${error}` : label}
       >
-        <Building2 className={`w-4 h-4 ${error ? 'text-red-600' : 'text-gray-600'} ${loading ? 'animate-spin' : ''}`} />
-        <span className={`text-sm font-medium truncate max-w-xs ${error ? 'text-red-700' : 'text-gray-700'}`}>
-          {loading ? 'Loading...' : error ? 'Error Loading' : schools.length === 0 ? 'No Schools' : (currentSchool?.name || 'Select School')}
+        <Building2 className={`h-4 w-4 shrink-0 ${error ? 'text-red-600' : 'text-gray-600'} ${loading ? 'animate-pulse' : ''}`} aria-hidden="true" />
+        {/* Phones show just the icon so the menu button and logo keep their room; the name is in the dropdown */}
+        <span className={`hidden max-w-[9rem] truncate text-sm font-medium sm:inline lg:max-w-[14rem] ${error ? 'text-red-700' : 'text-gray-700'}`}>
+          {label}
         </span>
-        <ChevronDown className={`w-4 h-4 text-gray-600 transition ${isOpen ? 'rotate-180' : ''}`} />
+        <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-gray-600 transition sm:h-4 sm:w-4 ${isOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
       </button>
 
       {isOpen && !error && !loading && (
-        <div className="absolute top-full mt-2 w-64 bg-white border border-gray-200 rounded-lg shadow-lg z-50">
+        <div className="absolute right-0 top-full z-50 mt-2 w-[min(18rem,calc(100vw-1.5rem))] rounded-xl border border-gray-200 bg-white shadow-lg">
           <div className="p-2">
+            {currentSchool?.name && (
+              <div className="mb-1 border-b border-gray-100 px-2 pb-2 pt-1">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Current school</p>
+                <p className="truncate text-sm font-semibold text-gray-800">{currentSchool.name}</p>
+              </div>
+            )}
             {schools.length > 0 ? (
               <>
-                <p className="text-xs font-semibold text-gray-600 px-2 py-1 mb-1">
-                  Available Schools ({schools.length})
+                <div className="relative mb-2">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden="true" />
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    // Focus straight away on larger screens; on phones that would pop the keyboard up uninvited
+                    autoFocus={typeof window !== 'undefined' && window.innerWidth >= 640}
+                    placeholder="Search schools..."
+                    aria-label="Search schools"
+                    className="h-10 w-full rounded-lg border border-gray-200 bg-gray-50 pl-9 pr-3 text-base text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-kc-navy focus:bg-white focus:ring-2 focus:ring-kc-navy/15 sm:text-sm"
+                  />
+                </div>
+                <p className="mb-1 px-2 py-1 text-xs font-semibold text-gray-600" aria-live="polite">
+                  {query.trim() ? `${filteredSchools.length} of ${schools.length} ${schools.length === 1 ? 'school' : 'schools'}` : `Available schools (${schools.length})`}
                 </p>
-                <div className="space-y-1 max-h-96 overflow-y-auto">
-                  {schools.map((school) => (
-                    <button
-                      key={school._id}
-                      onClick={() => handleSwitchSchool(school._id)}
-                      className={`w-full text-left px-3 py-2 rounded-md text-sm transition ${
-                        currentSchool?._id === school._id
-                          ? 'bg-blue-100 text-blue-900'
-                          : 'hover:bg-gray-100 text-gray-700'
-                      }`}
-                    >
-                      <div className="font-medium">{school.name}</div>
-                      {school.email && (
-                        <div className="text-xs text-gray-500">{school.email}</div>
-                      )}
-                      {school.location && (
-                        <div className="text-xs text-gray-500">{school.location}</div>
-                      )}
-                    </button>
-                  ))}
+                <div className="max-h-[min(24rem,55vh)] space-y-1 overflow-y-auto overscroll-contain">
+                  {filteredSchools.length === 0 && (
+                    <p className="px-3 py-6 text-center text-sm text-gray-500">No school matches &ldquo;{query.trim()}&rdquo;</p>
+                  )}
+                  {filteredSchools.map((school) => {
+                    const active = currentSchool?._id === school._id;
+                    return (
+                      <button
+                        key={school._id}
+                        type="button"
+                        onClick={() => handleSwitchSchool(school._id)}
+                        aria-current={active ? 'true' : undefined}
+                        className={`flex w-full items-start gap-2 rounded-lg px-3 py-2 text-left text-sm transition ${
+                          active ? 'bg-kc-sky text-kc-navy' : 'text-gray-700 hover:bg-gray-100'
+                        }`}
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-medium">{school.name}</span>
+                          {school.email && <span className="block truncate text-xs text-gray-500">{school.email}</span>}
+                          {school.location && <span className="block truncate text-xs text-gray-500">{school.location}</span>}
+                        </span>
+                        {active && <Check className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />}
+                      </button>
+                    );
+                  })}
                 </div>
               </>
             ) : (
