@@ -4,11 +4,10 @@ import type { NextRequest } from "next/server";
 import Class from "@/app/server/models/Class";
 import Subject from "@/app/server/models/Subject";
 import User from "@/app/server/models/User";
-import SchoolMember from "@/app/server/models/SchoolMember";
 import ActivityLog from "@/app/server/models/ActivityLog";
 import { connectDB } from "@/utils/db";
 import { Types } from "mongoose";
-import { isAcademicAdmin } from "@/utils/roles";
+import { canUseAcademics } from "@/app/server/lib/schoolAccess";
 import type { PopulatedUser } from "@/types/populated";
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -29,18 +28,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     // Connect to database FIRST, before any queries
     await connectDB();
 
-    // Verify user access
+    // Staff of this school only (admins and academics platform roles: any school)
     const user = await User.findById(userId);
-    // const hasAccess = user && (
-    //   (user.schoolId && user.schoolId.toString() === schoolId) || 
-    //   (user.managedSchools && user.managedSchools.some(id => id.toString() === schoolId))
-    // );
-    const hasAccess = user && (
-      isAcademicAdmin(user.role, "view") ||
-      (user.schoolId && user.schoolId.toString() === schoolId) || 
-      (user.managedSchools && user.managedSchools.some(id => id.toString() === schoolId))
-    );
-    if (!hasAccess) {
+    if (!(await canUseAcademics(user, schoolId, "view"))) {
       return Response.json({ error: "Access denied" }, { status: 403 });
     }
 
@@ -79,22 +69,10 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
     // Connect to database FIRST, before any queries
     await connectDB();
 
-    // Verify user access
+    // Staff of this school only (admins and academics platform roles: any school)
     const user = await User.findById(userId);
-    
-    if (!user) {
+    if (!(await canUseAcademics(user, schoolId))) {
       return Response.json({ error: "Access denied" }, { status: 403 });
-    }
-    
-    // Allow admins and platform academic roles full access to any school
-    if (!isAcademicAdmin(user.role)) {
-      const hasAccess = 
-        (user.schoolId && user.schoolId.toString() === schoolId) || 
-        (user.managedSchools && user.managedSchools.some(id => id.toString() === schoolId));
-      
-      if (!hasAccess) {
-        return Response.json({ error: "Access denied" }, { status: 403 });
-      }
     }
 
     // Check class exists
@@ -212,37 +190,9 @@ async function deleteHandler(req: NextRequest, { params }: { params: Promise<{ i
 
     await connectDB();
 
-    // Verify user has access to this school
+    // Staff of this school only (admins and academics platform roles: any school)
     const user = await User.findById(userId);
-    
-    if (!user) {
-      return Response.json({ error: "Access denied" }, { status: 403 });
-    }
-
-    const schoolObjectId = new Types.ObjectId(schoolId);
-    
-    // Allow admins and platform academic roles full access to any school
-    let hasAccess = isAcademicAdmin(user.role);
-
-    // Otherwise (including learning specialists), check schoolId or SchoolMember
-    if (!hasAccess) {
-      // Check User model for schoolId
-      if (user.schoolId && user.schoolId.toString() === schoolId) {
-        hasAccess = true;
-      } else if (user.managedSchools && user.managedSchools.some(sid => sid.toString() === schoolId)) {
-        hasAccess = true;
-      } else {
-        // Check SchoolMember for teachers, school-leaders, etc.
-        const schoolMemberAccess = await SchoolMember.findOne({
-          user: userId,
-          school: schoolObjectId,
-          status: "active",
-        });
-        hasAccess = !!schoolMemberAccess;
-      }
-    }
-
-    if (!hasAccess) {
+    if (!(await canUseAcademics(user, schoolId))) {
       return Response.json({ error: "Access denied" }, { status: 403 });
     }
 

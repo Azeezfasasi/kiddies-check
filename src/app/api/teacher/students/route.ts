@@ -6,7 +6,7 @@ import User from "@/app/server/models/User";
 import Class from "@/app/server/models/Class";
 import { connectDB } from "@/utils/db";
 import crypto from "crypto";
-import { isAcademicAdmin } from "@/utils/roles";
+import { canUseAcademics } from "@/app/server/lib/schoolAccess";
 
 // Helper function to find the next available enrollment number
 async function getNextAvailableEnrollmentNo(schoolId, startingNumber = 1) {
@@ -46,26 +46,13 @@ async function postHandler(req: NextRequest) {
       return Response.json({ error: "User, school, and class information required" }, { status: 401 });
     }
 
-    // Verify user has access to this school
+    await connectDB();
+
+    // Staff of this school only (admins and academics platform roles: any school)
     const user = await User.findById(userId);
-    
-    if (!user) {
+    if (!(await canUseAcademics(user, schoolId))) {
       return Response.json({ error: "Access denied" }, { status: 403 });
     }
-    
-    // Allow admins and platform academic roles full access to any school
-    // Teachers are allowed only if they match the requested school (handled by hasAccess below)
-    if (!(user.role === "teacher" || isAcademicAdmin(user.role))) {
-      const hasSchoolAccess = 
-        (user?.schoolId && user.schoolId.toString() === schoolId) || 
-        (user?.managedSchools && user.managedSchools.some(id => id.toString() === schoolId));
-      
-      if (!hasSchoolAccess) {
-        return Response.json({ error: "Access denied" }, { status: 403 });
-      }
-    }
-
-    await connectDB();
 
     // Auto-generate or validate enrollment number
     // Normalize input - treat empty/whitespace as no enrollment number
@@ -179,26 +166,13 @@ export async function GET(req: NextRequest) {
       return Response.json({ error: "User and school information required" }, { status: 401 });
     }
 
-    // Verify user has access to this school
+    await connectDB();
+
+    // Staff of this school only: the list includes parents' contact details
     const user = await User.findById(userId);
-    
-    if (!user) {
+    if (!(await canUseAcademics(user, schoolId, "view"))) {
       return Response.json({ error: "Access denied" }, { status: 403 });
     }
-    
-    // Allow admins and platform academic roles full access to any school.
-    // Teachers are allowed only if they match the requested school (handled below by hasAccess).
-    if (!(user.role === "teacher" || isAcademicAdmin(user.role, "view"))) {
-      const hasAccess = 
-        (user.schoolId && user.schoolId.toString() === schoolId) || 
-        (user.managedSchools && user.managedSchools.some(id => id.toString() === schoolId));
-      
-      if (!hasAccess) {
-        return Response.json({ error: "Access denied" }, { status: 403 });
-      }
-    }
-
-    await connectDB();
 
     const query: Record<string, unknown> = { school: schoolId };
     const isActiveParam = req.nextUrl.searchParams.get("isActive");
