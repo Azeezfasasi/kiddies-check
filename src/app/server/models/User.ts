@@ -60,6 +60,12 @@ const userSchema = new mongoose.Schema(
       ref: 'School',
       index: true,
     },
+    // The school a self-registered teacher or parent asked to join. It only becomes
+    // schoolId (with an active membership) once an admin approves the registration.
+    requestedSchoolId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'School',
+    },
     // Multi-school access for admins (learning specialists belong to a single school)
     managedSchools: {
       type: [mongoose.Schema.Types.ObjectId],

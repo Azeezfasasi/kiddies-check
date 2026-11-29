@@ -27,7 +27,7 @@ export default function JsonLd() {
     contactPoint: {
       '@type': 'ContactPoint',
       contactType: 'Customer Support',
-      telephone: '+2348167675104',
+      telephone: '+2348138386301',
       email: 'info@kiddiescheck.org',
     },
     foundingDate: '2021-04-04',

@@ -7,6 +7,7 @@ import DashboardMenu from "@/components/dashboard-component/DashboardMenu"
 import { ProtectedRoute } from "@/components/ProtectedRoute"
 import { useAuth } from "@/context/AuthContext"
 import { ALL_ROLES } from "@/utils/roles"
+import { usePathname, useRouter } from "next/navigation"
 
 const FloatingAIChat = dynamic(() => import("@/components/FloatingAIChat"), {
   ssr: false,
@@ -18,6 +19,17 @@ export default function DashboardLayout({ children }) {
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const { user } = useAuth()
+  const router = useRouter()
+  const pathname = usePathname()
+
+  // A self-registered teacher or parent waits on the "pending" page until an admin
+  // approves them (their school stays only requested until then).
+  const awaiting = user?.requestedSchoolId && user?.approvalStatus !== "approved"
+  const holdingPage = user?.approvalStatus === "rejected" ? "/dashboard/registration-rejected" : "/dashboard/pending-approval"
+  const mustRedirect = Boolean(awaiting) && pathname !== holdingPage
+  useEffect(() => {
+    if (mustRedirect) router.replace(holdingPage)
+  }, [mustRedirect, holdingPage, router])
 
   function toggleSidebar() {
     setCollapsed(c => !c)
@@ -70,7 +82,7 @@ export default function DashboardLayout({ children }) {
         <div className="flex">
           <DashboardMenu collapsed={collapsed} mobileOpen={mobileOpen} onClose={() => setMobileOpen(false)} />
 
-          <main className="flex-1 p-3 md:p-6 h-screen overflow-y-auto pb-16 md:pb-16">{children}</main>
+          <main className="flex-1 p-3 md:p-6 h-screen overflow-y-auto pb-16 md:pb-16">{mustRedirect ? null : children}</main>
         </div>
 
         {/* Floating AI Chat - appears on all dashboard pages */}

@@ -54,7 +54,7 @@ export default function PendingApprovalDashboard() {
                 </div>
                 <div>
                   <p className="text-xs font-semibold text-gray-600 uppercase tracking-wide">School Name</p>
-                  <p className="text-gray-900 font-medium">{user?.school || 'Not specified'}</p>
+                  <p className="text-gray-900 font-medium">{user?.schoolName || user?.school || 'Not specified'}</p>
                 </div>
                 <div className="pt-3 border-t border-gray-200">
                   <p className="text-xs font-semibold text-gray-600 uppercase tracking-wide mb-2">Status</p>

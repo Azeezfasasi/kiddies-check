@@ -58,11 +58,6 @@ function VerifyOTPContent() {
       const pendingChildren = localStorage.getItem('pendingChildren');
       const children = pendingChildren ? JSON.parse(pendingChildren) : null;
 
-      console.log('========== OTP Verification (Client) Started ==========');
-      console.log('Email:', email);
-      console.log('OTP:', otp);
-      console.log('pendingChildren from localStorage:', pendingChildren);
-      console.log('Parsed children:', children);
 
       const response = await fetch('/api/auth/verify-registration-otp', {
         method: 'POST',
@@ -76,11 +71,9 @@ function VerifyOTPContent() {
         }),
       });
 
-      console.log('OTP Verification Response Status:', response.status);
 
       const data = await response.json();
 
-      console.log('OTP Verification Response Data:', data);
 
       if (!response.ok) {
         setError(data.message || 'Failed to verify OTP');
@@ -98,7 +91,7 @@ function VerifyOTPContent() {
       
       // Redirect to pending approval page after a short delay
       setTimeout(() => {
-        router.push(`/register/pending-approval?email=${email}`);
+        router.push(`/register/pending-approval?email=${encodeURIComponent(email)}`);
       }, 1500);
     } catch (err) {
       setError('An error occurred while verifying OTP. Please try again.');
@@ -240,7 +233,7 @@ function VerifyOTPContent() {
           <div className="mt-6 pt-6 border-t border-gray-200 text-center">
             <p className="text-sm text-gray-600">
               Need help?{' '}
-              <a href="/contact" className="text-blue-600 hover:text-blue-700 font-medium">
+              <a href="/contact-us" className="text-blue-600 hover:text-blue-700 font-medium">
                 Contact Support
               </a>
             </p>
