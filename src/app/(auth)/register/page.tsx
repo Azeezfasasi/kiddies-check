@@ -1,1478 +1,996 @@
 "use client";
-import React, { useState, useRef, memo, useEffect, Suspense } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState, memo, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Eye,
+  EyeOff,
+  HeartHandshake,
+  ImagePlus,
+  Loader2,
+  Presentation,
+  School,
+  Trash2,
+  UserPlus,
+} from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { Eye, EyeClosed } from "lucide-react";
+import AuthShell, { authInputClass } from "@/components/auth/AuthShell";
 
-interface FormFieldProps {
-  label: string;
-  name: string;
-  type?: string;
-  placeholder?: string;
-  required?: boolean;
-  as?: "input" | "select";
-  children?: React.ReactNode;
-  helpText?: string;
-  value: string;
-  onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => void;
-  onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement | HTMLSelectElement>) => void;
-  errors: Record<string, string>;
-  disabled?: boolean;
-  isPasswordVisible?: boolean;
-  onTogglePasswordVisibility?: () => void;
+type Role = "parent" | "teacher" | "school-leader";
+type StepId = "about" | "role" | "children" | "school" | "password";
+
+const ROLES: { value: Role; label: string; text: string; Icon: typeof School }[] = [
+  { value: "school-leader", label: "School leader", text: "Register your school and invite your team", Icon: School },
+  { value: "teacher", label: "Teacher", text: "Join your school to record and follow progress", Icon: Presentation },
+  { value: "parent", label: "Parent", text: "Follow your child's learning and school news", Icon: HeartHandshake },
+];
+
+const STEP_LABELS: Record<StepId, string> = {
+  about: "About you",
+  role: "Your role",
+  children: "Your children",
+  school: "Your school",
+  password: "Password",
+};
+
+const FALLBACK_CLASSES = [
+  "Nursery 1", "Nursery 2", "Primary 1", "Primary 2", "Primary 3", "Primary 4", "Primary 5", "Primary 6",
+  "JSS 1", "JSS 2", "JSS 3", "SS 1", "SS 2", "SS 3",
+];
+
+const MIN_PASSWORD = 6;
+const MAX_LOGO_BYTES = 10 * 1024 * 1024;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+interface Child {
+  id: number;
+  firstName: string;
+  lastName: string;
+  className: string;
+  grade: string;
 }
 
-// Separate FormField component to prevent re-creation on each render
-const FormField = memo(({
-  label,
-  name,
-  type = "text",
-  placeholder,
-  required = true,
-  as = "input",
-  children,
-  helpText,
-  value,
-  onChange,
-  onKeyDown,
-  errors,
-  disabled = false,
-  isPasswordVisible = false,
-  onTogglePasswordVisibility,
-}: FormFieldProps) => (
-  <div className="mb-6">
-    <label htmlFor={name} className="block text-gray-700 font-medium mb-2">
-      {label} {required && <span className="text-red-500">*</span>}
-    </label>
+// ---------------------------------------------------------------------------------------------
+// Small building blocks
 
-    {as === "input" && (
-      <div className="relative">
-        <input
-          type={type === "password" && !isPasswordVisible ? "password" : "text"}
-          id={name}
-          name={name}
-          value={value}
-          onChange={onChange}
-          onKeyDown={onKeyDown}
-          disabled={disabled}
-          className={`w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-900 transition ${
-            disabled ? 'bg-gray-100 cursor-not-allowed' : ''
-          } ${
-            errors[name] ? "border-red-500 focus:ring-red-500" : "border-gray-300"
-          } ${type === "password" ? "pr-12" : ""}`}
-          placeholder={placeholder}
-        />
-        {type === "password" && (
-          <button
-            type="button"
-            onClick={onTogglePasswordVisibility}
-            className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-600 hover:text-gray-900 transition"
-            tabIndex={-1}
-          >
-            {isPasswordVisible ? <Eye /> : <EyeClosed />}
-          </button>
-        )}
-      </div>
-    )}
+const FieldError = ({ id, message }: { id: string; message?: string }) =>
+  message ? (
+    <p id={id} className="mt-1.5 flex items-center gap-1 text-sm text-red-600">
+      <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" /> {message}
+    </p>
+  ) : null;
 
-    {as === "select" && (
-      <select
+interface FieldProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, "onChange"> {
+  label: string;
+  name: string;
+  value: string;
+  error?: string;
+  hint?: string;
+  optional?: boolean;
+  onValue: (name: string, value: string) => void;
+}
+
+const Field = memo(function Field({ label, name, value, error, hint, optional, onValue, className = "", ...rest }: FieldProps) {
+  const describedBy = [error ? `${name}-error` : "", hint ? `${name}-hint` : ""].filter(Boolean).join(" ") || undefined;
+  return (
+    <div className={className}>
+      <label htmlFor={name} className="mb-1.5 block text-sm font-medium text-slate-700">
+        {label} {optional && <span className="font-normal text-slate-400">(optional)</span>}
+      </label>
+      <input
         id={name}
         name={name}
         value={value}
-        onChange={onChange}
-        onKeyDown={onKeyDown}
-        disabled={disabled}
-        className={`w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-900 transition ${
-          disabled ? 'bg-gray-100 cursor-not-allowed' : ''
-        } ${
-          errors[name] ? "border-red-500 focus:ring-red-500" : "border-gray-300"
-        }`}
-      >
-        <option value="">Select {label.toLowerCase()}</option>
-        {children}
-      </select>
-    )}
+        onChange={(e) => onValue(name, e.target.value)}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy}
+        className={authInputClass(Boolean(error))}
+        {...rest}
+      />
+      {hint && !error && (
+        <p id={`${name}-hint`} className="mt-1.5 text-xs text-slate-500">
+          {hint}
+        </p>
+      )}
+      <FieldError id={`${name}-error`} message={error} />
+    </div>
+  );
+});
 
-    {helpText && <p className="text-gray-500 text-sm mt-1">{helpText}</p>}
-    {errors[name] && (
-      <p className="text-red-500 text-sm mt-1 flex items-center gap-1">
-        <span>⚠</span> {errors[name]}
-      </p>
-    )}
-  </div>
-));
+function PasswordField({
+  label,
+  name,
+  value,
+  error,
+  onValue,
+  autoComplete,
+}: {
+  label: string;
+  name: string;
+  value: string;
+  error?: string;
+  onValue: (name: string, value: string) => void;
+  autoComplete: string;
+}) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div>
+      <label htmlFor={name} className="mb-1.5 block text-sm font-medium text-slate-700">
+        {label}
+      </label>
+      <div className="relative">
+        <input
+          id={name}
+          name={name}
+          type={visible ? "text" : "password"}
+          value={value}
+          autoComplete={autoComplete}
+          onChange={(e) => onValue(name, e.target.value)}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${name}-error` : undefined}
+          className={`${authInputClass(Boolean(error))} pr-12`}
+        />
+        <button
+          type="button"
+          onClick={() => setVisible((v) => !v)}
+          aria-label={visible ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
+          aria-pressed={visible}
+          className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-kc-navy"
+        >
+          {visible ? <EyeOff className="h-5 w-5" aria-hidden="true" /> : <Eye className="h-5 w-5" aria-hidden="true" />}
+        </button>
+      </div>
+      <FieldError id={`${name}-error`} message={error} />
+    </div>
+  );
+}
 
-FormField.displayName = "FormField";
+function passwordStrength(pw: string) {
+  let score = 0;
+  if (pw.length >= MIN_PASSWORD) score++;
+  if (pw.length >= 10) score++;
+  if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) score++;
+  if (/\d/.test(pw) && /[^A-Za-z0-9]/.test(pw)) score++;
+  const labels = ["Too short", "Weak", "Fair", "Good", "Strong"];
+  const colors = ["bg-red-400", "bg-red-400", "bg-amber-400", "bg-kc-leaf", "bg-kc-leaf"];
+  return { score, label: labels[score], color: colors[score] };
+}
+
+// ---------------------------------------------------------------------------------------------
 
 function RegisterContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { register } = useAuth();
-  const fileInputRef = useRef(null);
+  const logoInputRef = useRef<HTMLInputElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
 
-  // Detect if this is an invitation flow
-  const invitationToken = searchParams?.get('invitationToken') || '';
-  const schoolId = searchParams?.get('schoolId') || '';
-  const invitedEmail = searchParams?.get('email') ? decodeURIComponent(searchParams.get('email')) : ''; // Decode URL-encoded email
-  const isInvitation = !!(invitationToken && schoolId);
+  // Invitation flow (from an email link)
+  const invitationToken = searchParams?.get("invitationToken") || "";
+  const invitationSchoolId = searchParams?.get("schoolId") || "";
+  const invitedEmail = searchParams?.get("email") || "";
+  const isInvitation = Boolean(invitationToken && invitationSchoolId);
 
-  const [currentStep, setCurrentStep] = useState(1);
-  const [submitting, setSubmitting] = useState(false);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [logoPreview, setLogoPreview] = useState(null);
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  // "Join as a teacher" style links preselect the role
+  const roleParam = searchParams?.get("role") || "";
+  const initialRole = (ROLES.some((r) => r.value === roleParam) ? roleParam : "") as Role | "";
 
-  const [formData, setFormData] = useState({
+  const [form, setForm] = useState({
     firstName: "",
     lastName: "",
-    email: "", // Will be populated in useEffect if invitation
+    email: invitedEmail,
     phone: "",
-    role: "", // Will be set automatically for invited users
-    schoolType: "", // My Child's School or Home School
-    schoolId: "", // For parents and teachers to select existing school
-    password: "",
-    confirmPassword: "",
+    role: initialRole,
+    schoolType: "",
+    schoolId: "",
     school: "",
     model: "",
     location: "",
     numberOfTeachers: "",
     numberOfStudents: "",
-    schoolLogo: null,
-    schoolLogoFile: null,
+    password: "",
+    confirmPassword: "",
     terms: false,
-    // Teacher-specific fields
-    teacherClass: "",
-    numberOfLearners: "",
-    subjects: [],
-    // Parent-specific fields
-    children: [],
   });
-
+  const [children, setChildren] = useState<Child[]>([]);
   const [newChild, setNewChild] = useState({ firstName: "", lastName: "", className: "", grade: "" });
-  const [availableClasses, setAvailableClasses] = useState([]);
-  const [availableSubjects, setAvailableSubjects] = useState([]);
-  const [availableSchools, setAvailableSchools] = useState([]);
-  const [loadingTeacherOptions, setLoadingTeacherOptions] = useState(false);
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [logoPreview, setLogoPreview] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+
+  const [stepIndex, setStepIndex] = useState(0);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const [schools, setSchools] = useState<{ _id: string; name: string; location?: string }[]>([]);
   const [loadingSchools, setLoadingSchools] = useState(false);
-  const [teacherOptionsError, setTeacherOptionsError] = useState(null);
+  const [classes, setClasses] = useState<string[]>([]);
 
-  // Pre-fill invited email from URL parameter or by checking invitations
+  const steps: StepId[] = useMemo(() => {
+    if (isInvitation) return ["about", "password"];
+    if (form.role === "parent") return ["about", "role", "children", "password"];
+    if (form.role === "school-leader") return ["about", "role", "school", "password"];
+    return ["about", "role", "password"];
+  }, [isInvitation, form.role]);
+  const step = steps[Math.min(stepIndex, steps.length - 1)];
+  const isLast = stepIndex >= steps.length - 1;
+
+  // ---- data loading -------------------------------------------------------------------------
+
+  // Invitation links without an email in the URL: look it up
   useEffect(() => {
-    const fetchInvitationEmail = async () => {
-      if (isInvitation && !invitedEmail) {
-        // If email not in URL, fetch it from the invitation record
-        try {
-          const response = await fetch(`/api/school/invitation/details?invitationToken=${invitationToken}&schoolId=${schoolId}`);
-          if (response.ok) {
-            const data = await response.json();
-            if (data.data?.email) {
-              setFormData((prev) => ({
-                ...prev,
-                email: data.data.email,
-              }));
-            }
-          }
-        } catch (err) {
-          console.error('Failed to fetch invitation email:', err);
-        }
-      } else if (isInvitation && invitedEmail) {
-        // Email is in URL, use it directly
-        setFormData((prev) => ({
-          ...prev,
-          email: invitedEmail,
-        }));
-      }
-    };
+    if (!isInvitation || invitedEmail) return;
+    fetch(`/api/school/invitation/details?invitationToken=${encodeURIComponent(invitationToken)}&schoolId=${encodeURIComponent(invitationSchoolId)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d?.data?.email && setForm((f) => ({ ...f, email: d.data.email })))
+      .catch(() => {});
+  }, [isInvitation, invitedEmail, invitationToken, invitationSchoolId]);
 
-    fetchInvitationEmail();
-  }, [isInvitation, invitedEmail, invitationToken, schoolId]);
-
-  // Fetch schools for parent and teacher selection
+  // Approved schools for teachers and parents
   useEffect(() => {
-    const fetchSchools = async () => {
-      if (formData.role !== 'parent' && formData.role !== 'teacher') {
-        setAvailableSchools([]);
-        return;
-      }
-
-      setLoadingSchools(true);
-      try {
-        const queryParams = new URLSearchParams();
-        if (formData.schoolType) {
-          queryParams.append('schoolType', formData.schoolType);
-        }
-
-        const response = await fetch(`/api/register/schools?${queryParams}`);
-        if (!response.ok) {
-          throw new Error('Failed to fetch schools');
-        }
-        const data = await response.json();
-        
-        if (data.success && Array.isArray(data.data)) {
-          setAvailableSchools(data.data);
-        } else {
-          throw new Error(data.error || 'Invalid response format');
-        }
-      } catch (err) {
-        console.error('Failed to fetch schools:', err);
-        setAvailableSchools([]);
-      } finally {
-        setLoadingSchools(false);
-      }
-    };
-
-    fetchSchools();
-  }, [formData.role, formData.schoolType]);
-
-  // Fetch school-specific classes and subjects when teacher selects a school
-  useEffect(() => {
-    const fetchSchoolTeacherOptions = async () => {
-      if (formData.role !== 'teacher' || !formData.schoolId) {
-        // If not a teacher or no school selected, fetch all options
-        setLoadingTeacherOptions(true);
-        try {
-          const response = await fetch('/api/register/teacher-options');
-          if (!response.ok) {
-            throw new Error('Failed to fetch teacher options');
-          }
-          const data = await response.json();
-          
-          if (data.success && data.data) {
-            setAvailableClasses(data.data.classes || []);
-            setAvailableSubjects(data.data.subjects || []);
-          }
-        } catch (err) {
-          console.error('Failed to fetch teacher options:', err);
-          setAvailableClasses([
-            "Primary 1", "Primary 2", "Primary 3", "Primary 4", "Primary 5", "Primary 6",
-            "JSS 1", "JSS 2", "JSS 3",
-            "SS 1", "SS 2", "SS 3"
-          ]);
-          setAvailableSubjects([
-            "Mathematics", "English Language", "Science", "Social Studies", "Civic Education",
-            "Physical Education", "Fine Arts", "Computer Studies", "Yoruba", "French",
-            "History", "Geography", "Chemistry", "Physics", "Biology", "Literature in English"
-          ]);
-        } finally {
-          setLoadingTeacherOptions(false);
-        }
-        return;
-      }
-
-      // Fetch school-specific classes and subjects
-      setLoadingTeacherOptions(true);
-      try {
-        const response = await fetch(`/api/register/teacher-options?schoolId=${formData.schoolId}`);
-        if (!response.ok) {
-          throw new Error('Failed to fetch school classes and subjects');
-        }
-        const data = await response.json();
-        
-        if (data.success && data.data) {
-          setAvailableClasses(data.data.classes || []);
-          setAvailableSubjects(data.data.subjects || []);
-        }
-      } catch (err) {
-        console.error('Failed to fetch school teacher options:', err);
-        // Keep existing options if fetch fails
-      } finally {
-        setLoadingTeacherOptions(false);
-      }
-    };
-
-    fetchSchoolTeacherOptions();
-  }, [formData.schoolId, formData.role]);
-
-  // Calculate total steps based on user type and role
-  // For invited users: 2 steps (personal info + password)
-  // For teacher: 4 steps (personal + role + role-specific + password)
-  // For parent: 4 steps (personal + role + role-specific + password)
-  // For learning-specialist: 3 steps (personal + role + password)
-  // For school-leader: 5 steps (personal + role + password + school info + logo)
-  const calculateTotalSteps = () => {
-    if (isInvitation) return 2;
-    if (formData.role === "school-leader") return 5;
-    if (formData.role === "teacher" || formData.role === "parent") return 4;
-    return 3; // learning-specialist and other roles
-  };
-  const totalSteps = calculateTotalSteps();
-
-  const handleChange = (e) => {
-    const { name, value, type, checked } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: type === "checkbox" ? checked : value,
-    }));
-    // Clear error for this field when user starts typing
-    if (errors[name]) {
-      setErrors((prev) => ({
-        ...prev,
-        [name]: "",
-      }));
+    if (!["parent", "teacher"].includes(form.role) || !form.schoolType) {
+      setSchools([]);
+      return;
     }
+    let cancelled = false;
+    setLoadingSchools(true);
+    fetch(`/api/register/schools?${new URLSearchParams({ schoolType: form.schoolType })}`)
+      .then((r) => r.json())
+      .then((d) => !cancelled && setSchools(d?.success && Array.isArray(d.data) ? d.data : []))
+      .catch(() => !cancelled && setSchools([]))
+      .finally(() => !cancelled && setLoadingSchools(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [form.role, form.schoolType]);
+
+  // Class names for the parent's children: the chosen school's classes, else a general list
+  useEffect(() => {
+    if (form.role !== "parent") return;
+    let cancelled = false;
+    const query = form.schoolId ? `?schoolId=${encodeURIComponent(form.schoolId)}` : "";
+    fetch(`/api/register/teacher-options${query}`)
+      .then((r) => r.json())
+      .then((d) => {
+        const list: string[] = d?.success ? d.data?.classes || [] : [];
+        if (!cancelled) setClasses(list.length ? list : FALLBACK_CLASSES);
+      })
+      .catch(() => !cancelled && setClasses(FALLBACK_CLASSES));
+    return () => {
+      cancelled = true;
+    };
+  }, [form.role, form.schoolId]);
+
+  // ---- field updates ------------------------------------------------------------------------
+
+  const clearError = (name: string) => setErrors((e) => (e[name] ? { ...e, [name]: "" } : e));
+
+  const setValue = useCallback((name: string, value: string) => {
+    setForm((f) => {
+      const next = { ...f, [name]: value };
+      // A school picked for one role or school type isn't valid for another
+      if (name === "role" || name === "schoolType") next.schoolId = "";
+      return next;
+    });
+    setErrors((e) => (e[name] ? { ...e, [name]: "" } : e));
+    setFormError("");
+  }, []);
+
+  const pickLogo = (file?: File | null) => {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setErrors((e) => ({ ...e, schoolLogo: "Please choose an image (PNG, JPG, GIF or WebP)" }));
+      return;
+    }
+    if (file.size > MAX_LOGO_BYTES) {
+      setErrors((e) => ({ ...e, schoolLogo: "The logo must be smaller than 10MB" }));
+      return;
+    }
+    setLogoFile(file);
+    const reader = new FileReader();
+    reader.onloadend = () => setLogoPreview(String(reader.result));
+    reader.readAsDataURL(file);
+    clearError("schoolLogo");
   };
 
-  const toggleSubject = (subject) => {
-    setFormData((prev) => ({
-      ...prev,
-      subjects: prev.subjects.includes(subject)
-        ? prev.subjects.filter((s) => s !== subject)
-        : [...prev.subjects, subject],
-    }));
-  };
+  const childReady = newChild.firstName.trim() && newChild.lastName.trim() && newChild.className;
 
   const addChild = () => {
-    if (newChild.firstName.trim() && newChild.lastName.trim() && newChild.className) {
-      setFormData((prev) => ({
-        ...prev,
-        children: [...prev.children, { ...newChild, id: Date.now() }],
+    if (!childReady) {
+      setErrors((e) => ({
+        ...e,
+        childFirstName: newChild.firstName.trim() ? "" : "Enter your child's first name",
+        childLastName: newChild.lastName.trim() ? "" : "Enter your child's last name",
+        childClass: newChild.className ? "" : "Choose a class",
       }));
-      setNewChild({ firstName: "", lastName: "", className: "", grade: "" });
-      // Clear child errors
-      setErrors((prev) => ({
-        ...prev,
-        childFirstName: "",
-        childLastName: "",
-        childClass: "",
-      }));
-    } else {
-      setErrors((prev) => ({
-        ...prev,
-        childFirstName: !newChild.firstName.trim() ? "First name is required" : "",
-        childLastName: !newChild.lastName.trim() ? "Last name is required" : "",
-        childClass: !newChild.className ? "Class is required" : "",
-      }));
+      return false;
     }
+    setChildren((list) => [
+      ...list,
+      {
+        id: Date.now(),
+        firstName: newChild.firstName.trim(),
+        lastName: newChild.lastName.trim(),
+        className: newChild.className,
+        grade: newChild.grade.trim(),
+      },
+    ]);
+    setNewChild({ firstName: "", lastName: "", className: "", grade: "" });
+    setErrors((e) => ({ ...e, childFirstName: "", childLastName: "", childClass: "", children: "" }));
+    return true;
   };
 
-  const removeChild = (id) => {
-    setFormData((prev) => ({
-      ...prev,
-      children: prev.children.filter((child) => child.id !== id),
-    }));
-  };
+  // ---- validation ---------------------------------------------------------------------------
 
-  const handleKeyDown = (e) => {
-    // Prevent form submission and any Enter key behavior
-    if (e.key === "Enter") {
-      e.preventDefault();
+  const validate = (id: StepId): Record<string, string> => {
+    const e: Record<string, string> = {};
+    if (id === "about") {
+      if (form.firstName.trim().length < 2) e.firstName = "Enter your first name (at least 2 letters)";
+      if (form.lastName.trim().length < 2) e.lastName = "Enter your last name (at least 2 letters)";
+      if (!isInvitation && !EMAIL_RE.test(form.email.trim())) e.email = "Enter a valid email address";
+      if (form.phone.replace(/\D/g, "").length < 7) e.phone = "Enter a phone number we can reach you on";
     }
+    if (id === "role") {
+      if (!form.role) e.role = "Choose how you'll use KiddiesCheck";
+      if (["parent", "teacher"].includes(form.role)) {
+        if (!form.schoolType) e.schoolType = "Choose a school type";
+        else if (!form.schoolId) e.schoolId = "Choose your school";
+      }
+    }
+    if (id === "children" && children.length === 0) {
+      e.children = "Add at least one child";
+    }
+    if (id === "school") {
+      if (!form.school.trim()) e.school = "Enter your school's name";
+      if (!form.model) e.model = "Choose the school model";
+      if (!form.location.trim()) e.location = "Enter your school's location";
+      if (!(Number(form.numberOfTeachers) > 0)) e.numberOfTeachers = "Enter the number of teachers";
+      if (!(Number(form.numberOfStudents) > 0)) e.numberOfStudents = "Enter the number of students";
+      if (!logoFile) e.schoolLogo = "Upload your school logo";
+    }
+    if (id === "password") {
+      if (form.password.length < MIN_PASSWORD) e.password = `Use at least ${MIN_PASSWORD} characters`;
+      if (!form.confirmPassword) e.confirmPassword = "Re-enter your password";
+      else if (form.password !== form.confirmPassword) e.confirmPassword = "The passwords don't match";
+      if (!isInvitation && !form.terms) e.terms = "Please accept the terms to continue";
+    }
+    return e;
   };
 
-  const handleFileChange = (e) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      // Validate file type and size
-      const validTypes = ["image/jpeg", "image/png", "image/gif", "image/webp"];
-      const maxSize = 10 * 1024 * 1024; // 10MB
+  const focusFirstError = () =>
+    requestAnimationFrame(() => {
+      cardRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    });
 
-      if (!validTypes.includes(file.type)) {
-        setErrors((prev) => ({
-          ...prev,
-          schoolLogo: "Please upload a valid image file (JPEG, PNG, GIF, or WebP)",
-        }));
+  // ---- navigation ---------------------------------------------------------------------------
+
+  const goNext = () => {
+    // A child typed in full but not yet added counts
+    if (step === "children" && children.length === 0 && childReady) addChild();
+    const stepErrors = step === "children" && childReady ? {} : validate(step);
+    if (Object.values(stepErrors).some(Boolean)) {
+      setErrors(stepErrors);
+      focusFirstError();
+      return;
+    }
+    setErrors({});
+    setStepIndex((i) => Math.min(i + 1, steps.length - 1));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const goBack = () => {
+    setErrors({});
+    setFormError("");
+    setStepIndex((i) => Math.max(i - 1, 0));
+  };
+
+  const submit = async () => {
+    // Re-check every step, in case something was skipped
+    for (let i = 0; i < steps.length; i++) {
+      const stepErrors = validate(steps[i]);
+      if (Object.values(stepErrors).some(Boolean)) {
+        setStepIndex(i);
+        setErrors(stepErrors);
+        focusFirstError();
         return;
       }
-
-      if (file.size > maxSize) {
-        setErrors((prev) => ({
-          ...prev,
-          schoolLogo: "File size must be less than 10MB",
-        }));
-        return;
-      }
-
-      // Create preview
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setLogoPreview(reader.result);
-      };
-      reader.readAsDataURL(file);
-
-      setFormData((prev) => ({
-        ...prev,
-        schoolLogo: file.name,
-        schoolLogoFile: file,
-      }));
-
-      setErrors((prev) => ({
-        ...prev,
-        schoolLogo: "",
-      }));
     }
-  };
-
-  const validateStep = (step) => {
-    const newErrors: Record<string, string> = {};
-
-    if (step === 1) {
-      if (!formData.firstName.trim()) newErrors.firstName = "First name is required";
-      if (!formData.lastName.trim()) newErrors.lastName = "Last name is required";
-      
-      // For invited users, skip email validation - it's pre-filled and read-only
-      if (!isInvitation) {
-        if (!formData.email.trim()) newErrors.email = "Email is required";
-        else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email))
-          newErrors.email = "Invalid email address";
-      }
-      
-      if (!formData.phone.trim()) newErrors.phone = "Phone number is required";
-    }
-
-    // Skip role validation for invited users (they already have a role assigned)
-    if (step === 2 && !isInvitation) {
-      if (!formData.role) newErrors.role = "Role is required";
-      // Validate schoolType for teacher and parent (not school-leader, they'll provide school details later)
-      if (["teacher", "parent"].includes(formData.role)) {
-        if (!formData.schoolType) newErrors.schoolType = "School type is required";
-      }
-      // Validate schoolId for parent and teacher
-      if (["parent", "teacher"].includes(formData.role)) {
-        if (!formData.schoolId) newErrors.schoolId = "Please select a school";
-      }
-    }
-
-    // For invited users, password is step 2; for regular users (non-teacher/parent), it's step 3
-    // Teachers and parents have password on step 4, so skip password validation on step 3 for them
-    const passwordStep = isInvitation ? 2 : 3;
-    if (step === passwordStep && (isInvitation || (formData.role !== "teacher" && formData.role !== "parent"))) {
-      if (!formData.password) newErrors.password = "Password is required";
-      else if (formData.password.length < 6)
-        newErrors.password = "Password must be at least 6 characters";
-      if (!formData.confirmPassword)
-        newErrors.confirmPassword = "Please confirm password";
-      else if (formData.password !== formData.confirmPassword)
-        newErrors.confirmPassword = "Passwords do not match";
-    }
-
-    if (step === 4) {
-      if (!formData.school.trim()) newErrors.school = "School name is required";
-      if (!formData.model) newErrors.model = "School model is required";
-      if (!formData.location.trim()) newErrors.location = "Location is required";
-      if (!formData.numberOfTeachers)
-        newErrors.numberOfTeachers = "Number of teachers is required";
-      if (!formData.numberOfStudents)
-        newErrors.numberOfStudents = "Number of students is required";
-    }
-
-    if (step === 5) {
-      if (!formData.schoolLogo) newErrors.schoolLogo = "School logo is required";
-      if (!formData.terms) newErrors.terms = "You must agree to the terms";
-    }
-
-    // Skip steps 4 and 5 for invited users or non-school-leader roles
-    if ((isInvitation || formData.role !== "school-leader") && (step === 4 || step === 5)) {
-      return true;
-    }
-
-    // Teacher-specific validation (step 3)
-    if (!isInvitation && formData.role === "teacher" && step === 3) {
-      if (!formData.teacherClass) newErrors.teacherClass = "Please select your class";
-      if (!formData.numberOfLearners) newErrors.numberOfLearners = "Number of learners is required";
-      if (formData.subjects.length === 0) newErrors.subjects = "Select at least one subject";
-    }
-
-    // Parent-specific validation (step 3)
-    if (!isInvitation && formData.role === "parent" && step === 3) {
-      if (formData.children.length === 0) newErrors.children = "Add at least one child";
-    }
-
-    // Password step for teacher and parent (step 4 instead of 3)
-    if (!isInvitation && (formData.role === "teacher" || formData.role === "parent") && step === 4) {
-      if (!formData.password) newErrors.password = "Password is required";
-      else if (formData.password.length < 6)
-        newErrors.password = "Password must be at least 6 characters";
-      if (!formData.confirmPassword)
-        newErrors.confirmPassword = "Please confirm password";
-      else if (formData.password !== formData.confirmPassword)
-        newErrors.confirmPassword = "Passwords do not match";
-      if (!formData.terms) newErrors.terms = "You must agree to the terms";
-    }
-
-    // For non-school-leaders and not teacher/parent, require terms acceptance on final submission (step 3)
-    if (!isInvitation && formData.role !== "school-leader" && formData.role !== "teacher" && formData.role !== "parent" && step === 3) {
-      if (!formData.terms) newErrors.terms = "You must agree to the terms";
-    }
-
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
-
-  const handleNext = () => {
-    if (validateStep(currentStep)) {
-      let nextStep = currentStep + 1;
-      // Skip steps 4 and 5 if not a school-leader
-      if (!isInvitation && formData.role === "school-leader" && nextStep > 5) {
-        nextStep = totalSteps + 1; // Go to submit
-      } else if (!isInvitation && formData.role !== "school-leader" && nextStep > totalSteps) {
-        nextStep = totalSteps + 1; // Go to submit
-      }
-      setCurrentStep((prev) => Math.min(nextStep, totalSteps));
-    }
-  };
-
-  const handlePrevious = () => {
-    setCurrentStep((prev) => Math.max(prev - 1, 1));
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-
-    if (!validateStep(currentStep)) return;
 
     setSubmitting(true);
-
+    setFormError("");
     try {
       if (isInvitation) {
-        // For invited users, use the invitation acceptance endpoint
-        const acceptResponse = await fetch('/api/school/invitation/accept', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
+        const res = await fetch("/api/school/invitation/accept", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             invitationToken,
-            schoolId,
-            firstName: formData.firstName,
-            lastName: formData.lastName,
-            email: formData.email,
-            phone: formData.phone,
-            password: formData.password,
-            confirmPassword: formData.confirmPassword,
+            schoolId: invitationSchoolId,
+            firstName: form.firstName.trim(),
+            lastName: form.lastName.trim(),
+            email: form.email,
+            phone: form.phone.trim(),
+            password: form.password,
+            confirmPassword: form.confirmPassword,
           }),
         });
-
-        const acceptData = await acceptResponse.json();
-
-        if (acceptData.success) {
-          // Auto-login with returned token
-          if (acceptData.data.token) {
-            localStorage.setItem('token', acceptData.data.token);
-            localStorage.setItem('userId', acceptData.data.user._id);
-            localStorage.setItem('schoolId', acceptData.data.user.schoolId);
-          }
-          // Redirect to dashboard
-          router.push('/dashboard');
-          return;
+        const data = await res.json();
+        if (!data.success) throw new Error(data.error || data.message || "We couldn't accept this invitation");
+        if (data.data?.token) {
+          localStorage.setItem("token", data.data.token);
+          if (data.data.user?._id) localStorage.setItem("userId", data.data.user._id);
+          if (data.data.user?.schoolId) localStorage.setItem("schoolId", data.data.user.schoolId);
         }
-
-        alert(acceptData.error || 'Failed to accept invitation');
+        // Full load so the app starts with the new session
+        window.location.assign("/dashboard");
         return;
       }
 
-      // Regular registration flow (not invited)
-      let schoolLogoUrl = null;
-
-      // Upload school logo to Cloudinary if available (only for school-leader)
-      if (formData.schoolLogoFile && formData.role === "school-leader") {
-        const uploadFormData = new FormData();
-        uploadFormData.append("file", formData.schoolLogoFile);
-        uploadFormData.append("folder", "rayob/school-logos");
-
-        const uploadResponse = await fetch("/api/upload", {
-          method: "POST",
-          body: uploadFormData,
-        });
-
-        if (!uploadResponse.ok) {
-          throw new Error("Failed to upload logo to Cloudinary");
-        }
-
-        const uploadData = await uploadResponse.json();
-
-        if (uploadData.success) {
-          schoolLogoUrl = uploadData.url;
-        } else {
-          throw new Error(uploadData.error || "Upload failed");
-        }
+      let schoolLogo = "";
+      if (form.role === "school-leader" && logoFile) {
+        const upload = new FormData();
+        upload.append("file", logoFile);
+        upload.append("folder", "rayob/school-logos");
+        const res = await fetch("/api/upload", { method: "POST", body: upload });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.success) throw new Error(data?.error || "We couldn't upload your logo. Please try again.");
+        schoolLogo = data.url;
       }
 
-      // Register user with Cloudinary URL
-      console.log('========== Parent Registration (Client) ==========');
-      console.log('Role:', formData.role);
-      console.log('Email:', formData.email);
-      console.log('SchoolId:', formData.schoolId);
-      console.log('SchoolType:', formData.schoolType);
-      console.log('Children count:', formData.children.length);
-      console.log('Children data:', JSON.stringify(formData.children));
+      const email = form.email.trim().toLowerCase();
+      const result = await register({
+        firstName: form.firstName.trim(),
+        lastName: form.lastName.trim(),
+        email,
+        phone: form.phone.trim(),
+        role: form.role,
+        password: form.password,
+        confirmPassword: form.confirmPassword,
+        schoolType: form.schoolType || undefined,
+        schoolId: ["parent", "teacher"].includes(form.role) ? form.schoolId : undefined,
+        ...(form.role === "school-leader"
+          ? {
+              school: form.school.trim(),
+              location: form.location.trim(),
+              model: form.model,
+              numberOfTeachers: Number(form.numberOfTeachers),
+              numberOfStudents: Number(form.numberOfStudents),
+              schoolLogo,
+            }
+          : {}),
+        children:
+          form.role === "parent"
+            ? children.map(({ firstName, lastName, className, grade }) => ({ firstName, lastName, className, grade }))
+            : undefined,
+      });
 
-      const result = await register(
-        formData.firstName,
-        formData.lastName,
-        formData.email,
-        formData.phone,
-        formData.role,
-        formData.password,
-        formData.confirmPassword,
-        formData.role === "school-leader" ? formData.school : "",
-        formData.role === "school-leader" ? formData.location : "",
-        formData.role === "school-leader" ? formData.model : "",
-        formData.role === "school-leader" ? formData.numberOfTeachers : "",
-        formData.role === "school-leader" ? formData.numberOfStudents : "",
-        formData.role === "school-leader" ? (schoolLogoUrl || formData.schoolLogo) : null,
-        formData.role === "teacher" ? formData.teacherClass : null,
-        formData.role === "teacher" ? formData.numberOfLearners : null,
-        formData.role === "teacher" ? formData.subjects : null,
-        formData.role === "parent" ? formData.children : null,
-        formData.schoolType || "", // Pass schoolType for school-leader, teacher, and parent
-        formData.role === "parent" || formData.role === "teacher" ? formData.schoolId : "" // Pass schoolId for parent and teacher
-      );
-
-      if (result?.success) {
-        router.push(`/register/verify-otp?email=${encodeURIComponent(formData.email)}`);
-        return;
-      }
-
-      alert(result?.message || "Registration failed");
+      if (!result?.success) throw new Error(result?.message || "Registration failed. Please try again.");
+      router.push(`/register/verify-otp?email=${encodeURIComponent(email)}`);
     } catch (err) {
-      console.error(err);
-      alert(err.message || "Registration error");
+      setFormError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
+      cardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     } finally {
       setSubmitting(false);
     }
   };
 
-  const ProgressIndicator = () => (
-    <div className="mb-8">
-      <div className="flex justify-between items-center mb-4">
-        {Array.from({ length: totalSteps }).map((_, i) => (
-          <div key={i + 1} className="flex items-center flex-1">
-            <div
-              className={`h-12 w-12 rounded-full flex items-center justify-center font-semibold transition-all ${
-                i + 1 <= currentStep
-                  ? "bg-blue-900 text-white"
-                  : "bg-gray-200 text-gray-600"
-              }`}
-            >
-              {i + 1 < currentStep ? "✓" : i + 1}
-            </div>
-            {i < totalSteps - 1 && (
-              <div
-                className={`flex-1 h-1 mx-2 transition-colors ${
-                  i + 1 < currentStep ? "bg-blue-900" : "bg-gray-200"
-                }`}
-              />
-            )}
-          </div>
-        ))}
-      </div>
-      <div className="text-center text-sm text-gray-600 font-medium">
-        Step {currentStep} of {totalSteps}
-      </div>
-    </div>
-  );
+  // ---- render -------------------------------------------------------------------------------
+
+  const strength = passwordStrength(form.password);
+  const selectClass = (err?: string) => `${authInputClass(Boolean(err))} appearance-none bg-[length:1.25rem] bg-[right_0.75rem_center] bg-no-repeat pr-10`;
+  const chevron = {
+    backgroundImage:
+      "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")",
+  };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 px-4 py-12">
-      <div className="max-w-2xl w-full bg-white rounded-3xl shadow-2xl p-8 md:p-10">
-        {/* Header */}
-        <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold text-gray-900 mb-2">
-            {isInvitation ? "Complete Your Profile" : "Create Your Account"}
-          </h1>
-          <p className="text-gray-600 text-lg">
-            {isInvitation 
-              ? "Set up your credentials to join the school"
-              : "Join Kiddies Check and manage your school effortlessly"
-            }
-          </p>
-        </div>
+    <AuthShell
+      wide
+      title={isInvitation ? "Complete your profile" : "Create your account"}
+      subtitle={isInvitation ? "Set up your details to join your school on KiddiesCheck." : "It only takes a few minutes to get started."}
+    >
+      {/* Progress */}
+      <ol className="mb-6 flex items-center gap-2" aria-label="Registration progress">
+        {steps.map((id, i) => {
+          const done = i < stepIndex;
+          const current = i === stepIndex;
+          return (
+            <li key={id} className="flex flex-1 items-center gap-2" aria-current={current ? "step" : undefined}>
+              <span
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold transition-colors duration-300 ${
+                  done ? "bg-kc-leaf text-white" : current ? "bg-kc-navy text-white ring-4 ring-kc-navy/15" : "bg-white text-slate-400 ring-1 ring-slate-200"
+                }`}
+              >
+                {done ? <Check className="h-4 w-4" aria-hidden="true" /> : i + 1}
+              </span>
+              <span className={`hidden text-sm font-medium sm:block ${current ? "text-kc-ink" : "text-slate-500"}`}>{STEP_LABELS[id]}</span>
+              <span className="sr-only">{done ? " (done)" : ""}</span>
+              {i < steps.length - 1 && (
+                <span className="h-0.5 flex-1 overflow-hidden rounded-full bg-slate-200" aria-hidden="true">
+                  <span className={`block h-full bg-kc-leaf transition-all duration-500 ${done ? "w-full" : "w-0"}`} />
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
 
-        {/* Progress Indicator */}
-        <ProgressIndicator />
+      <div ref={cardRef} className="scroll-mt-24 rounded-3xl bg-white p-6 shadow-xl shadow-kc-navy/5 ring-1 ring-slate-100 sm:p-8">
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-kc-leaf">
+          Step {stepIndex + 1} of {steps.length}
+        </p>
 
-        {/* Form */}
+        {formError && (
+          <div className="mt-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800" role="alert">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" /> {formError}
+          </div>
+        )}
+
         <form
+          noValidate
           onSubmit={(e) => {
             e.preventDefault();
+            if (isLast) submit();
+            else goNext();
           }}
-          className="space-y-8"
         >
-          {/* Step 1: Personal Information */}
-          {currentStep === 1 && (
-            <div className="animate-fadeIn space-y-6">
-              <div className="mb-8">
-                <h2 className="text-2xl font-bold text-gray-900 mb-2">
-                  Personal Information
-                </h2>
-                <p className="text-gray-600">
-                  Let's start with your basic information
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <FormField
-                  label="First Name"
-                  name="firstName"
-                  placeholder="John"
-                  required
-                  value={formData.firstName}
-                  onChange={handleChange}
-                  onKeyDown={handleKeyDown}
-                  errors={errors}
+          <div key={step} className="mt-4 space-y-5 motion-safe:animate-kc-fade-up">
+            {/* ---- About you ---- */}
+            {step === "about" && (
+              <>
+                <h2 className="font-display text-2xl font-semibold text-kc-ink">Tell us about yourself</h2>
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <Field label="First name" name="firstName" value={form.firstName} error={errors.firstName} onValue={setValue} autoComplete="given-name" placeholder="Ada" />
+                  <Field label="Last name" name="lastName" value={form.lastName} error={errors.lastName} onValue={setValue} autoComplete="family-name" placeholder="Okafor" />
+                </div>
+                <Field
+                  label="Email address"
+                  name="email"
+                  type="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  value={form.email}
+                  error={errors.email}
+                  onValue={setValue}
+                  disabled={isInvitation}
+                  hint={isInvitation ? "This is the email your invitation was sent to." : "We'll send a code here to confirm it's you."}
+                  placeholder="you@school.com"
                 />
-                <FormField
-                  label="Last Name"
-                  name="lastName"
-                  placeholder="Doe"
-                  required
-                  value={formData.lastName}
-                  onChange={handleChange}
-                  onKeyDown={handleKeyDown}
-                  errors={errors}
+                <Field
+                  label="Phone number"
+                  name="phone"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  value={form.phone}
+                  error={errors.phone}
+                  onValue={setValue}
+                  hint="Include your country code, e.g. +234"
+                  placeholder="+234 800 000 0000"
                 />
-              </div>
+              </>
+            )}
 
-              <FormField
-                label="Email Address"
-                name="email"
-                type="email"
-                placeholder="your.email@example.com"
-                required
-                disabled={isInvitation}
-                value={formData.email}
-                onChange={handleChange}
-                onKeyDown={handleKeyDown}
-                errors={errors}
-              />
-              {isInvitation && (
-                <p className="text-sm text-gray-500 -mt-4 mb-4">
-                  This email cannot be changed as it was used for your invitation.
-                </p>
-              )}
-
-              <FormField
-                label="Phone Number"
-                name="phone"
-                type="tel"
-                placeholder="+234 (800) 000-0000"
-                required
-                helpText="Include country code for better communication"
-                value={formData.phone}
-                onChange={handleChange}
-                onKeyDown={handleKeyDown}
-                errors={errors}
-              />
-            </div>
-          )}
-
-          {/* Step 2: Select Your Role (SKIP for invited users) */}
-          {!isInvitation && currentStep === 2 && (
-            <div className="animate-fadeIn space-y-6">
-              <div className="mb-8">
-                <h2 className="text-2xl font-bold text-gray-900 mb-2">
-                  Select Your Role
-                </h2>
-                <p className="text-gray-600">
-                  Choose the role that best describes your position
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {[
-                  { value: "learning-specialist", label: "Learning Specialist", icon: "🎓" },
-                  { value: "school-leader", label: "School Leader", icon: "👨‍💼" },
-                  { value: "teacher", label: "Teacher", icon: "👩‍🏫" },
-                  { value: "parent", label: "Parent", icon: "👨‍👩‍👧" },
-                ].map((roleOption) => (
-                  <label
-                    key={roleOption.value}
-                    className={`flex items-center gap-4 p-4 border-2 rounded-xl cursor-pointer transition-all ${
-                      formData.role === roleOption.value
-                        ? "border-blue-900 bg-blue-50"
-                        : "border-gray-200 hover:border-gray-300 hover:bg-gray-50"
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="role"
-                      value={roleOption.value}
-                      checked={formData.role === roleOption.value}
-                      onChange={handleChange}
-                      className="h-6 w-6 text-blue-900 border-gray-300 focus:ring-2 focus:ring-blue-900 cursor-pointer"
-                    />
-                    <div className="flex-1">
-                      <span className="text-2xl">{roleOption.icon}</span>
-                      <span className="ml-2 font-medium text-gray-900">
-                        {roleOption.label}
-                      </span>
-                    </div>
-                  </label>
-                ))}
-              </div>
-
-              {errors.role && (
-                <p className="text-red-500 text-sm mt-4 flex items-center gap-1">
-                  <span>⚠</span> {errors.role}
-                </p>
-              )}
-
-              {/* School Type Selection - for teacher and parent */}
-              {formData.role && ["parent", "teacher"].includes(formData.role) && (
-                <div className="border-t pt-6 mt-6">
-                  <label className="block text-gray-700 font-medium mb-3">
-                    What type of school? <span className="text-red-500">*</span>
-                  </label>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {[
-                      { value: "my-childs-school", label: "My Child's School", description: "A private or public educational institution" },
-                      { value: "home-school", label: "Home School", description: "Home-based learning environment" },
-                    ].map((typeOption) => (
-                      <label
-                        key={typeOption.value}
-                        className={`flex items-start gap-3 p-4 border-2 rounded-xl cursor-pointer transition-all ${
-                          formData.schoolType === typeOption.value
-                            ? "border-blue-900 bg-blue-50"
-                            : "border-gray-200 hover:border-gray-300 hover:bg-gray-50"
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name="schoolType"
-                          value={typeOption.value}
-                          checked={formData.schoolType === typeOption.value}
-                          onChange={handleChange}
-                          className="h-5 w-5 text-blue-900 border-gray-300 focus:ring-2 focus:ring-blue-900 cursor-pointer mt-1"
-                        />
-                        <div className="flex-1">
-                          <span className="font-medium text-gray-900 block">{typeOption.label}</span>
-                          <span className="text-sm text-gray-600">{typeOption.description}</span>
-                        </div>
-                      </label>
-                    ))}
+            {/* ---- Role and school ---- */}
+            {step === "role" && (
+              <>
+                <h2 className="font-display text-2xl font-semibold text-kc-ink">How will you use KiddiesCheck?</h2>
+                <fieldset>
+                  <legend className="sr-only">Your role</legend>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    {ROLES.map(({ value, label, text, Icon }) => {
+                      const selected = form.role === value;
+                      return (
+                        <label
+                          key={value}
+                          className={`relative flex cursor-pointer flex-col rounded-2xl border-2 p-4 transition-all duration-200 focus-within:ring-4 focus-within:ring-kc-sun/40 ${
+                            selected ? "border-kc-navy bg-kc-sky/60 shadow-md" : "border-slate-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-sm"
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="role"
+                            value={value}
+                            checked={selected}
+                            onChange={() => setValue("role", value)}
+                            aria-invalid={errors.role ? true : undefined}
+                            className="sr-only"
+                          />
+                          <span className={`flex h-10 w-10 items-center justify-center rounded-xl ${selected ? "bg-kc-navy text-white" : "bg-kc-cream text-kc-navy"}`}>
+                            <Icon className="h-5 w-5" aria-hidden="true" />
+                          </span>
+                          <span className="mt-3 font-semibold text-kc-ink">{label}</span>
+                          <span className="mt-1 text-xs leading-relaxed text-slate-500">{text}</span>
+                          {selected && (
+                            <span className="absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-full bg-kc-leaf text-white">
+                              <Check className="h-4 w-4" aria-hidden="true" />
+                            </span>
+                          )}
+                        </label>
+                      );
+                    })}
                   </div>
-                  {errors.schoolType && (
-                    <p className="text-red-500 text-sm mt-2 flex items-center gap-1">
-                      <span>⚠</span> {errors.schoolType}
-                    </p>
-                  )}
+                </fieldset>
+                <FieldError id="role-error" message={errors.role} />
+                <p className="text-xs text-slate-500">Learning specialists and other staff join through an invitation from their school.</p>
 
-                  {/* School Selection - for parents and teachers */}
-                  {formData.schoolType && (
-                    <div className="pt-6 mt-6 border-t">
-                      <label className="block text-gray-700 font-medium mb-3">
-                        Select Your School <span className="text-red-500">*</span>
+                {["parent", "teacher"].includes(form.role) && (
+                  <div className="space-y-5 border-t border-slate-100 pt-5">
+                    <fieldset>
+                      <legend className="mb-2 text-sm font-medium text-slate-700">What kind of school is it?</legend>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {[
+                          { value: "my-childs-school", label: form.role === "parent" ? "My child's school" : "A school", text: "A private or public school" },
+                          { value: "home-school", label: "Home school", text: "Home-based learning" },
+                        ].map((opt) => (
+                          <label
+                            key={opt.value}
+                            className={`flex cursor-pointer items-start gap-3 rounded-xl border-2 p-3.5 transition focus-within:ring-4 focus-within:ring-kc-sun/40 ${
+                              form.schoolType === opt.value ? "border-kc-navy bg-kc-sky/60" : "border-slate-200 hover:border-slate-300"
+                            }`}
+                          >
+                            <input
+                              type="radio"
+                              name="schoolType"
+                              value={opt.value}
+                              checked={form.schoolType === opt.value}
+                              onChange={() => setValue("schoolType", opt.value)}
+                              aria-invalid={errors.schoolType ? true : undefined}
+                              className="mt-1 h-4 w-4 accent-[#1e3a8a]"
+                            />
+                            <span>
+                              <span className="block text-sm font-semibold text-kc-ink">{opt.label}</span>
+                              <span className="text-xs text-slate-500">{opt.text}</span>
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                      <FieldError id="schoolType-error" message={errors.schoolType} />
+                    </fieldset>
+
+                    {form.schoolType && (
+                      <div>
+                        <label htmlFor="schoolId" className="mb-1.5 block text-sm font-medium text-slate-700">
+                          Your school
+                        </label>
+                        <select
+                          id="schoolId"
+                          name="schoolId"
+                          value={form.schoolId}
+                          onChange={(e) => setValue("schoolId", e.target.value)}
+                          disabled={loadingSchools || schools.length === 0}
+                          aria-invalid={errors.schoolId ? true : undefined}
+                          aria-describedby={errors.schoolId ? "schoolId-error" : undefined}
+                          className={selectClass(errors.schoolId)}
+                          style={chevron}
+                        >
+                          <option value="">{loadingSchools ? "Loading schools…" : schools.length === 0 ? "No schools found" : "Choose your school"}</option>
+                          {schools.map((s) => (
+                            <option key={s._id} value={s._id}>
+                              {s.name}
+                              {s.location ? ` (${s.location})` : ""}
+                            </option>
+                          ))}
+                        </select>
+                        <FieldError id="schoolId-error" message={errors.schoolId} />
+                        {!loadingSchools && schools.length === 0 && (
+                          <p className="mt-1.5 text-sm text-amber-700">
+                            We couldn&apos;t find a school of this type yet. Try the other type, or ask your school to register first.
+                          </p>
+                        )}
+                        <p className="mt-1.5 text-xs text-slate-500">An administrator approves new accounts before they can see school information.</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+
+            {/* ---- Parent: children ---- */}
+            {step === "children" && (
+              <>
+                <div>
+                  <h2 className="font-display text-2xl font-semibold text-kc-ink">Your children</h2>
+                  <p className="mt-1 text-sm text-slate-600">Add each child at this school. The school will confirm them.</p>
+                </div>
+
+                {children.length > 0 && (
+                  <ul className="space-y-2">
+                    {children.map((c) => (
+                      <li key={c.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-kc-cream/50 px-4 py-3 motion-safe:animate-kc-fade-up">
+                        <span className="min-w-0">
+                          <span className="block truncate font-medium text-kc-ink">
+                            {c.firstName} {c.lastName}
+                          </span>
+                          <span className="text-sm text-slate-500">
+                            {c.className}
+                            {c.grade ? ` · ${c.grade}` : ""}
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setChildren((list) => list.filter((x) => x.id !== c.id))}
+                          aria-label={`Remove ${c.firstName} ${c.lastName}`}
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-red-600 transition hover:bg-red-50"
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                <div
+                  className="space-y-4 rounded-2xl border border-dashed border-kc-navy/25 bg-kc-sky/30 p-4 sm:p-5"
+                  onKeyDown={(e) => {
+                    // Enter adds the child instead of moving to the next step
+                    if (e.key === "Enter" && (e.target as HTMLElement).tagName !== "BUTTON") {
+                      e.preventDefault();
+                      addChild();
+                    }
+                  }}
+                >
+                  <p className="text-sm font-semibold text-kc-ink">{children.length ? "Add another child" : "Add a child"}</p>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field
+                      label="First name"
+                      name="childFirstName"
+                      value={newChild.firstName}
+                      error={errors.childFirstName}
+                      onValue={(_, v) => {
+                        setNewChild((c) => ({ ...c, firstName: v }));
+                        clearError("childFirstName");
+                      }}
+                    />
+                    <Field
+                      label="Last name"
+                      name="childLastName"
+                      value={newChild.lastName}
+                      error={errors.childLastName}
+                      onValue={(_, v) => {
+                        setNewChild((c) => ({ ...c, lastName: v }));
+                        clearError("childLastName");
+                      }}
+                    />
+                    <div>
+                      <label htmlFor="childClass" className="mb-1.5 block text-sm font-medium text-slate-700">
+                        Class
                       </label>
                       <select
-                        name="schoolId"
-                        value={formData.schoolId}
-                        onChange={handleChange}
-                        disabled={loadingSchools || availableSchools.length === 0}
-                        className={`w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-900 transition ${
-                          loadingSchools ? 'bg-gray-100 cursor-not-allowed' : ''
-                        } ${
-                          errors.schoolId ? "border-red-500 focus:ring-red-500" : "border-gray-300"
-                        }`}
+                        id="childClass"
+                        value={newChild.className}
+                        onChange={(e) => {
+                          setNewChild((c) => ({ ...c, className: e.target.value }));
+                          clearError("childClass");
+                        }}
+                        aria-invalid={errors.childClass ? true : undefined}
+                        aria-describedby={errors.childClass ? "childClass-error" : undefined}
+                        className={selectClass(errors.childClass)}
+                        style={chevron}
                       >
-                        <option value="">
-                          {loadingSchools ? "Loading schools..." : availableSchools.length === 0 ? "No schools available" : "Select a school"}
-                        </option>
-                        {availableSchools.map((school) => (
-                          <option key={school._id} value={school._id}>
-                            {school.name} ({school.location})
+                        <option value="">Choose a class</option>
+                        {classes.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
                           </option>
                         ))}
                       </select>
-                      {errors.schoolId && (
-                        <p className="text-red-500 text-sm mt-2 flex items-center gap-1">
-                          <span>⚠</span> {errors.schoolId}
-                        </p>
-                      )}
-                      {availableSchools.length === 0 && !loadingSchools && formData.schoolType && (
-                        <p className="text-amber-600 text-sm mt-2">
-                          ⚠ No schools available for your selection. Please try a different school type.
-                        </p>
-                      )}
+                      <FieldError id="childClass-error" message={errors.childClass} />
                     </div>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Step 3: Teacher Details - Only for Teachers */}
-          {!isInvitation && formData.role === "teacher" && currentStep === 3 && (
-            <div className="animate-fadeIn space-y-6">
-              <div className="mb-8">
-                <h2 className="text-2xl font-bold text-gray-900 mb-2">
-                  Your Teaching Information
-                </h2>
-                <p className="text-gray-600">
-                  Tell us about the class you teach and your subjects
-                </p>
-              </div>
-
-              {/* Class Selection */}
-              <div>
-                <label className="block text-gray-700 font-medium mb-2">
-                  Which class are you teaching? <span className="text-red-500">*</span>
-                </label>
-                <select
-                  name="teacherClass"
-                  value={formData.teacherClass}
-                  onChange={handleChange}
-                  disabled={loadingTeacherOptions}
-                  className={`w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-900 transition ${
-                    loadingTeacherOptions ? 'bg-gray-100 cursor-not-allowed' : ''
-                  } ${
-                    errors.teacherClass ? "border-red-500 focus:ring-red-500" : "border-gray-300"
-                  }`}
-                >
-                  <option value="">
-                    {loadingTeacherOptions ? "Loading classes..." : "Select your class"}
-                  </option>
-                  {availableClasses.map((cls) => (
-                    <option key={cls} value={cls}>
-                      {cls}
-                    </option>
-                  ))}
-                </select>
-                {teacherOptionsError && (
-                  <p className="text-amber-600 text-sm mt-1">
-                    ⚠ Using default options - could not fetch from server
-                  </p>
-                )}
-                {errors.teacherClass && (
-                  <p className="text-red-500 text-sm mt-1 flex items-center gap-1">
-                    <span>⚠</span> {errors.teacherClass}
-                  </p>
-                )}
-              </div>
-
-              {/* Number of Learners */}
-              <FormField
-                label="How many learners are in your class?"
-                name="numberOfLearners"
-                type="number"
-                placeholder="e.g., 35"
-                required
-                value={formData.numberOfLearners}
-                onChange={handleChange}
-                onKeyDown={handleKeyDown}
-                errors={errors}
-              />
-
-              {/* Subjects Selection */}
-              <div>
-                <label className="block text-gray-700 font-medium mb-3">
-                  What subjects do your learners offer? <span className="text-red-500">*</span>
-                </label>
-                {loadingTeacherOptions ? (
-                  <div className="p-4 text-center text-gray-600">
-                    Loading subjects...
+                    <Field
+                      label="Age"
+                      name="childGrade"
+                      optional
+                      value={newChild.grade}
+                      onValue={(_, v) => setNewChild((c) => ({ ...c, grade: v }))}
+                      placeholder="e.g. 7 years"
+                    />
                   </div>
-                ) : (
-                  <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                    {availableSubjects.map((subject) => (
-                      <label
-                        key={subject}
-                        className="flex items-center gap-2 p-3 border border-gray-300 rounded-lg hover:bg-blue-50 cursor-pointer transition"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={formData.subjects.includes(subject)}
-                          onChange={() => toggleSubject(subject)}
-                          className="h-5 w-5 text-blue-900 rounded focus:ring-2 focus:ring-blue-900"
-                        />
-                        <span className="text-gray-700 text-sm font-medium">{subject}</span>
-                      </label>
-                    ))}
-                  </div>
-                )}
-                {teacherOptionsError && (
-                  <p className="text-amber-600 text-sm mt-2">
-                    ⚠ Using default options - could not fetch from server
-                  </p>
-                )}
-                {errors.subjects && (
-                  <p className="text-red-500 text-sm mt-2 flex items-center gap-1">
-                    <span>⚠</span> {errors.subjects}
-                  </p>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Step 3: Parent Details - Only for Parents */}
-          {!isInvitation && formData.role === "parent" && currentStep === 3 && (
-            <div className="animate-fadeIn space-y-6">
-              <div className="mb-8">
-                <h2 className="text-2xl font-bold text-gray-900 mb-2">
-                  Your Children's Information
-                </h2>
-                <p className="text-gray-600">
-                  Add details about your children and their classes
-                </p>
-              </div>
-
-              {/* Add Child Form */}
-              <div className="bg-gradient-to-br from-blue-50 to-indigo-50 border border-blue-200 rounded-xl p-6 space-y-4">
-                <h3 className="font-semibold text-gray-900">Add a Child</h3>
-                
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <FormField
-                    label="Child's First Name"
-                    name="childFirstName"
-                    placeholder="e.g., John"
-                    required
-                    value={newChild.firstName}
-                    onChange={(e) => {
-                      setNewChild({ ...newChild, firstName: e.target.value });
-                      if (errors.childFirstName) setErrors((prev) => ({ ...prev, childFirstName: "" }));
-                    }}
-                    onKeyDown={handleKeyDown}
-                    errors={errors}
-                  />
-                  <FormField
-                    label="Child's Last Name"
-                    name="childLastName"
-                    placeholder="e.g., Doe"
-                    required
-                    value={newChild.lastName}
-                    onChange={(e) => {
-                      setNewChild({ ...newChild, lastName: e.target.value });
-                      if (errors.childLastName) setErrors((prev) => ({ ...prev, childLastName: "" }));
-                    }}
-                    onKeyDown={handleKeyDown}
-                    errors={errors}
-                  />
+                  <button
+                    type="button"
+                    onClick={addChild}
+                    className="inline-flex items-center gap-2 rounded-full border border-kc-navy/20 bg-white px-5 py-2.5 text-sm font-semibold text-kc-navy transition hover:-translate-y-0.5 hover:shadow-md"
+                  >
+                    <UserPlus className="h-4 w-4" aria-hidden="true" /> Add child
+                  </button>
                 </div>
+                <FieldError id="children-error" message={errors.children} />
+              </>
+            )}
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* ---- School leader: school ---- */}
+            {step === "school" && (
+              <>
+                <div>
+                  <h2 className="font-display text-2xl font-semibold text-kc-ink">About your school</h2>
+                  <p className="mt-1 text-sm text-slate-600">We&apos;ll review your school before it goes live. You can change these details later.</p>
+                </div>
+                <Field label="School name" name="school" value={form.school} error={errors.school} onValue={setValue} placeholder="e.g. St. Mary's Academy" autoComplete="organization" />
+                <div className="grid gap-5 sm:grid-cols-2">
                   <div>
-                    <label className="block text-gray-700 font-medium mb-2">
-                      Class <span className="text-red-500">*</span>
+                    <label htmlFor="model" className="mb-1.5 block text-sm font-medium text-slate-700">
+                      School model
                     </label>
                     <select
-                      value={newChild.className}
-                      onChange={(e) => {
-                        setNewChild({ ...newChild, className: e.target.value });
-                        if (errors.childClass) setErrors((prev) => ({ ...prev, childClass: "" }));
-                      }}
-                      className={`w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-900 transition ${
-                        errors.childClass ? "border-red-500 focus:ring-red-500" : "border-gray-300"
-                      }`}
+                      id="model"
+                      name="model"
+                      value={form.model}
+                      onChange={(e) => setValue("model", e.target.value)}
+                      aria-invalid={errors.model ? true : undefined}
+                      aria-describedby={errors.model ? "model-error" : undefined}
+                      className={selectClass(errors.model)}
+                      style={chevron}
                     >
-                      <option value="">Select class</option>
-                      {availableClasses.map((cls) => (
-                        <option key={cls} value={cls}>
-                          {cls}
-                        </option>
-                      ))}
+                      <option value="">Choose a model</option>
+                      <option value="primary">Primary school</option>
+                      <option value="secondary">Secondary school</option>
+                      <option value="both">Primary and secondary</option>
                     </select>
-                    {errors.childClass && (
-                      <p className="text-red-500 text-sm mt-1">
-                        <span>⚠</span> {errors.childClass}
-                      </p>
-                    )}
+                    <FieldError id="model-error" message={errors.model} />
                   </div>
-
-                  <FormField
-                    label="Grade/Age Range"
-                    name="grade"
-                    placeholder="e.g., 5-6 years"
-                    required={false}
-                    value={newChild.grade}
-                    onChange={(e) => setNewChild({ ...newChild, grade: e.target.value })}
-                    onKeyDown={handleKeyDown}
-                    errors={errors}
-                  />
+                  <Field label="Location" name="location" value={form.location} error={errors.location} onValue={setValue} placeholder="e.g. Ikeja, Lagos" />
+                  <Field label="Number of teachers" name="numberOfTeachers" type="number" inputMode="numeric" min={1} value={form.numberOfTeachers} error={errors.numberOfTeachers} onValue={setValue} placeholder="e.g. 25" />
+                  <Field label="Number of students" name="numberOfStudents" type="number" inputMode="numeric" min={1} value={form.numberOfStudents} error={errors.numberOfStudents} onValue={setValue} placeholder="e.g. 400" />
                 </div>
 
-                <button
-                  type="button"
-                  onClick={addChild}
-                  className="w-full bg-blue-900 hover:bg-blue-800 text-white font-semibold py-2 rounded-lg transition"
-                >
-                  + Add Child
-                </button>
-              </div>
-
-              {/* Children List */}
-              {formData.children.length > 0 && (
-                <div className="space-y-3">
-                  <h3 className="font-semibold text-gray-900">Added Children ({formData.children.length})</h3>
-                  {formData.children.map((child) => (
-                    <div
-                      key={child.id}
-                      className="flex items-center justify-between bg-gray-50 p-4 rounded-lg border border-gray-200"
-                    >
-                      <div>
-                        <p className="font-medium text-gray-900">{child.firstName} {child.lastName}</p>
-                        <p className="text-sm text-gray-600">{child.className}</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => removeChild(child.id)}
-                        className="text-red-600 hover:text-red-800 hover:bg-red-50 px-3 py-2 rounded-lg transition"
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {errors.children && (
-                <p className="text-red-500 text-sm flex items-center gap-1">
-                  <span>⚠</span> {errors.children}
-                </p>
-              )}
-            </div>
-          )}
-
-          {/* Step 4/3: Password Setup - Updated for new flows */}
-          {currentStep === (isInvitation ? 2 : (formData.role === "teacher" || formData.role === "parent" ? 4 : 3)) && (
-            <div className="animate-fadeIn space-y-6">
-              <div className="mb-8">
-                <h2 className="text-2xl font-bold text-gray-900 mb-2">
-                  Set Your Password
-                </h2>
-                <p className="text-gray-600">
-                  Create a strong password to secure your account
-                </p>
-              </div>
-
-              <FormField
-                label="Password"
-                name="password"
-                type="password"
-                placeholder="••••••••••"
-                required
-                value={formData.password}
-                onChange={handleChange}
-                onKeyDown={handleKeyDown}
-                errors={errors}
-                isPasswordVisible={showPassword}
-                onTogglePasswordVisibility={() => setShowPassword(!showPassword)}
-              />
-
-              <FormField
-                label="Confirm Password"
-                name="confirmPassword"
-                type="password"
-                placeholder="••••••••••"
-                required
-                value={formData.confirmPassword}
-                onChange={handleChange}
-                onKeyDown={handleKeyDown}
-                errors={errors}
-                isPasswordVisible={showConfirmPassword}
-                onTogglePasswordVisibility={() => setShowConfirmPassword(!showConfirmPassword)}
-              />
-
-              <div className="bg-gradient-to-br from-blue-50 to-indigo-50 border border-blue-200 rounded-xl p-5">
-                <h3 className="font-semibold text-gray-900 mb-3">
-                  Password Requirements:
-                </h3>
-                <ul className="space-y-2 text-sm text-gray-700">
-                  <li className="flex items-start gap-2">
-                    <span className="text-green-600 font-bold mt-1">✓</span>
-                    At least 6 characters
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <span className="text-green-600 font-bold mt-1">✓</span>
-                    Mix of uppercase and lowercase letters
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <span className="text-green-600 font-bold mt-1">✓</span>
-                    Include numbers and special characters
-                  </li>
-                </ul>
-              </div>
-
-              {/* Terms & Conditions for Non-School Leaders */}
-              {!isInvitation && formData.role !== "school-leader" && (
-                <div className="bg-gray-50 border border-gray-200 rounded-xl p-6">
-                  <label className="flex items-start gap-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      name="terms"
-                      checked={formData.terms}
-                      onChange={handleChange}
-                      className={`mt-1 h-5 w-5 rounded border text-blue-900 focus:ring-2 focus:ring-blue-900 transition ${
-                        errors.terms ? "border-red-500" : "border-gray-300"
-                      }`}
-                    />
-                    <span className="text-gray-700">
-                      I agree to the{" "}
-                      <Link
-                        href="/terms"
-                        className="text-blue-900 hover:text-blue-800 font-semibold"
-                      >
-                        Terms & Conditions
-                      </Link>
-                      {" "}and{" "}
-                      <Link
-                        href="/privacy"
-                        className="text-blue-900 hover:text-blue-800 font-semibold"
-                      >
-                        Privacy Policy
-                      </Link>
-                    </span>
-                  </label>
-                  {errors.terms && (
-                    <p className="text-red-500 text-sm mt-2 flex items-center gap-1">
-                      <span>⚠</span> {errors.terms}
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Step 4: School Information - Only for School Leaders */}
-          {!isInvitation && formData.role === "school-leader" && currentStep === 4 && (
-            <div className="animate-fadeIn space-y-6">
-              <div className="mb-8">
-                <h2 className="text-2xl font-bold text-gray-900 mb-2">
-                  School Information
-                </h2>
-                <p className="text-gray-600">
-                  Tell us more about your educational institution
-                </p>
-              </div>
-
-              <FormField
-                label="School Name"
-                name="school"
-                placeholder="e.g., St. Mary's Academy"
-                required
-                value={formData.school}
-                onChange={handleChange}
-                onKeyDown={handleKeyDown}
-                errors={errors}
-              />
-
-              <FormField
-                label="School Model"
-                name="model"
-                as="select"
-                required
-                value={formData.model}
-                onChange={handleChange}
-                onKeyDown={handleKeyDown}
-                errors={errors}
-              >
-                <option value="primary">Primary School</option>
-                <option value="secondary">Secondary School</option>
-                <option value="both">Both Primary & Secondary</option>
-              </FormField>
-
-              <FormField
-                label="School Location"
-                name="location"
-                placeholder="e.g., Lagos, Nigeria"
-                required
-                helpText="Enter your school's city or complete address"
-                value={formData.location}
-                onChange={handleChange}
-                onKeyDown={handleKeyDown}
-                errors={errors}
-              />
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <FormField
-                  label="Number of Teachers"
-                  name="numberOfTeachers"
-                  type="number"
-                  placeholder="e.g., 25"
-                  required
-                  value={formData.numberOfTeachers}
-                  onChange={handleChange}
-                  onKeyDown={handleKeyDown}
-                  errors={errors}
-                />
-                <FormField
-                  label="Number of Students"
-                  name="numberOfStudents"
-                  type="number"
-                  placeholder="e.g., 500"
-                  required
-                  value={formData.numberOfStudents}
-                  onChange={handleChange}
-                  onKeyDown={handleKeyDown}
-                  errors={errors}
-                />
-              </div>
-            </div>
-          )}
-
-          {/* Step 5: School Logo & Agreement - Only for School Leaders */}
-          {!isInvitation && formData.role === "school-leader" && currentStep === 5 && (
-            <div className="animate-fadeIn space-y-6">
-              <div className="mb-8">
-                <h2 className="text-2xl font-bold text-gray-900 mb-2">
-                  Complete Your Registration
-                </h2>
-                <p className="text-gray-600">
-                  Upload your school logo and agree to terms
-                </p>
-              </div>
-
-              {/* File Upload */}
-              <div>
-                <label className="block text-gray-700 font-medium mb-2">
-                  School Logo <span className="text-red-500">*</span>
-                </label>
-                <div
-                  className={`border-2 border-dashed rounded-xl p-8 text-center transition-all cursor-pointer ${
-                    errors.schoolLogo
-                      ? "border-red-300 bg-red-50"
-                      : "border-gray-300 hover:border-blue-900 hover:bg-blue-50"
-                  }`}
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    name="schoolLogo"
-                    onChange={handleFileChange}
-                    accept="image/*"
-                    className="hidden"
-                  />
-
-                  {logoPreview ? (
-                    <div className="space-y-4">
-                      <img
-                        src={logoPreview}
-                        alt="School logo preview"
-                        className="h-24 w-24 mx-auto object-cover rounded-lg"
-                      />
-                      <div>
-                        <p className="text-gray-700 font-medium">
-                          {formData.schoolLogo}
-                        </p>
-                        <p className="text-gray-500 text-sm mt-1">
-                          Click to change
-                        </p>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="space-y-2">
-                      <div className="text-5xl">🏫</div>
-                      <div>
-                        <p className="text-gray-700 font-semibold">
-                          Click to upload or drag and drop
-                        </p>
-                        <p className="text-gray-500 text-sm">
-                          PNG, JPG, GIF or WebP • Max 10MB
-                        </p>
-                      </div>
-                    </div>
-                  )}
-                </div>
-                {errors.schoolLogo && (
-                  <p className="text-red-500 text-sm mt-2 flex items-center gap-1">
-                    <span>⚠</span> {errors.schoolLogo}
-                  </p>
-                )}
-              </div>
-
-              {/* Terms & Conditions */}
-              <div className="bg-gray-50 border border-gray-200 rounded-xl p-6">
-                <label className="flex items-start gap-3 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    name="terms"
-                    checked={formData.terms}
-                    onChange={handleChange}
-                    className={`mt-1 h-5 w-5 rounded border text-blue-900 focus:ring-2 focus:ring-blue-900 transition ${
-                      errors.terms ? "border-red-500" : "border-gray-300"
-                    }`}
-                  />
-                  <span className="text-gray-700">
-                    I agree to the{" "}
-                    <Link
-                      href="/terms"
-                      className="text-blue-900 hover:text-blue-800 font-semibold"
-                    >
-                      Terms & Conditions
-                    </Link>
-                    {" "}and{" "}
-                    <Link
-                      href="/privacy"
-                      className="text-blue-900 hover:text-blue-800 font-semibold"
-                    >
-                      Privacy Policy
-                    </Link>
+                <div>
+                  <span id="logo-label" className="mb-1.5 block text-sm font-medium text-slate-700">
+                    School logo
                   </span>
-                </label>
-                {errors.terms && (
-                  <p className="text-red-500 text-sm mt-2 flex items-center gap-1">
-                    <span>⚠</span> {errors.terms}
-                  </p>
-                )}
-              </div>
-            </div>
-          )}
+                  <button
+                    type="button"
+                    aria-labelledby="logo-label"
+                    aria-describedby={errors.schoolLogo ? "schoolLogo-error" : "logo-hint"}
+                    aria-invalid={errors.schoolLogo ? true : undefined}
+                    onClick={() => logoInputRef.current?.click()}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setDragging(true);
+                    }}
+                    onDragLeave={() => setDragging(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setDragging(false);
+                      pickLogo(e.dataTransfer.files?.[0]);
+                    }}
+                    className={`flex w-full items-center gap-4 rounded-2xl border-2 border-dashed p-4 text-left transition ${
+                      errors.schoolLogo ? "border-red-300 bg-red-50" : dragging ? "border-kc-navy bg-kc-sky/60" : "border-slate-200 hover:border-kc-navy/40 hover:bg-kc-cream/60"
+                    }`}
+                  >
+                    {logoPreview ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={logoPreview} alt="" className="h-16 w-16 shrink-0 rounded-xl bg-white object-contain ring-1 ring-slate-200" />
+                    ) : (
+                      <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-kc-cream text-kc-navy">
+                        <ImagePlus className="h-7 w-7" aria-hidden="true" />
+                      </span>
+                    )}
+                    <span>
+                      <span className="block text-sm font-semibold text-kc-ink">{logoFile ? logoFile.name : "Upload your logo"}</span>
+                      <span id="logo-hint" className="text-xs text-slate-500">
+                        {logoFile ? "Click to change" : "Click or drag an image here · PNG, JPG, GIF or WebP, up to 10MB"}
+                      </span>
+                    </span>
+                  </button>
+                  <input ref={logoInputRef} type="file" accept="image/*" className="hidden" onChange={(e) => pickLogo(e.target.files?.[0])} />
+                  <FieldError id="schoolLogo-error" message={errors.schoolLogo} />
+                </div>
+              </>
+            )}
 
-          {/* Navigation Buttons */}
-          <div className="flex gap-3 mt-10 pt-6 border-t border-gray-200">
+            {/* ---- Password ---- */}
+            {step === "password" && (
+              <>
+                <h2 className="font-display text-2xl font-semibold text-kc-ink">Choose a password</h2>
+                <div>
+                  <PasswordField label="Password" name="password" value={form.password} error={errors.password} onValue={setValue} autoComplete="new-password" />
+                  {form.password && !errors.password && (
+                    <div className="mt-2 flex items-center gap-3" aria-live="polite">
+                      <span className="flex h-1.5 flex-1 gap-1" aria-hidden="true">
+                        {[1, 2, 3, 4].map((n) => (
+                          <span key={n} className={`h-full flex-1 rounded-full transition-colors ${strength.score >= n ? strength.color : "bg-slate-200"}`} />
+                        ))}
+                      </span>
+                      <span className="text-xs font-medium text-slate-600">{strength.label}</span>
+                    </div>
+                  )}
+                  <p className="mt-1.5 text-xs text-slate-500">
+                    At least {MIN_PASSWORD} characters. Longer, with a mix of letters, numbers and symbols, is stronger.
+                  </p>
+                </div>
+                <PasswordField label="Confirm password" name="confirmPassword" value={form.confirmPassword} error={errors.confirmPassword} onValue={setValue} autoComplete="new-password" />
+
+                {!isInvitation && (
+                  <div>
+                    <label className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 ${errors.terms ? "border-red-300 bg-red-50" : "border-slate-200 bg-kc-cream/50"}`}>
+                      <input
+                        type="checkbox"
+                        checked={form.terms}
+                        onChange={(e) => {
+                          setForm((f) => ({ ...f, terms: e.target.checked }));
+                          clearError("terms");
+                        }}
+                        aria-invalid={errors.terms ? true : undefined}
+                        aria-describedby={errors.terms ? "terms-error" : undefined}
+                        className="mt-0.5 h-5 w-5 shrink-0 rounded accent-[#1e3a8a]"
+                      />
+                      <span className="text-sm text-slate-700">
+                        I agree to the{" "}
+                        <Link href="/terms" target="_blank" className="font-semibold text-kc-navy hover:underline">
+                          Terms &amp; Conditions
+                        </Link>{" "}
+                        and{" "}
+                        <Link href="/privacy" target="_blank" className="font-semibold text-kc-navy hover:underline">
+                          Privacy Policy
+                        </Link>
+                      </span>
+                    </label>
+                    <FieldError id="terms-error" message={errors.terms} />
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+
+          {/* Navigation */}
+          <div className="mt-8 flex items-center gap-3 border-t border-slate-100 pt-6">
+            {stepIndex > 0 && (
+              <button
+                type="button"
+                onClick={goBack}
+                disabled={submitting}
+                className="inline-flex items-center gap-2 rounded-full px-5 py-3 font-semibold text-slate-600 transition hover:bg-slate-100 disabled:opacity-50"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back
+              </button>
+            )}
             <button
-              type="button"
-              onClick={handlePrevious}
-              disabled={currentStep === 1}
-              className="flex-1 px-6 py-3 border-2 border-gray-300 text-gray-700 font-semibold rounded-xl hover:bg-gray-50 transition disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white"
-            >
-              ← Previous
-            </button>
-            <button
-              type="button"
-              onClick={currentStep === totalSteps ? handleSubmit : handleNext}
+              type="submit"
               disabled={submitting}
-              className={`flex-1 px-6 py-3 text-white font-semibold rounded-xl transition ${
-                submitting
-                  ? "bg-gray-400 cursor-not-allowed"
-                  : "bg-blue-900 hover:bg-blue-800 active:bg-blue-950"
-              }`}
+              className="group ml-auto inline-flex items-center gap-2 rounded-full bg-kc-navy px-7 py-3 font-semibold text-white shadow-lg shadow-kc-navy/20 transition hover:-translate-y-0.5 hover:bg-kc-ink disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
             >
-              {submitting
-                ? "Creating account..."
-                : currentStep === totalSteps
-                  ? "Complete Registration"
-                  : "Next →"}
+              {submitting ? (
+                <>
+                  <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> {isInvitation ? "Joining…" : "Creating account…"}
+                </>
+              ) : isLast ? (
+                <>
+                  {isInvitation ? "Join school" : "Create account"} <Check className="h-4 w-4" aria-hidden="true" />
+                </>
+              ) : (
+                <>
+                  Continue <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
+                </>
+              )}
             </button>
           </div>
         </form>
-
-        {/* Login Link */}
-        <p className="text-center text-gray-600 mt-8">
-          Already have an account?{" "}
-          <Link
-            href="/login"
-            className="text-blue-900 hover:text-blue-800 font-semibold"
-          >
-            Sign in here
-          </Link>
-        </p>
       </div>
 
-      <style jsx>{`
-        @keyframes fadeIn {
-          from {
-            opacity: 0;
-            transform: translateY(8px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-        .animate-fadeIn {
-          animation: fadeIn 0.3s ease-out;
-        }
-      `}</style>
-    </div>
+      <p className="mt-6 text-center text-slate-600 lg:text-left">
+        Already have an account?{" "}
+        <Link href="/login" className="font-semibold text-kc-navy hover:underline">
+          Sign in
+        </Link>
+      </p>
+    </AuthShell>
   );
 }
 
 export default function Register() {
   return (
-    <Suspense fallback={<div className="min-h-screen flex items-center justify-center"><p>Loading...</p></div>}>
+    <Suspense
+      fallback={
+        <div className="flex min-h-[60vh] items-center justify-center bg-kc-cream">
+          <Loader2 className="h-10 w-10 animate-spin text-kc-navy" aria-label="Loading" />
+        </div>
+      }
+    >
       <RegisterContent />
     </Suspense>
   );

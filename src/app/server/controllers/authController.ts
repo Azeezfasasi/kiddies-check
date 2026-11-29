@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
+import mongoose from "mongoose";
 import User from "../models/User";
 import School from "../models/School";
 import Student from "../models/Student";
@@ -18,6 +19,11 @@ import emailTemplates from "../templates/emailTemplates";
 import { subscribeToNewsletter } from "./newsletterController";
 import { ALL_ROLES, can, hasAllSchoolAccess, isPlatformRole } from "@/utils/roles";
 import type { Loose } from "@/types/loose";
+
+// Roles that may sign themselves up on the public registration page
+const SELF_REGISTER_ROLES = ["parent", "teacher", "school-leader"];
+// Matches the User model's password minlength
+const MIN_PASSWORD_LENGTH = 6;
 
 // JWT Secret
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key";
@@ -107,7 +113,9 @@ export const register = async (req) => {
     await connectDB();
 
     const body = await req.json();
-    const { firstName, lastName, email, phone, role, password, confirmPassword, school, location, model, numberOfTeachers, numberOfStudents, schoolLogo, schoolType, schoolId, children } = body;
+    const { firstName, lastName, phone, role, password, confirmPassword, location, model, numberOfTeachers, numberOfStudents, schoolLogo, schoolType, schoolId } = body;
+    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    const school = typeof body.school === "string" ? body.school.trim() : "";
 
     // Basic validation - required for all users
     if (!firstName || !lastName || !email || !phone || !role || !password) {
@@ -115,6 +123,37 @@ export const register = async (req) => {
         { success: false, message: "First name, last name, email, phone, role, and password are required" },
         { status: 400 }
       );
+    }
+
+    // Only these roles can sign themselves up. Every other role (admin, platform staff,
+    // learning specialists) is created by an administrator or joins through an invitation.
+    if (!SELF_REGISTER_ROLES.includes(role)) {
+      return NextResponse.json(
+        { success: false, message: "Please choose Parent, Teacher or School Leader. Other roles join by invitation." },
+        { status: 400 }
+      );
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return NextResponse.json({ success: false, message: "Please enter a valid email address" }, { status: 400 });
+    }
+
+    if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
+      return NextResponse.json(
+        { success: false, message: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` },
+        { status: 400 }
+      );
+    }
+
+    // Teachers and parents join an existing school, which must be approved and active
+    let requestedSchool: { _id: unknown; name?: string } | null = null;
+    if (role === "teacher" || role === "parent") {
+      requestedSchool = mongoose.isValidObjectId(schoolId)
+        ? await School.findOne({ _id: schoolId, isActive: true, approvalStatus: "approved" }).select("name").lean()
+        : null;
+      if (!requestedSchool) {
+        return NextResponse.json({ success: false, message: "Please select your school from the list" }, { status: 400 });
+      }
     }
 
     // School field validation - only required for school-leaders
@@ -145,37 +184,34 @@ export const register = async (req) => {
 
     let schoolRecord = null;
 
-    // Create or find School only for school-leaders
+    // School leaders always register a NEW school. Never attach a sign-up to an existing
+    // school (that would make a stranger its principal and let them overwrite its details).
     if (role === 'school-leader') {
-      // Check for existing school by name or email to avoid duplicates
-      schoolRecord = await School.findOne({ 
-        $or: [
-          { name: school },
-          { email: email }
-        ] 
+      const nameTaken = await School.exists({
+        name: { $regex: `^${school.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, $options: "i" },
       });
-      if (!schoolRecord) {
-        schoolRecord = new School({
-          name: school,
-          email: email, // Use school email, can be updated later
-          location: location,
-          model: model,
-          schoolType: schoolType,
-          numberOfTeachers: parseInt(numberOfTeachers) || 0,
-          numberOfStudents: parseInt(numberOfStudents) || 0,
-          logo: schoolLogo,
-          approvalStatus: 'pending', // Requires admin approval before showing in registration
-          isActive: true,
-        });
-        await schoolRecord.save();
-      } else {
-        // Update existing school with new info if provided
-        schoolRecord.numberOfTeachers = parseInt(numberOfTeachers) || schoolRecord.numberOfTeachers;
-        schoolRecord.numberOfStudents = parseInt(numberOfStudents) || schoolRecord.numberOfStudents;
-        if (schoolLogo) schoolRecord.logo = schoolLogo;
-        if (schoolType) schoolRecord.schoolType = schoolType;
-        await schoolRecord.save();
+      if (nameTaken) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: "A school with this name is already registered. Ask its school leader to invite you, or contact support.",
+          },
+          { status: 409 }
+        );
       }
+      schoolRecord = new School({
+        name: school,
+        email: email, // Use school email, can be updated later
+        location: location,
+        model: model,
+        schoolType: schoolType,
+        numberOfTeachers: parseInt(numberOfTeachers) || 0,
+        numberOfStudents: parseInt(numberOfStudents) || 0,
+        logo: schoolLogo,
+        approvalStatus: 'pending', // Requires admin approval before showing in registration
+        isActive: true,
+      });
+      await schoolRecord.save();
     }
 
     // Create user
@@ -200,20 +236,28 @@ export const register = async (req) => {
       userData.schoolLogo = schoolLogo;
       userData.schoolType = schoolType;
     } else if (role === 'parent' || role === 'teacher') {
-      // For teachers and parents, store schoolType and schoolId
+      // The school is only *requested* until an admin approves the registration, so a
+      // stranger can't sign up and read a school's data straight away
       if (schoolType) {
         userData.schoolType = schoolType;
       }
-      if (schoolId) {
-        userData.schoolId = schoolId;
-      }
+      userData.requestedSchoolId = requestedSchool._id;
+      userData.schoolName = requestedSchool.name; // shown on the approval list and emails
     } else if (schoolType) {
       // For other roles, also store schoolType if provided
       userData.schoolType = schoolType;
     }
 
     const user = new User(userData);
-    await user.save();
+    try {
+      await user.save();
+    } catch (saveError) {
+      // Don't leave behind the school we just created, or its name would block a retry
+      if (role === 'school-leader' && schoolRecord?._id) {
+        await School.deleteOne({ _id: schoolRecord._id }).catch(() => {});
+      }
+      throw saveError;
+    }
 
     // Auto-subscribe every new user to the newsletter
     try {
@@ -227,31 +271,6 @@ export const register = async (req) => {
     if (role === 'school-leader' && schoolRecord) {
       schoolRecord.principal = user._id;
       await schoolRecord.save();
-    }
-
-    // Create SchoolMember record for teachers and parents who register with a schoolId
-    if ((role === 'teacher' || role === 'parent') && schoolId) {
-      try {
-        const existingMember = await SchoolMember.findOne({
-          school: schoolId,
-          user: user._id,
-        });
-
-        if (!existingMember) {
-          const schoolMember = new SchoolMember({
-            school: schoolId,
-            user: user._id,
-            role: role,
-            status: 'active', // Auto-activate since they registered themselves
-            permissions: [],
-          });
-          await schoolMember.save();
-          console.log(`Created SchoolMember for ${role}:`, user._id, "in school:", schoolId);
-        }
-      } catch (memberError) {
-        console.error("Error creating SchoolMember:", memberError);
-        // Don't fail registration if SchoolMember creation fails
-      }
     }
 
     // Generate and save OTP
@@ -279,6 +298,17 @@ export const register = async (req) => {
     );
   } catch (error) {
     console.error("Register error:", error);
+    // Model validation (e.g. a one-letter name) is the user's to fix, so say what is wrong
+    if (error?.name === "ValidationError") {
+      const first = Object.values(error.errors || {})[0] as { message?: string } | undefined;
+      return NextResponse.json(
+        { success: false, message: first?.message || "Please check your details and try again" },
+        { status: 400 }
+      );
+    }
+    if (error?.code === 11000) {
+      return NextResponse.json({ success: false, message: "Email already registered" }, { status: 409 });
+    }
     return NextResponse.json(
       {
         success: false,
@@ -338,7 +368,7 @@ export const login = async (req) => {
           lastName: user.lastName,
           userRole: user.role,
           school: user.schoolId,
-          schoolName: (user.schoolId as unknown as { name?: string } | null)?.name, // populated
+          schoolName: (user.schoolId as unknown as { name?: string } | null)?.name || user.schoolName, // populated, or the requested school while pending
           status: 'failed',
           failureReason: 'Account locked due to multiple failed login attempts',
         });
@@ -369,7 +399,7 @@ export const login = async (req) => {
           lastName: user.lastName,
           userRole: user.role,
           school: user.schoolId,
-          schoolName: (user.schoolId as unknown as { name?: string } | null)?.name, // populated
+          schoolName: (user.schoolId as unknown as { name?: string } | null)?.name || user.schoolName, // populated, or the requested school while pending
           status: 'failed',
           failureReason: 'Account is disabled or suspended',
         });
@@ -401,7 +431,7 @@ export const login = async (req) => {
           lastName: user.lastName,
           userRole: user.role,
           school: user.schoolId,
-          schoolName: (user.schoolId as unknown as { name?: string } | null)?.name, // populated
+          schoolName: (user.schoolId as unknown as { name?: string } | null)?.name || user.schoolName, // populated, or the requested school while pending
           status: 'failed',
           failureReason: 'Invalid password',
         });
@@ -531,7 +561,7 @@ export const login = async (req) => {
           ...userProfile,
           _id: user._id,
           schoolId: schoolId,
-          schoolName: (user.schoolId as unknown as { name?: string } | null)?.name, // populated
+          schoolName: (user.schoolId as unknown as { name?: string } | null)?.name || user.schoolName, // populated, or the requested school while pending
           role: user.role,
         },
         schoolId: schoolId,

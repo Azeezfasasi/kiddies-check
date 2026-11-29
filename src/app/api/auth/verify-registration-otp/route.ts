@@ -66,7 +66,7 @@ async function postHandler(request: NextRequest) {
         {
           success: false,
           message: user.registrationOTPAttempts >= 3
-            ? 'Maximum OTP attempts exceeded. Please register again.'
+            ? 'Too many wrong codes. Request a new code and try again.'
             : 'Invalid or expired OTP. Please try again.',
           attemptsLeft: Math.max(0, 3 - user.registrationOTPAttempts),
         },
@@ -88,8 +88,10 @@ async function postHandler(request: NextRequest) {
     console.log(`[OTP Verification] User schoolType: ${user.schoolType}`);
 
     // If parent registered with children, create prospective student records
+    // A self-registered parent's school is still only requested until approval
+    const childrenSchoolId = user.schoolId || (user as unknown as { requestedSchoolId?: typeof user.schoolId }).requestedSchoolId;
     if (user.role === 'parent' && children && Array.isArray(children) && children.length > 0) {
-      if (!user.schoolId) {
+      if (!childrenSchoolId) {
         console.warn(`[OTP Verification] Parent ${email} has no schoolId set. Cannot create prospective students.`);
         console.log(`[OTP Verification] User data:`, {
           role: user.role,
@@ -108,7 +110,7 @@ async function postHandler(request: NextRequest) {
               gradeLevel: child.grade || '',
               className: child.className || '',
               classId: null, // Will be linked after class selection
-              school: user.schoolId,
+              school: childrenSchoolId,
               schoolType: user.schoolType || '',
               picture: null,
               phone: null,
@@ -149,7 +151,7 @@ async function postHandler(request: NextRequest) {
 
     // Send admin notification email
     try {
-      const adminEmail = process.env.ADMIN_EMAIL || 'admin@kiddiescheck.com';
+      const adminEmail = process.env.ADMIN_EMAIL || 'info@kiddiescheck.org';
       
       await sendAdminPendingNotification(
         adminEmail,

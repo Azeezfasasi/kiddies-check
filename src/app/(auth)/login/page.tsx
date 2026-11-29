@@ -3,7 +3,8 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
-import { Eye, EyeOff } from "lucide-react";
+import { AlertCircle, ArrowRight, CheckCircle2, Eye, EyeOff, Loader2, Lock, Mail } from "lucide-react";
+import AuthShell, { authInputClass } from "@/components/auth/AuthShell";
 
 
 export default function Login() {
@@ -19,7 +20,7 @@ export default function Login() {
     }
   }, [user, loading, router]);
 
-  const [formData, setFormData] = useState({ email: "", password: "", remember: false });
+  const [formData, setFormData] = useState({ email: "", password: "" });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -53,8 +54,8 @@ export default function Login() {
   })();
 
   const handleChange = (e) => {
-    const { name, value, type, checked } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: type === "checkbox" ? checked : value }));
+    const { name, value } = e.target;
+    setFormData((prev) => ({ ...prev, [name]: value }));
     // The lock belongs to one account: keep it while that email is entered
     if (name === "email" && lock && value.trim().toLowerCase() !== lock.email) {
       setLock(null);
@@ -69,7 +70,7 @@ export default function Login() {
     setError("");
     setUnlockedNotice(false);
     try {
-      const result = await login(formData.email, formData.password);
+      const result = await login(formData.email.trim(), formData.password);
       if (result?.success) {
         router.push("/dashboard");
         return;
@@ -90,108 +91,113 @@ export default function Login() {
     }
   };
 
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 px-6">
-      {!mounted || (loading && !user) ? (
-        <div className="text-center">
-          <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-blue-900"></div>
-          <p className="mt-4 text-gray-600">Loading...</p>
-        </div>
-      ) : (
-        <div className="max-w-md w-full bg-white p-8 rounded-2xl shadow-lg">
-        <h2 className="text-3xl font-bold text-gray-800 mb-6 text-center">Welcome Back</h2>
-        <p className="text-gray-600 mb-8 text-center">Please login to your account</p>
+  const inputClass = authInputClass();
 
-        <form onSubmit={handleSubmit} className="space-y-6">
-          {lock ? (
-            <div className="bg-red-100 text-red-700 px-4 py-3 rounded mb-2 text-center" role="alert">
-              <p>Your account is locked after too many wrong passwords.</p>
-              <p className="mt-2 text-sm">You can try again in</p>
-              <p className="text-3xl font-bold tabular-nums" aria-live="off">{countdown}</p>
-              <p className="mt-2 text-sm">or ask your school administrator to unlock it.</p>
-            </div>
-          ) : unlockedNotice ? (
-            <div className="bg-green-100 text-green-800 px-4 py-2 rounded mb-2 text-center" role="status">
-              You can sign in again now.
-            </div>
-          ) : error ? (
-            <div className="bg-red-100 text-red-700 px-4 py-2 rounded mb-2 text-center">
-              {error}
-            </div>
-          ) : null}
-          <div>
-            <label htmlFor="email" className="block text-gray-700 font-medium mb-2">Email Address</label>
+  if (!mounted || (loading && !user)) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center bg-kc-cream" aria-busy="true">
+        <Loader2 className="h-10 w-10 animate-spin text-kc-navy" aria-label="Loading" />
+      </div>
+    );
+  }
+
+  return (
+    <AuthShell title="Welcome back" subtitle="Sign in to continue to your KiddiesCheck dashboard.">
+      <form onSubmit={handleSubmit} className="space-y-5 rounded-3xl bg-white p-6 shadow-xl shadow-kc-navy/5 ring-1 ring-slate-100 sm:p-8" noValidate>
+        {lock ? (
+          <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-4 text-center text-red-800" role="alert">
+            <Lock className="mx-auto h-6 w-6 text-red-500" aria-hidden="true" />
+            <p className="mt-2 font-medium">Your account is locked after too many wrong passwords.</p>
+            <p className="mt-2 text-sm">You can try again in</p>
+            <p className="font-display text-4xl font-semibold tabular-nums" aria-live="off">{countdown}</p>
+            <p className="mt-2 text-sm">or ask your school administrator to unlock it.</p>
+          </div>
+        ) : unlockedNotice ? (
+          <div className="flex items-center gap-2 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-800" role="status">
+            <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" /> You can sign in again now.
+          </div>
+        ) : error ? (
+          <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800" role="alert">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" /> {error}
+          </div>
+        ) : null}
+
+        <div>
+          <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-slate-700">Email address</label>
+          <div className="relative">
+            <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" aria-hidden="true" />
             <input
+              id="email"
               type="email"
               name="email"
+              autoComplete="email"
+              inputMode="email"
               value={formData.email}
               onChange={handleChange}
               required
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-900"
-              placeholder="you@example.com"
+              className={`${inputClass} pl-11`}
+              placeholder="you@school.com"
             />
           </div>
+        </div>
 
-          <div>
-            <label htmlFor="password" className="block text-gray-700 font-medium mb-2">Password</label>
-            <div className="relative">
-              <input
-                type={showPassword ? "text" : "password"}
-                name="password"
-                value={formData.password}
-                onChange={handleChange}
-                required
-                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-900"
-                placeholder="Enter your password"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700 focus:outline-none"
-                title={showPassword ? "Hide password" : "Show password"}
-              >
-                {showPassword ? (
-                  <Eye className="w-5 h-5 text-blue-800" />
-                ) : (
-                  <EyeOff className="w-5 h-5 text-blue-800" />
-                )}
-              </button>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between">
-            <label className="flex items-center gap-2 text-gray-600">
-              <input
-                type="checkbox"
-                name="remember"
-                checked={formData.remember}
-                onChange={handleChange}
-                className="h-4 w-4 rounded border-gray-300 focus:ring-2 focus:ring-blue-900"
-              />
-              Remember me
-            </label>
-            <Link href="/forgot-password" className="text-blue-900 hover:text-blue-800 font-medium">
+        <div>
+          <div className="mb-1.5 flex items-center justify-between">
+            <label htmlFor="password" className="block text-sm font-medium text-slate-700">Password</label>
+            <Link href="/forgot-password" className="text-sm font-medium text-kc-navy hover:underline">
               Forgot password?
             </Link>
           </div>
+          <div className="relative">
+            <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+            <input
+              id="password"
+              type={showPassword ? "text" : "password"}
+              name="password"
+              autoComplete="current-password"
+              value={formData.password}
+              onChange={handleChange}
+              required
+              className={`${inputClass} pl-11 pr-12`}
+              placeholder="Enter your password"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword(!showPassword)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-pressed={showPassword}
+              className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-kc-navy"
+            >
+              {showPassword ? <EyeOff className="h-5 w-5" aria-hidden="true" /> : <Eye className="h-5 w-5" aria-hidden="true" />}
+            </button>
+          </div>
+        </div>
 
-          <button
-            type="submit"
-            className="w-full bg-blue-900 text-white py-3 rounded-lg font-semibold shadow hover:bg-blue-800 transition disabled:cursor-not-allowed disabled:opacity-60"
-            disabled={submitting || !!lock}
-          >
-            {submitting ? "Logging in..." : lock ? `Locked (${countdown})` : "Login"}
-          </button>
-        </form>
+        <button
+          type="submit"
+          className="group flex w-full items-center justify-center gap-2 rounded-full bg-kc-navy py-3.5 font-semibold text-white shadow-lg shadow-kc-navy/20 transition hover:-translate-y-0.5 hover:bg-kc-ink disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
+          disabled={submitting || !!lock || !formData.email || !formData.password}
+        >
+          {submitting ? (
+            <>
+              <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> Signing in…
+            </>
+          ) : lock ? (
+            `Locked (${countdown})`
+          ) : (
+            <>
+              Sign in <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
+            </>
+          )}
+        </button>
+      </form>
 
-        <p className="text-center text-gray-600 mt-6">
-          Don&apos;t have an account?{" "}
-          <Link href="/register" className="text-blue-900 hover:text-blue-800 font-medium">
-            Register
-          </Link>
-        </p>
-      </div>
-      )}
-    </div>
+      <p className="mt-6 text-center text-slate-600 lg:text-left">
+        New to KiddiesCheck?{" "}
+        <Link href="/register" className="font-semibold text-kc-navy hover:underline">
+          Create an account
+        </Link>
+      </p>
+    </AuthShell>
   );
 }

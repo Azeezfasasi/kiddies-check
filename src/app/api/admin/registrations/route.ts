@@ -7,6 +7,7 @@ import type { NextRequest } from "next/server";
 
 import { connectDB } from '@/app/server/db/connect';
 import User from '@/app/server/models/User';
+import SchoolMember from '@/app/server/models/SchoolMember';
 import { sendApprovalEmail, sendRejectionEmail } from '@/app/server/utils/emailService';
 import jwt from 'jsonwebtoken';
 import { can, type AccessLevel } from "@/utils/roles";
@@ -149,7 +150,22 @@ async function putHandler(request: NextRequest) {
       user.approvedAt = new Date();
       user.approvedBy = admin._id;
 
+      // A self-registered teacher or parent only joins their chosen school now
+      const requestedSchoolId = legacy<{ requestedSchoolId?: unknown }>(user).requestedSchoolId;
+      if (requestedSchoolId) {
+        user.schoolId = requestedSchoolId as typeof user.schoolId;
+        user.set('requestedSchoolId', undefined);
+      }
+
       await user.save();
+
+      if (requestedSchoolId && ['teacher', 'parent'].includes(user.role)) {
+        await SchoolMember.updateOne(
+          { school: requestedSchoolId, user: user._id },
+          { $set: { status: 'active', role: user.role }, $setOnInsert: { permissions: [] } },
+          { upsert: true }
+        );
+      }
 
       const schoolName = await getUserSchoolName(user);
 

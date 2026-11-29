@@ -17,6 +17,8 @@ export interface AuthUser {
   role?: string;
   avatar?: string;
   approvalStatus?: string;
+  /** Self-registered teacher/parent: the school they asked to join, pending approval */
+  requestedSchoolId?: string | null;
   rejectionReason?: string;
   isActive?: boolean;
   schoolId?: string | { _id: string; name?: string } | null;
@@ -63,12 +65,34 @@ export interface ProfileUpdates {
   schoolLogo?: string;
 }
 
+/** What the public registration form sends to /api/auth/register. */
+export interface RegistrationInput {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  role: string;
+  password: string;
+  confirmPassword: string;
+  schoolType?: string;
+  schoolId?: string;
+  // School leaders
+  school?: string;
+  location?: string;
+  model?: string;
+  numberOfTeachers?: number;
+  numberOfStudents?: number;
+  schoolLogo?: string;
+  // Parents
+  children?: { firstName: string; lastName: string; className: string; grade?: string }[];
+}
+
 export interface AuthContextValue {
   user: AuthUser | null;
   token: string | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<AuthResult>;
-  register: (...args: unknown[]) => Promise<AuthResult>;
+  register: (input: RegistrationInput) => Promise<AuthResult>;
   logout: () => void;
   updateProfile: (updates: ProfileUpdates) => Promise<AuthResult>;
   isAuthenticated: boolean;
@@ -180,51 +204,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
-  const register = async (firstName, lastName, email, phone, role, password, confirmPassword, school, location, model, numberOfTeachers, numberOfStudents, schoolLogo, teacherClass, numberOfLearners, subjects, children, schoolType, schoolId): Promise<AuthResult> => {
+  const register = async (input: RegistrationInput): Promise<AuthResult> => {
     try {
-      // Build registration object dynamically
-      const registrationData: Record<string, unknown> = {
-        firstName,
-        lastName,
-        email,
-        phone,
-        role,
-        password,
-        confirmPassword,
-      };
-
-      // Only include school fields if they're provided (for school-leader role)
-      if (school) {
-        registrationData.school = school;
-      }
-      if (location) {
-        registrationData.location = location;
-      }
-      if (model) {
-        registrationData.model = model;
-      }
-      if (numberOfTeachers) {
-        registrationData.numberOfTeachers = parseInt(numberOfTeachers);
-      }
-      if (numberOfStudents) {
-        registrationData.numberOfStudents = parseInt(numberOfStudents);
-      }
-      if (schoolLogo) {
-        registrationData.schoolLogo = schoolLogo;
-      }
-      if (schoolType) {
-        registrationData.schoolType = schoolType;
-      }
-      if (schoolId) {
-        registrationData.schoolId = schoolId;
-      }
-      if (children && children.length > 0) {
-        registrationData.children = children;
-      }
-
-      console.log('========== AuthContext.register() ==========');
-      console.log('Registration Data (to be sent):', registrationData);
-      console.log('Children included:', children ? `✅ ${children.length} children` : '❌ No children');
+      // Send only the fields that apply to the chosen role
+      const { children, ...fields } = input;
+      const registrationData: Record<string, unknown> = Object.fromEntries(
+        Object.entries(fields).filter(([, v]) => v !== undefined && v !== null && v !== "")
+      );
+      if (children && children.length > 0) registrationData.children = children;
 
       const response = await fetch("/api/auth/register", {
         method: "POST",
@@ -232,42 +219,26 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         body: JSON.stringify(registrationData),
       });
       const data = await response.json();
-      
-      console.log('Register API Response:', data);
 
       if (data.success) {
-        // Store children data temporarily for prospective students creation
+        // Children are turned into prospective-student records once the email code is verified
         if (children && children.length > 0) {
           localStorage.setItem("pendingChildren", JSON.stringify(children));
-          console.log('✅ Stored pendingChildren in localStorage:', JSON.stringify(children));
         } else {
-          console.log('⚠️ No children to store in localStorage');
+          localStorage.removeItem("pendingChildren");
         }
-        
-        setToken(data.token);
-        setUser(data.user);
-        localStorage.setItem("token", data.token);
-        // Save schoolId if available
-        if (data.schoolId) {
-          localStorage.setItem("schoolId", data.schoolId);
-          console.log('✅ Stored schoolId:', data.schoolId);
+        // Registration doesn't sign the user in (they verify their email first), but keep
+        // any session the API does return
+        if (data.token) {
+          setToken(data.token);
+          localStorage.setItem("token", data.token);
         }
-        // Also save userId for API calls
-        if (data.user?._id) {
-          localStorage.setItem("userId", data.user._id);
-          console.log('✅ Stored userId:', data.user._id);
-        }
-        // Save user role
-        if (data.user?.role) {
-          localStorage.setItem("userRole", data.user.role);
-          console.log('✅ Stored userRole:', data.user.role);
-        }
+        if (data.user) setUser(data.user);
+        if (data.schoolId) localStorage.setItem("schoolId", data.schoolId);
         return { success: true };
       }
-      console.log('❌ Registration failed:', data.message);
       return { success: false, message: data.message };
     } catch (error) {
-      console.error('❌ Registration error:', error);
       return { success: false, message: error.message };
     }
   };
