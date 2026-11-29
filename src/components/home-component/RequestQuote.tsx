@@ -111,7 +111,7 @@ export default function RequestQuote() {
 
             {/* Company */}
             <div>
-              <label className="block text-gray-700 font-medium mb-2">Company Name</label>
+              <label className="block text-gray-700 font-medium mb-2">School Name</label>
               <input
                 type="text"
                 name="company"

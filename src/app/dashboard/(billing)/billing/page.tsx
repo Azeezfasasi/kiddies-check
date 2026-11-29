@@ -264,7 +264,7 @@ export default function BillingPage() {
     >
       {loading && !data ? (
         <div className="flex items-center justify-center py-20">
-          <Loader className="w-8 h-8 text-blue-600 animate-spin" />
+          <Loader className="w-8 h-8 text-kc-navy animate-spin" />
         </div>
       ) : !data ? null : bills.length === 0 ? (
         <EmptyState
@@ -332,25 +332,25 @@ export default function BillingPage() {
                 key={status}
                 onClick={() => setStatusFilter(statusFilter === status ? "all" : status)}
                 className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold transition ${
-                  statusFilter === status ? "ring-2 ring-blue-500 ring-offset-1" : ""
+                  statusFilter === status ? "ring-2 ring-kc-navy ring-offset-1" : ""
                 } ${STATUS_META[status].className}`}
               >
                 {STATUS_META[status].label}
-                <span className="bg-white/70 text-gray-800 rounded-full px-1.5">{count}</span>
+                <span className="bg-white/70 text-kc-ink rounded-full px-1.5">{count}</span>
               </button>
             ))}
           </div>
 
           {/* By class */}
           {classBreakdown.length > 1 && (
-            <details className="bg-white rounded-xl shadow-sm border border-gray-100 mb-6 group" open>
-              <summary className="cursor-pointer select-none px-5 py-4 font-bold text-gray-800 flex items-center justify-between">
+            <details className="bg-white rounded-xl shadow-sm border border-slate-100 mb-6 group" open>
+              <summary className="cursor-pointer select-none px-5 py-4 font-bold text-kc-ink flex items-center justify-between">
                 Collection by class
-                <span className="text-xs font-medium text-gray-500">Click a class to filter</span>
+                <span className="text-xs font-medium text-slate-500">Click a class to filter</span>
               </summary>
-              <div className="overflow-x-auto border-t border-gray-100">
+              <div className="overflow-x-auto border-t border-slate-100">
                 <table className="w-full text-sm">
-                  <thead className="bg-gray-50 text-left text-xs uppercase text-gray-500">
+                  <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
                     <tr>
                       <th className="px-4 py-2">Class</th>
                       <th className="px-4 py-2 text-right">Students</th>
@@ -360,22 +360,22 @@ export default function BillingPage() {
                       <th className="px-4 py-2 w-48">Progress</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-100">
+                  <tbody className="divide-y divide-slate-100">
                     {classBreakdown.map((c) => (
                       <tr
                         key={c.id}
                         onClick={() => setClassFilter(classFilter === c.id ? "all" : c.id)}
-                        className={`cursor-pointer hover:bg-blue-50/50 ${classFilter === c.id ? "bg-blue-50" : ""}`}
+                        className={`cursor-pointer hover:bg-kc-sky/60/50 ${classFilter === c.id ? "bg-kc-sky/60" : ""}`}
                       >
-                        <td className="px-4 py-2 font-medium text-gray-800">{c.name}</td>
+                        <td className="px-4 py-2 font-medium text-kc-ink">{c.name}</td>
                         <td className="px-4 py-2 text-right">{c.count}</td>
                         <td className="px-4 py-2 text-right">{formatCurrency(c.expected)}</td>
-                        <td className="px-4 py-2 text-right text-green-700">{formatCurrency(c.collected)}</td>
+                        <td className="px-4 py-2 text-right text-emerald-700">{formatCurrency(c.collected)}</td>
                         <td className="px-4 py-2 text-right text-red-600">{formatCurrency(c.outstanding)}</td>
                         <td className="px-4 py-2">
                           <div className="flex items-center gap-2">
                             <ProgressBar value={c.rate} />
-                            <span className="text-xs text-gray-500 w-10 text-right">{c.rate}%</span>
+                            <span className="text-xs text-slate-500 w-10 text-right">{c.rate}%</span>
                           </div>
                         </td>
                       </tr>
@@ -387,18 +387,18 @@ export default function BillingPage() {
           )}
 
           {/* Filters */}
-          <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 mb-4">
+          <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-4 mb-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div className="relative">
-                <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search student, admission no. or guardian"
-                  className="w-full border border-gray-300 rounded-lg pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full border border-slate-200 rounded-lg pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-kc-navy/20"
                 />
               </div>
-              <select value={classFilter} onChange={(e) => setClassFilter(e.target.value)} className="border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white">
+              <select value={classFilter} onChange={(e) => setClassFilter(e.target.value)} className="border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white">
                 <option value="all">All classes</option>
                 {classBreakdown.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -406,14 +406,14 @@ export default function BillingPage() {
                   </option>
                 ))}
               </select>
-              <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white">
+              <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white">
                 {STATUS_FILTERS.map((s) => (
                   <option key={s.value} value={s.value}>
                     {s.label}
                   </option>
                 ))}
               </select>
-              <select value={sort} onChange={(e) => setSort(e.target.value)} className="border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white">
+              <select value={sort} onChange={(e) => setSort(e.target.value)} className="border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white">
                 {SORTS.map((s) => (
                   <option key={s.value} value={s.value}>
                     Sort: {s.label}
@@ -444,10 +444,10 @@ export default function BillingPage() {
           )}
 
           {/* Bills table */}
-          <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+          <div className="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="bg-gray-50 border-b text-left text-xs uppercase text-gray-500">
+                <thead className="bg-slate-50 border-b text-left text-xs uppercase text-slate-500">
                   <tr>
                     {canRecord && (
                       <th className="px-4 py-3 w-10">
@@ -455,7 +455,7 @@ export default function BillingPage() {
                           type="checkbox"
                           checked={allFilteredSelected}
                           onChange={toggleAllFiltered}
-                          className="w-4 h-4 rounded border-gray-300"
+                          className="w-4 h-4 rounded border-slate-200"
                           aria-label="Select all matching students"
                         />
                       </th>
@@ -470,10 +470,10 @@ export default function BillingPage() {
                     <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
+                <tbody className="divide-y divide-slate-100">
                   {pageRows.length === 0 ? (
                     <tr>
-                      <td colSpan={canRecord ? 9 : 8} className="px-4 py-12 text-center text-gray-500">
+                      <td colSpan={canRecord ? 9 : 8} className="px-4 py-12 text-center text-slate-500">
                         No students match these filters.
                       </td>
                     </tr>
@@ -481,42 +481,42 @@ export default function BillingPage() {
                     pageRows.map((bill) => {
                       const owing = !bill.waived && bill.balance > 0;
                       return (
-                        <tr key={bill._id} className={`hover:bg-gray-50 ${selected.has(bill._id) ? "bg-blue-50/60" : ""}`}>
+                        <tr key={bill._id} className={`hover:bg-slate-50 ${selected.has(bill._id) ? "bg-kc-sky/60/60" : ""}`}>
                           {canRecord && (
                             <td className="px-4 py-3">
                               <input
                                 type="checkbox"
                                 checked={selected.has(bill._id)}
                                 onChange={() => toggleOne(bill._id)}
-                                className="w-4 h-4 rounded border-gray-300"
+                                className="w-4 h-4 rounded border-slate-200"
                                 aria-label={`Select ${studentName(bill.student)}`}
                               />
                             </td>
                           )}
                           <td className="px-4 py-3">
                             <button onClick={() => setDetailBillId(bill._id)} className="text-left">
-                              <div className="font-medium text-gray-800 hover:text-blue-700">{studentName(bill.student)}</div>
-                              <div className="text-xs text-gray-500">
+                              <div className="font-medium text-kc-ink hover:text-kc-navy">{studentName(bill.student)}</div>
+                              <div className="text-xs text-slate-500">
                                 {bill.student?.enrollmentNo || "—"}
                                 {bill.student?.isActive === false && <span className="ml-2 text-red-500">Withdrawn</span>}
                                 {bill.discount?.amount > 0 && <span className="ml-2 text-sky-600">Discount</span>}
                                 {bill.canEmail === false && (
-                                  <span className="ml-2 inline-flex items-center gap-0.5 text-gray-400" title="No parent or guardian email on record">
+                                  <span className="ml-2 inline-flex items-center gap-0.5 text-slate-400" title="No parent or guardian email on record">
                                     <MailX className="w-3 h-3" /> No email
                                   </span>
                                 )}
                               </div>
                             </button>
                           </td>
-                          <td className="px-4 py-3 text-gray-700 whitespace-nowrap">{bill.class?.name || "—"}</td>
+                          <td className="px-4 py-3 text-slate-700 whitespace-nowrap">{bill.class?.name || "—"}</td>
                           <td className="px-4 py-3 text-right whitespace-nowrap">
                             {formatCurrency(bill.netAmount)}
                             {bill.arrearsAmount > 0 && (
                               <div className="text-xs text-violet-600">incl. {formatCurrency(bill.arrearsAmount)} b/f</div>
                             )}
                           </td>
-                          <td className="px-4 py-3 text-right whitespace-nowrap text-green-700">{formatCurrency(bill.amountPaid)}</td>
-                          <td className={`px-4 py-3 text-right whitespace-nowrap font-semibold ${owing ? "text-red-600" : "text-gray-500"}`}>
+                          <td className="px-4 py-3 text-right whitespace-nowrap text-emerald-700">{formatCurrency(bill.amountPaid)}</td>
+                          <td className={`px-4 py-3 text-right whitespace-nowrap font-semibold ${owing ? "text-red-600" : "text-slate-500"}`}>
                             {bill.waived ? "—" : formatCurrency(Math.max(bill.balance, 0))}
                           </td>
                           <td className="px-4 py-3">
@@ -525,7 +525,7 @@ export default function BillingPage() {
                               {isOverdue(bill) && <StatusBadge status="overdue" />}
                             </div>
                           </td>
-                          <td className="px-4 py-3 text-gray-600 whitespace-nowrap">{formatDate(bill.lastPaymentAt)}</td>
+                          <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{formatDate(bill.lastPaymentAt)}</td>
                           <td className="px-4 py-3">
                             <div className="flex justify-end gap-1">
                               {canRecord && owing && (
@@ -553,12 +553,12 @@ export default function BillingPage() {
               </table>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 border-t border-gray-100 text-sm text-gray-600">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 border-t border-slate-100 text-sm text-slate-600">
               <div className="flex items-center gap-2">
                 <span>
                   {filtered.length === 0 ? 0 : (page - 1) * pageSize + 1}–{Math.min(page * pageSize, filtered.length)} of {filtered.length}
                 </span>
-                <select value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))} className="border border-gray-300 rounded-md px-2 py-1 bg-white">
+                <select value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))} className="border border-slate-200 rounded-md px-2 py-1 bg-white">
                   {PAGE_SIZES.map((n) => (
                     <option key={n} value={n}>
                       {n} / page
@@ -690,7 +690,7 @@ function summarise(bills) {
 function ProgressBar({ value }) {
   const color = value >= 80 ? "bg-green-500" : value >= 50 ? "bg-amber-500" : "bg-red-500";
   return (
-    <span className="block w-full h-2 bg-gray-100 rounded-full overflow-hidden mt-1">
+    <span className="block w-full h-2 bg-slate-100 rounded-full overflow-hidden mt-1">
       <span className={`block h-full ${color} rounded-full transition-all`} style={{ width: `${value}%` }} />
     </span>
   );
@@ -706,9 +706,9 @@ function BulkButton({ icon: Icon, label, onClick }) {
 
 function IconButton({ icon: Icon, title, onClick, tone = "gray" }) {
   const tones = {
-    gray: "text-gray-500 hover:bg-gray-100 hover:text-gray-800",
-    blue: "text-blue-600 hover:bg-blue-50",
-    green: "text-green-600 hover:bg-green-50",
+    gray: "text-slate-500 hover:bg-slate-100 hover:text-kc-ink",
+    blue: "text-kc-navy hover:bg-kc-sky/60",
+    green: "text-emerald-600 hover:bg-emerald-50",
     amber: "text-amber-600 hover:bg-amber-50",
   };
   return (

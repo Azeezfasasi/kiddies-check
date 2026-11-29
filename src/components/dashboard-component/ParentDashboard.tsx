@@ -48,10 +48,10 @@ const weekLabel = (iso: string) => new Date(iso).toLocaleDateString(undefined, {
 
 function StatTile({ label, value, children }: { label: string; value: string; children?: React.ReactNode }) {
   return (
-    <div className="rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
-      <p className="text-sm text-gray-500">{label}</p>
-      <p className="mt-1 text-3xl font-semibold text-gray-900">{value}</p>
-      {children && <div className="mt-1 text-sm text-gray-500">{children}</div>}
+    <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+      <p className="text-sm text-slate-500">{label}</p>
+      <p className="mt-1 text-3xl font-semibold text-kc-ink">{value}</p>
+      {children && <div className="mt-1 text-sm text-slate-500">{children}</div>}
     </div>
   );
 }
@@ -69,16 +69,16 @@ function ChartCard({
 }) {
   const [showTable, setShowTable] = useState(false);
   return (
-    <div className="rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
+    <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>
-          <h3 className="font-semibold text-gray-900">{title}</h3>
-          <p className="text-sm text-gray-500">{subtitle}</p>
+          <h3 className="font-display text-lg font-semibold text-kc-ink">{title}</h3>
+          <p className="text-sm text-slate-500">{subtitle}</p>
         </div>
         <button
           type="button"
           onClick={() => setShowTable((v) => !v)}
-          className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50"
+          className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-kc-navy hover:bg-kc-sky/60"
         >
           {showTable ? "Show chart" : "Show table"}
         </button>
@@ -99,13 +99,13 @@ function ChartTooltip({
 }) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm shadow-md">{render(payload[0].payload)}</div>
+    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm shadow-md">{render(payload[0].payload)}</div>
   );
 }
 
 const tableClass = "w-full text-left text-sm";
-const thClass = "border-b border-gray-200 py-2 pr-4 font-medium text-gray-600";
-const tdClass = "border-b border-gray-100 py-2 pr-4 text-gray-800 tabular-nums";
+const thClass = "border-b border-slate-200 py-2 pr-4 font-medium text-slate-600";
+const tdClass = "border-b border-slate-100 py-2 pr-4 text-kc-ink tabular-nums";
 
 function ScoreTrend({ data }: { data: ChildSummary["scoreTrend"] }) {
   const hasData = data.some((w) => w.average !== null);
@@ -141,8 +141,8 @@ function ScoreTrend({ data }: { data: ChildSummary["scoreTrend"] }) {
                     {...props}
                     render={(p) => (
                       <>
-                        <p className="font-medium text-gray-900">Week of {p.label}</p>
-                        <p className="text-gray-600">
+                        <p className="font-medium text-kc-ink">Week of {p.label}</p>
+                        <p className="text-slate-600">
                           {p.average === null ? "No assessments" : `Average ${fmtPercent(p.average)} · ${p.count} assessment${p.count === 1 ? "" : "s"}`}
                         </p>
                       </>
@@ -166,7 +166,7 @@ function ScoreTrend({ data }: { data: ChildSummary["scoreTrend"] }) {
           </ResponsiveContainer>
         </div>
       ) : (
-        <p className="py-16 text-center text-sm text-gray-500">No assessments recorded in the last 12 weeks yet.</p>
+        <p className="py-16 text-center text-sm text-slate-500">No assessments recorded in the last 12 weeks yet.</p>
       )}
     </ChartCard>
   );
@@ -205,8 +205,8 @@ function SubjectAverages({ data }: { data: ChildSummary["subjectAverages"] }) {
                     {...props}
                     render={(p) => (
                       <>
-                        <p className="font-medium text-gray-900">{p.subject}</p>
-                        <p className="text-gray-600">Average {fmtPercent(p.average)} · {p.count} assessment{p.count === 1 ? "" : "s"}</p>
+                        <p className="font-medium text-kc-ink">{p.subject}</p>
+                        <p className="text-slate-600">Average {fmtPercent(p.average)} · {p.count} assessment{p.count === 1 ? "" : "s"}</p>
                       </>
                     )}
                   />
@@ -219,7 +219,7 @@ function SubjectAverages({ data }: { data: ChildSummary["subjectAverages"] }) {
           </ResponsiveContainer>
         </div>
       ) : (
-        <p className="py-16 text-center text-sm text-gray-500">No assessments recorded in the last 90 days yet.</p>
+        <p className="py-16 text-center text-sm text-slate-500">No assessments recorded in the last 90 days yet.</p>
       )}
     </ChartCard>
   );
@@ -232,9 +232,9 @@ function AttendanceSplit({ attendance }: { attendance: ChildSummary["attendance"
     { key: "absent", label: "Absent", count: attendance.absent, color: STATUS.absent, Icon: XCircle, ink: "#ffffff" },
   ];
   return (
-    <div className="rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
-      <h3 className="font-semibold text-gray-900">Attendance</h3>
-      <p className="mb-4 text-sm text-gray-500">School days recorded in the last 30 days</p>
+    <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+      <h3 className="font-display text-lg font-semibold text-kc-ink">Attendance</h3>
+      <p className="mb-4 text-sm text-slate-500">School days recorded in the last 30 days</p>
       {attendance.days ? (
         <>
           <div
@@ -260,17 +260,17 @@ function AttendanceSplit({ attendance }: { attendance: ChildSummary["attendance"
           </div>
           <ul className="mt-4 grid grid-cols-3 gap-2 text-sm">
             {parts.map(({ key, label, count, color, Icon }) => (
-              <li key={key} className="flex items-center gap-2 text-gray-700">
+              <li key={key} className="flex items-center gap-2 text-slate-700">
                 <Icon className="h-4 w-4 shrink-0" style={{ color }} aria-hidden="true" />
                 <span>
-                  {label} <span className="font-semibold text-gray-900">{count}</span>
+                  {label} <span className="font-display text-lg font-semibold text-kc-ink">{count}</span>
                 </span>
               </li>
             ))}
           </ul>
         </>
       ) : (
-        <p className="py-6 text-sm text-gray-500">No attendance recorded in the last 30 days.</p>
+        <p className="py-6 text-sm text-slate-500">No attendance recorded in the last 30 days.</p>
       )}
     </div>
   );
@@ -279,41 +279,41 @@ function AttendanceSplit({ attendance }: { attendance: ChildSummary["attendance"
 function RecentActivity({ child }: { child: ChildSummary }) {
   return (
     <div className="grid gap-6 lg:grid-cols-2">
-      <div className="rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
-        <h3 className="mb-3 flex items-center gap-2 font-semibold text-gray-900">
-          <BookOpen className="h-4 w-4 text-gray-500" aria-hidden="true" /> Recent assessments
+      <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+        <h3 className="mb-3 flex items-center gap-2 font-display text-lg font-semibold text-kc-ink">
+          <BookOpen className="h-4 w-4 text-slate-500" aria-hidden="true" /> Recent assessments
         </h3>
         {child.recentAssessments.length ? (
-          <ul className="divide-y divide-gray-100">
+          <ul className="divide-y divide-slate-100">
             {child.recentAssessments.map((a) => (
               <li key={a._id} className="flex items-center justify-between gap-3 py-2.5">
                 <div>
-                  <p className="text-sm font-medium text-gray-900">{a.subject}</p>
-                  <p className="text-xs capitalize text-gray-500">{a.assessmentType} · {fmtDate(a.date)}</p>
+                  <p className="text-sm font-medium text-kc-ink">{a.subject}</p>
+                  <p className="text-xs capitalize text-slate-500">{a.assessmentType} · {fmtDate(a.date)}</p>
                 </div>
-                <p className="text-sm font-semibold text-gray-900 tabular-nums">
+                <p className="text-sm font-semibold text-kc-ink tabular-nums">
                   {fmtPercent(a.percentage)}
-                  {a.gradeLevel && <span className="ml-2 rounded bg-gray-100 px-1.5 py-0.5 text-xs font-medium text-gray-700">{a.gradeLevel}</span>}
+                  {a.gradeLevel && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-700">{a.gradeLevel}</span>}
                 </p>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-gray-500">No assessments yet.</p>
+          <p className="text-sm text-slate-500">No assessments yet.</p>
         )}
       </div>
 
-      <div className="rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
-        <h3 className="mb-3 flex items-center gap-2 font-semibold text-gray-900">
-          <MessageSquare className="h-4 w-4 text-gray-500" aria-hidden="true" /> Latest feedback
+      <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+        <h3 className="mb-3 flex items-center gap-2 font-display text-lg font-semibold text-kc-ink">
+          <MessageSquare className="h-4 w-4 text-slate-500" aria-hidden="true" /> Latest feedback
         </h3>
         {child.feedback.recent.length ? (
-          <ul className="divide-y divide-gray-100">
+          <ul className="divide-y divide-slate-100">
             {child.feedback.recent.map((f) => (
               <li key={f._id} className="py-2.5">
-                <p className="text-sm font-medium text-gray-900">{f.title}</p>
-                <p className="line-clamp-2 text-sm text-gray-600">{f.comment}</p>
-                <p className="mt-0.5 text-xs text-gray-500">
+                <p className="text-sm font-medium text-kc-ink">{f.title}</p>
+                <p className="line-clamp-2 text-sm text-slate-600">{f.comment}</p>
+                <p className="mt-0.5 text-xs text-slate-500">
                   {f.authorName} · {fmtDate(f.createdAt)}
                   {f.replies > 0 && ` · ${f.replies} repl${f.replies === 1 ? "y" : "ies"}`}
                 </p>
@@ -321,9 +321,9 @@ function RecentActivity({ child }: { child: ChildSummary }) {
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-gray-500">No feedback yet.</p>
+          <p className="text-sm text-slate-500">No feedback yet.</p>
         )}
-        <Link href="/dashboard/my-children" className="mt-3 inline-block text-sm font-medium text-blue-700 hover:underline">
+        <Link href="/dashboard/my-children" className="mt-3 inline-block text-sm font-medium text-kc-navy hover:underline">
           Open My Children to read and reply
         </Link>
       </div>
@@ -359,20 +359,20 @@ export default function ParentDashboard() {
   if (loading) {
     return (
       <div className="mt-6 flex justify-center py-16">
-        <Loader className="h-8 w-8 animate-spin text-blue-600" />
+        <Loader className="h-8 w-8 animate-spin text-kc-navy" />
       </div>
     );
   }
 
   if (error) {
-    return <p className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>;
+    return <p className="mt-6 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>;
   }
 
   if (!children.length) {
     return (
-      <div className="mt-6 rounded-xl border border-gray-100 bg-white p-8 text-center shadow-sm">
-        <p className="font-medium text-gray-900">No children linked to your account yet</p>
-        <p className="mt-1 text-sm text-gray-500">Once your child&apos;s school links them to your account, their progress will appear here.</p>
+      <div className="mt-6 rounded-2xl border border-slate-100 bg-white p-8 text-center shadow-sm">
+        <p className="font-medium text-kc-ink">No children linked to your account yet</p>
+        <p className="mt-1 text-sm text-slate-500">Once your child&apos;s school links them to your account, their progress will appear here.</p>
       </div>
     );
   }
@@ -393,20 +393,20 @@ export default function ParentDashboard() {
                 aria-selected={selected}
                 onClick={() => setSelectedId(c._id)}
                 className={`flex shrink-0 items-center gap-3 rounded-xl border px-4 py-3 text-left transition ${
-                  selected ? "border-blue-600 bg-blue-50" : "border-gray-200 bg-white hover:border-blue-300"
+                  selected ? "border-kc-navy bg-kc-sky/60" : "border-slate-200 bg-white hover:border-kc-navy/20"
                 }`}
               >
                 {c.picture ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={c.picture} alt="" className="h-10 w-10 rounded-full object-cover" />
                 ) : (
-                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 text-sm font-semibold text-blue-700">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-kc-sky text-sm font-semibold text-kc-navy">
                     {c.firstName?.[0]}{c.lastName?.[0]}
                   </span>
                 )}
                 <span>
-                  <span className="block text-sm font-semibold text-gray-900">{c.firstName} {c.lastName}</span>
-                  <span className="block text-xs text-gray-500">{c.className || "No class"}</span>
+                  <span className="block text-sm font-semibold text-kc-ink">{c.firstName} {c.lastName}</span>
+                  <span className="block text-xs text-slate-500">{c.className || "No class"}</span>
                 </span>
               </button>
             );
@@ -415,10 +415,10 @@ export default function ParentDashboard() {
       )}
 
       <div>
-        <h2 className="text-lg font-semibold text-gray-900">
+        <h2 className="font-display text-xl font-semibold text-kc-ink">
           {child.firstName}&apos;s progress
         </h2>
-        <p className="text-sm text-gray-500">{child.className ? `${child.className} · ` : ""}Updated from school records</p>
+        <p className="text-sm text-slate-500">{child.className ? `${child.className} · ` : ""}Updated from school records</p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -450,7 +450,7 @@ export default function ParentDashboard() {
             : "No CBT exams taken yet"}
         </StatTile>
         <StatTile label="Report cards" value={String(child.reportCards)}>
-          <Link href="/dashboard/my-children" className="font-medium text-blue-700 hover:underline">
+          <Link href="/dashboard/my-children" className="font-medium text-kc-navy hover:underline">
             View in My Children
           </Link>
         </StatTile>
@@ -463,24 +463,24 @@ export default function ParentDashboard() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <AttendanceSplit attendance={child.attendance} />
-        <div className="rounded-xl border border-gray-100 bg-white p-5 shadow-sm lg:col-span-2">
-          <h3 className="font-semibold text-gray-900">Latest CBT exam</h3>
+        <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm lg:col-span-2">
+          <h3 className="font-display text-lg font-semibold text-kc-ink">Latest CBT exam</h3>
           {child.exams.latest ? (
             <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
               <div>
-                <p className="text-sm text-gray-600">{child.exams.latest.title}</p>
-                <p className="text-xs text-gray-500">Submitted {fmtDate(child.exams.latest.submittedAt)}</p>
+                <p className="text-sm text-slate-600">{child.exams.latest.title}</p>
+                <p className="text-xs text-slate-500">Submitted {fmtDate(child.exams.latest.submittedAt)}</p>
               </div>
-              <p className="text-3xl font-semibold text-gray-900">
+              <p className="text-3xl font-semibold text-kc-ink">
                 {child.exams.latest.score}
-                <span className="text-lg font-normal text-gray-500"> / {child.exams.latest.maxScore}</span>
+                <span className="text-lg font-normal text-slate-500"> / {child.exams.latest.maxScore}</span>
               </p>
             </div>
           ) : (
-            <p className="mt-3 text-sm text-gray-500">No CBT exams taken yet.</p>
+            <p className="mt-3 text-sm text-slate-500">No CBT exams taken yet.</p>
           )}
-          <p className="mt-4 border-t border-gray-100 pt-3 text-sm text-gray-600">
-            <span className="font-semibold text-gray-900">{child.feedback.last30}</span> new feedback note{child.feedback.last30 === 1 ? "" : "s"} from school in the last 30 days
+          <p className="mt-4 border-t border-slate-100 pt-3 text-sm text-slate-600">
+            <span className="font-display text-lg font-semibold text-kc-ink">{child.feedback.last30}</span> new feedback note{child.feedback.last30 === 1 ? "" : "s"} from school in the last 30 days
           </p>
         </div>
       </div>

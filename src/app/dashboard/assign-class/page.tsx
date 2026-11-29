@@ -2,9 +2,5 @@
 import ClassAssignment from "@/components/dashboard-component/ClassAssignment";
 
 export default function Page() {
-  return (
-    <main>
-      <ClassAssignment />
-    </main>
-  );
+  return <ClassAssignment />;
 }

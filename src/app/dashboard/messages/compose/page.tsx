@@ -8,6 +8,7 @@ import { CalendarDays, Eye, Loader, Paperclip, Send, Clock, Trash2, Users, X } f
 import { useAuth } from "@/context/AuthContext";
 import RichTextEditor from "../../components/RichTextEditor";
 import MessageView from "@/components/messages/MessageView";
+import { ConfirmDialog } from "@/components/dashboard-ui";
 
 interface Options {
   canSend: boolean;
@@ -66,6 +67,7 @@ export default function ComposeMessagePage() {
   const [counting, setCounting] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [sending, setSending] = useState(false);
+  const [confirmSend, setConfirmSend] = useState<{ count: number; when: string } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -160,7 +162,8 @@ export default function ComposeMessagePage() {
     }
   };
 
-  const send = async () => {
+  // First press checks the message and asks for confirmation; the dialog then sends it
+  const send = async (confirmed = false) => {
     if (!subject.trim()) return toast.error("Add a subject");
     if (!bodyHtml.replace(/<[^>]*>/g, "").trim() && !/<img/i.test(bodyHtml)) return toast.error("Write a message");
     if (roles.length === 0) return toast.error("Choose who to send it to");
@@ -171,7 +174,11 @@ export default function ComposeMessagePage() {
     const count = audience?.total ?? 0;
     if (count === 0) return toast.error("Nobody matches the groups and classes you chose");
     const when = schedule ? `on ${new Date(scheduledFor).toLocaleString()}` : "now";
-    if (!window.confirm(`Send "${subject.trim()}" to ${count} ${count === 1 ? "person" : "people"} ${when}?`)) return;
+    if (!confirmed) {
+      setConfirmSend({ count, when });
+      return;
+    }
+    setConfirmSend(null);
 
     setSending(true);
     try {
@@ -202,7 +209,7 @@ export default function ComposeMessagePage() {
   if (loading) {
     return (
       <div className="flex justify-center py-24">
-        <Loader className="h-8 w-8 animate-spin text-blue-600" />
+        <Loader className="h-8 w-8 animate-spin text-kc-navy" />
       </div>
     );
   }
@@ -210,12 +217,12 @@ export default function ComposeMessagePage() {
   if (!options?.canSend) {
     return (
       <div className="px-4 py-6 sm:p-6">
-        <div className="mx-auto max-w-2xl rounded-xl border border-gray-200 bg-white p-8 text-center shadow-sm">
-          <p className="font-medium text-gray-900">You can&apos;t send messages at this school</p>
-          <p className="mt-1 text-sm text-gray-600">
+        <div className="mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+          <p className="font-medium text-kc-ink">You can&apos;t send messages at this school</p>
+          <p className="mt-1 text-sm text-slate-600">
             School leaders and learning specialists can message anyone at the school. Teachers can message the parents and teachers of the classes they teach.
           </p>
-          <Link href="/dashboard/messages" className="mt-4 inline-block text-sm font-medium text-blue-700 hover:underline">
+          <Link href="/dashboard/messages" className="mt-4 inline-block text-sm font-medium text-kc-navy hover:underline">
             Go to your inbox
           </Link>
         </div>
@@ -224,15 +231,15 @@ export default function ComposeMessagePage() {
   }
 
   const senderName = user ? `${user.firstName || ""} ${user.lastName || ""}`.trim() : "";
-  const labelClass = "mb-1.5 block text-sm font-medium text-gray-700";
-  const inputClass = "w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500";
+  const labelClass = "mb-1.5 block text-sm font-medium text-slate-700";
+  const inputClass = "w-full rounded-lg border border-slate-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-kc-navy/20";
 
   return (
-    <div className="min-h-screen bg-gray-50 px-4 py-4 sm:p-6">
+    <div>
       <div className="mx-auto max-w-4xl space-y-5">
         <div>
-          <h1 className="text-xl font-semibold text-gray-900 sm:text-2xl">New message</h1>
-          <p className="text-sm text-gray-600">
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-kc-ink sm:text-3xl">New message</h1>
+          <p className="text-sm text-slate-600">
             {options.scope === "school"
               ? "Send an announcement to groups in your school. Recipients see it in their Messages inbox and get it by email."
               : "Message the parents and teachers of the classes you teach. They see it in their Messages inbox and get it by email."}
@@ -240,8 +247,8 @@ export default function ComposeMessagePage() {
         </div>
 
         {/* Recipients */}
-        <section className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5">
-          <h2 className="mb-3 font-semibold text-gray-900">To</h2>
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <h2 className="mb-3 font-semibold text-kc-ink">To</h2>
           <div className="flex flex-wrap gap-2">
             {options.roles.map((r) => {
               const on = roles.includes(r.value);
@@ -252,7 +259,7 @@ export default function ComposeMessagePage() {
                   aria-pressed={on}
                   onClick={() => setRoles(toggle(roles, r.value))}
                   className={`rounded-full border px-3 py-1.5 text-sm font-medium transition ${
-                    on ? "border-blue-600 bg-blue-600 text-white" : "border-gray-300 bg-white text-gray-700 hover:border-blue-400"
+                    on ? "border-kc-navy bg-kc-navy text-white" : "border-slate-200 bg-white text-slate-700 hover:border-blue-400"
                   }`}
                 >
                   {r.label}
@@ -274,7 +281,7 @@ export default function ComposeMessagePage() {
             )}
             {!wholeSchool && (
               <>
-                <p className="mb-2 text-xs text-gray-500">
+                <p className="mb-2 text-xs text-slate-500">
                   {options.scope === "class" ? "Your classes" : "Classes"}: parents and teachers of these classes get it.
                   {options.scope === "school" && " Learning specialists, school leaders and staff aren't limited by class."}
                 </p>
@@ -288,7 +295,7 @@ export default function ComposeMessagePage() {
                         aria-pressed={on}
                         onClick={() => setClassIds(toggle(classIds, c._id))}
                         className={`rounded-lg border px-3 py-1.5 text-sm transition ${
-                          on ? "border-blue-600 bg-blue-50 font-medium text-blue-800" : "border-gray-300 bg-white text-gray-700 hover:border-blue-400"
+                          on ? "border-kc-navy bg-kc-sky/60 font-medium text-kc-navy" : "border-slate-200 bg-white text-slate-700 hover:border-blue-400"
                         }`}
                       >
                         {c.name}
@@ -300,8 +307,8 @@ export default function ComposeMessagePage() {
             )}
           </div>
 
-          <div className="mt-4 flex items-center gap-2 rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-700" aria-live="polite">
-            <Users className="h-4 w-4 shrink-0 text-gray-500" aria-hidden="true" />
+          <div className="mt-4 flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700" aria-live="polite">
+            <Users className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
             {counting ? (
               <span>Counting recipients…</span>
             ) : audience ? (
@@ -317,7 +324,7 @@ export default function ComposeMessagePage() {
         </section>
 
         {/* Message */}
-        <section className="space-y-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5">
+        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <div>
             <label htmlFor="subject" className={labelClass}>Subject</label>
             <input
@@ -335,15 +342,15 @@ export default function ComposeMessagePage() {
           </div>
 
           {/* Event */}
-          <div className="rounded-lg border border-gray-200">
+          <div className="rounded-lg border border-slate-200">
             <label className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3">
-              <span className="flex items-center gap-2 text-sm font-medium text-gray-800">
-                <CalendarDays className="h-4 w-4 text-gray-500" aria-hidden="true" /> Add event details (date, time, venue)
+              <span className="flex items-center gap-2 text-sm font-medium text-kc-ink">
+                <CalendarDays className="h-4 w-4 text-slate-500" aria-hidden="true" /> Add event details (date, time, venue)
               </span>
               <input type="checkbox" checked={showEvent} onChange={(e) => setShowEvent(e.target.checked)} className="h-4 w-4" />
             </label>
             {showEvent && (
-              <div className="grid gap-3 border-t border-gray-100 p-4 sm:grid-cols-3">
+              <div className="grid gap-3 border-t border-slate-100 p-4 sm:grid-cols-3">
                 <div>
                   <label htmlFor="event-date" className={labelClass}>Date</label>
                   <input id="event-date" type="date" value={event.date} onChange={(e) => setEvent({ ...event, date: e.target.value })} className={inputClass} />
@@ -363,24 +370,24 @@ export default function ComposeMessagePage() {
           {/* Attachments */}
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-medium text-gray-700">Attachments</p>
+              <p className="text-sm font-medium text-slate-700">Attachments</p>
               <button
                 type="button"
                 onClick={() => fileInput.current?.click()}
                 disabled={uploading || attachments.length >= MAX_FILES}
-                className="flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
               >
                 {uploading ? <Loader className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />}
                 {uploading ? "Uploading…" : "Attach files"}
               </button>
               <input ref={fileInput} type="file" multiple accept={ACCEPT} className="hidden" onChange={(e) => uploadFiles(e.target.files)} />
             </div>
-            <p className="mt-1 text-xs text-gray-500">PDF, images, Word or Excel · up to {MAX_FILES} files, 3MB each</p>
+            <p className="mt-1 text-xs text-slate-500">PDF, images, Word or Excel · up to {MAX_FILES} files, 3MB each</p>
             {attachments.length > 0 && (
               <ul className="mt-2 space-y-2">
                 {attachments.map((a) => (
-                  <li key={a.url} className="flex items-center gap-3 rounded-lg border border-gray-200 px-3 py-2 text-sm">
-                    <Paperclip className="h-4 w-4 shrink-0 text-gray-500" aria-hidden="true" />
+                  <li key={a.url} className="flex items-center gap-3 rounded-lg border border-slate-200 px-3 py-2 text-sm">
+                    <Paperclip className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
                     <span className="min-w-0 flex-1 truncate">{a.name}</span>
                     <button type="button" onClick={() => removeAttachment(a)} className="text-red-600 hover:text-red-800" aria-label={`Remove ${a.name}`}>
                       <Trash2 className="h-4 w-4" />
@@ -393,8 +400,8 @@ export default function ComposeMessagePage() {
         </section>
 
         {/* Delivery */}
-        <section className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5">
-          <h2 className="mb-3 font-semibold text-gray-900">When</h2>
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <h2 className="mb-3 font-semibold text-kc-ink">When</h2>
           <div className="flex flex-wrap gap-4 text-sm">
             <label className="flex items-center gap-2">
               <input type="radio" checked={!schedule} onChange={() => setSchedule(false)} /> Send now
@@ -422,15 +429,15 @@ export default function ComposeMessagePage() {
           <button
             type="button"
             onClick={() => setPreviewOpen(true)}
-            className="flex items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+            className="flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
             <Eye className="h-4 w-4" aria-hidden="true" /> Preview
           </button>
           <button
             type="button"
-            onClick={send}
+            onClick={() => send()}
             disabled={sending || uploading}
-            className="flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+            className="flex items-center justify-center gap-2 rounded-full bg-kc-navy px-5 py-2.5 text-sm font-semibold text-white hover:bg-kc-navy disabled:opacity-60"
           >
             {sending ? <Loader className="h-4 w-4 animate-spin" /> : schedule ? <Clock className="h-4 w-4" /> : <Send className="h-4 w-4" />}
             {sending ? "Sending…" : schedule ? "Schedule message" : `Send${audience?.total ? ` to ${audience.total}` : ""}`}
@@ -441,9 +448,9 @@ export default function ComposeMessagePage() {
       {previewOpen && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label="Message preview">
           <div className="flex max-h-full w-full max-w-2xl flex-col rounded-t-2xl bg-white shadow-xl sm:rounded-2xl">
-            <div className="flex items-center justify-between border-b border-gray-100 px-5 py-3">
-              <p className="font-semibold text-gray-900">Preview</p>
-              <button type="button" onClick={() => setPreviewOpen(false)} className="rounded-lg p-1 text-gray-500 hover:bg-gray-100" aria-label="Close preview">
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3">
+              <p className="font-semibold text-kc-ink">Preview</p>
+              <button type="button" onClick={() => setPreviewOpen(false)} className="rounded-lg p-1 text-slate-500 hover:bg-slate-100" aria-label="Close preview">
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -460,6 +467,17 @@ export default function ComposeMessagePage() {
             </div>
           </div>
         </div>
+      )}
+      {confirmSend && (
+        <ConfirmDialog
+          title={`Send to ${confirmSend.count} ${confirmSend.count === 1 ? "person" : "people"}?`}
+          message={<>“{subject.trim()}” will be sent {confirmSend.when}, in their KiddiesCheck inbox and by email.</>}
+          confirmLabel={schedule ? "Schedule message" : "Send now"}
+          tone="primary"
+          busy={sending}
+          onConfirm={() => send(true)}
+          onCancel={() => setConfirmSend(null)}
+        />
       )}
     </div>
   );

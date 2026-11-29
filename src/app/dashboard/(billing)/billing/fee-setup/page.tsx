@@ -123,7 +123,7 @@ export default function FeeSetupPage() {
       }
     >
       {!isFeeManager && (
-        <div className="flex gap-3 bg-blue-50 border border-blue-100 rounded-xl p-4 mb-6 text-sm text-blue-800">
+        <div className="flex gap-3 bg-kc-sky/60 border border-kc-navy/20 rounded-xl p-4 mb-6 text-sm text-kc-navy">
           <Info className="w-5 h-5 shrink-0" />
           Class fees can only be changed by an admin, school leader or school director. You have view-only access to them here.
         </div>
@@ -131,7 +131,7 @@ export default function FeeSetupPage() {
 
       {loading && rows.length === 0 ? (
         <div className="flex items-center justify-center py-20">
-          <Loader className="w-8 h-8 text-blue-600 animate-spin" />
+          <Loader className="w-8 h-8 text-kc-navy animate-spin" />
         </div>
       ) : rows.length === 0 ? (
         <EmptyState icon={School} inline title="No classes found" message="Create classes for this school before setting fees." />
@@ -143,10 +143,10 @@ export default function FeeSetupPage() {
             <StatCard label="Collected so far" value={formatCurrency(totals.collected)} icon={TrendingUp} tone="amber" />
           </div>
 
-          <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+          <div className="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="bg-gray-50 border-b text-left text-xs uppercase text-gray-500">
+                <thead className="bg-slate-50 border-b text-left text-xs uppercase text-slate-500">
                   <tr>
                     {isFeeManager && (
                       <th className="px-4 py-3 w-10">
@@ -154,7 +154,7 @@ export default function FeeSetupPage() {
                           type="checkbox"
                           checked={selected.size === rows.length}
                           onChange={() => setSelected(selected.size === rows.length ? new Set() : new Set(rows.map((r) => r.class._id)))}
-                          className="w-4 h-4 rounded border-gray-300"
+                          className="w-4 h-4 rounded border-slate-200"
                           aria-label="Select all classes"
                         />
                       </th>
@@ -168,20 +168,20 @@ export default function FeeSetupPage() {
                     {isFeeManager && <th className="px-4 py-3 text-right">Actions</th>}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
+                <tbody className="divide-y divide-slate-100">
                   {rows.map((r) => (
-                    <tr key={r.class._id} className={`hover:bg-gray-50 ${selected.has(r.class._id) ? "bg-blue-50/60" : ""}`}>
+                    <tr key={r.class._id} className={`hover:bg-slate-50 ${selected.has(r.class._id) ? "bg-kc-sky/60/60" : ""}`}>
                       {isFeeManager && (
                         <td className="px-4 py-3">
-                          <input type="checkbox" checked={selected.has(r.class._id)} onChange={() => toggle(r.class._id)} className="w-4 h-4 rounded border-gray-300" />
+                          <input type="checkbox" checked={selected.has(r.class._id)} onChange={() => toggle(r.class._id)} className="w-4 h-4 rounded border-slate-200" />
                         </td>
                       )}
-                      <td className="px-4 py-3 font-medium text-gray-800 whitespace-nowrap">{r.class.name}</td>
-                      <td className="px-4 py-3 text-gray-600">
+                      <td className="px-4 py-3 font-medium text-kc-ink whitespace-nowrap">{r.class.name}</td>
+                      <td className="px-4 py-3 text-slate-600">
                         {r.structure ? (
                           <div className="flex flex-wrap gap-1 max-w-sm">
                             {r.structure.items.map((i) => (
-                              <span key={i.name} className="text-xs bg-gray-100 rounded px-1.5 py-0.5" title={formatCurrency(i.amount)}>
+                              <span key={i.name} className="text-xs bg-slate-100 rounded px-1.5 py-0.5" title={formatCurrency(i.amount)}>
                                 {i.name}
                               </span>
                             ))}
@@ -195,19 +195,19 @@ export default function FeeSetupPage() {
                       <td className="px-4 py-3 text-right whitespace-nowrap">
                         {r.structure ? formatCurrency(r.structure.totalAmount * r.studentCount) : "—"}
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-gray-600">{r.structure ? formatDate(r.structure.dueDate) : "—"}</td>
+                      <td className="px-4 py-3 whitespace-nowrap text-slate-600">{r.structure ? formatDate(r.structure.dueDate) : "—"}</td>
                       {isFeeManager && (
                         <td className="px-4 py-3">
                           <div className="flex justify-end gap-1">
                             <button
                               title={r.structure ? "Edit fees" : "Set fees"}
                               onClick={() => setEditClassIds([r.class._id])}
-                              className="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50"
+                              className="p-1.5 rounded-lg text-kc-navy hover:bg-kc-sky/60"
                             >
                               <Pencil className="w-4 h-4" />
                             </button>
                             {r.structure && (
-                              <button title="Remove fees" onClick={() => setDeleteRow(r)} className="p-1.5 rounded-lg text-gray-500 hover:bg-red-50 hover:text-red-600">
+                              <button title="Remove fees" onClick={() => setDeleteRow(r)} className="p-1.5 rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-600">
                                 <Trash2 className="w-4 h-4" />
                               </button>
                             )}
@@ -340,14 +340,14 @@ function CopyTermModal({ scope, onClose, onDone }) {
             ))}
           </select>
         </div>
-        <label className="flex items-start gap-3 text-sm text-gray-700 cursor-pointer">
-          <input type="checkbox" checked={overwrite} onChange={(e) => setOverwrite(e.target.checked)} className="w-4 h-4 mt-0.5 rounded border-gray-300" />
+        <label className="flex items-start gap-3 text-sm text-slate-700 cursor-pointer">
+          <input type="checkbox" checked={overwrite} onChange={(e) => setOverwrite(e.target.checked)} className="w-4 h-4 mt-0.5 rounded border-slate-200" />
           <span>
             Overwrite classes that already have fees for this term
-            <span className="block text-xs text-gray-500">When unchecked, only classes without fees are filled in.</span>
+            <span className="block text-xs text-slate-500">When unchecked, only classes without fees are filled in.</span>
           </span>
         </label>
-        <p className="text-xs text-gray-500">Due dates are not copied — set them afterwards for the new term.</p>
+        <p className="text-xs text-slate-500">Due dates are not copied — set them afterwards for the new term.</p>
       </div>
     </ModalFrame>
   );

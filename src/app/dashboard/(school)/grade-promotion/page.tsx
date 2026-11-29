@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { can } from "@/utils/roles";
+import { ConfirmDialog } from "@/components/dashboard-ui";
 
 export default function GradePromotionPage() {
   const router = useRouter();
@@ -40,6 +41,7 @@ export default function GradePromotionPage() {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historySession, setHistorySession] = useState("");
   const [previewMode, setPreviewMode] = useState(false);
+  const [confirmRun, setConfirmRun] = useState(false);
 
   useEffect(() => {
     const t = localStorage.getItem("token");
@@ -201,23 +203,26 @@ export default function GradePromotionPage() {
     let promoted = 0;
     let retained = 0;
     let graduated = 0;
+    let unchanged = 0;
 
     classGroups.forEach((group) => {
       const fromClassId = group.class._id;
       const toClassId = promotionMappings[fromClassId];
       group.students.forEach((s) => {
         if (s.alreadyPromoted) return;
-        if (retainedStudents.has(s._id)) {
+        if (!toClassId) {
+          unchanged++;
+        } else if (retainedStudents.has(s._id)) {
           retained++;
-        } else if (toClassId === "graduate" || !toClassId) {
+        } else if (toClassId === "graduate") {
           graduated++;
-        } else if (toClassId) {
+        } else {
           promoted++;
         }
       });
     });
 
-    return { promoted, retained, graduated };
+    return { promoted, retained, graduated, unchanged };
   };
 
   const handleRunPromotion = async () => {
@@ -229,7 +234,7 @@ export default function GradePromotionPage() {
         .filter((s) => retainedStudents.has(s._id) && !s.alreadyPromoted)
         .map((s) => s._id);
 
-      if (toClassId || retainedIds.length > 0) {
+      if (toClassId) {
         mappings.push({
           fromClassId,
           toClassId: toClassId === "graduate" ? null : toClassId,
@@ -261,6 +266,7 @@ export default function GradePromotionPage() {
       const data = await res.json();
       if (data.success) {
         toast.success(data.message);
+        setConfirmRun(false);
         fetchEligibleStudents();
       } else {
         toast.error(data.message || "Failed to run promotion");
@@ -280,14 +286,14 @@ export default function GradePromotionPage() {
   const hasConfiguredMappings = Object.keys(promotionMappings).length > 0;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-0 sm:p-4 md:p-6">
+    <div>
       <div className="max-w-7xl mx-auto">
         <div className="flex flex-col md:flex-row md:justify-between md:items-center gap-4 mb-8">
           <div>
-            <h1 className="text-2xl md:text-3xl font-bold text-gray-800">
+            <h1 className="font-display text-2xl font-semibold tracking-tight text-kc-ink sm:text-3xl">
               Grade Promotion
             </h1>
-            <p className="text-gray-600 mt-1">
+            <p className="text-slate-600 mt-1">
               Promote pupils to the next class at the end of an academic session
             </p>
           </div>
@@ -296,7 +302,7 @@ export default function GradePromotionPage() {
               setShowHistory(!showHistory);
               if (!showHistory) fetchHistory();
             }}
-            className="flex justify-center items-center gap-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-5 py-2.5 rounded-lg font-semibold transition-colors shadow-sm"
+            className="flex justify-center items-center gap-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-5 py-2.5 rounded-lg font-semibold transition-colors shadow-sm"
           >
             <History className="w-5 h-5" />
             {showHistory ? "Hide History" : "View History"}
@@ -304,10 +310,10 @@ export default function GradePromotionPage() {
         </div>
 
         {showHistory ? (
-          <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+          <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-6">
             <div className="flex flex-col md:flex-row md:items-center gap-4 mb-6">
-              <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
-                <History className="w-5 h-5 text-blue-600" />
+              <h2 className="text-lg font-bold text-kc-ink flex items-center gap-2">
+                <History className="w-5 h-5 text-kc-navy" />
                 Promotion History
               </h2>
               <div className="flex gap-3 ml-auto">
@@ -316,11 +322,11 @@ export default function GradePromotionPage() {
                   placeholder="Filter by session e.g. 2026/2027"
                   value={historySession}
                   onChange={(e) => setHistorySession(e.target.value)}
-                  className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-kc-navy/20"
                 />
                 <button
                   onClick={fetchHistory}
-                  className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors"
+                  className="bg-kc-navy hover:bg-kc-navy text-white px-4 py-2 rounded-full text-sm font-medium transition-colors"
                 >
                   <Filter className="w-4 h-4 inline mr-1" />
                   Filter
@@ -330,71 +336,71 @@ export default function GradePromotionPage() {
 
             {historyLoading ? (
               <div className="flex items-center justify-center py-12">
-                <Loader className="w-8 h-8 text-blue-600 animate-spin" />
+                <Loader className="w-8 h-8 text-kc-navy animate-spin" />
               </div>
             ) : historyRecords.length === 0 ? (
-              <div className="text-center py-12 text-gray-500">
-                <GraduationCap className="w-12 h-12 mx-auto mb-3 text-gray-300" />
+              <div className="text-center py-12 text-slate-500">
+                <GraduationCap className="w-12 h-12 mx-auto mb-3 text-slate-300" />
                 <p>No promotion records found</p>
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
-                  <thead className="bg-gray-50 border-b">
+                  <thead className="bg-slate-50 border-b">
                     <tr>
-                      <th className="px-4 py-3 text-left font-semibold text-gray-700">
+                      <th className="px-4 py-3 text-left font-semibold text-slate-700">
                         Student
                       </th>
-                      <th className="px-4 py-3 text-left font-semibold text-gray-700">
+                      <th className="px-4 py-3 text-left font-semibold text-slate-700">
                         From Class
                       </th>
-                      <th className="px-4 py-3 text-left font-semibold text-gray-700">
+                      <th className="px-4 py-3 text-left font-semibold text-slate-700">
                         To Class
                       </th>
-                      <th className="px-4 py-3 text-left font-semibold text-gray-700">
+                      <th className="px-4 py-3 text-left font-semibold text-slate-700">
                         Session
                       </th>
-                      <th className="px-4 py-3 text-left font-semibold text-gray-700">
+                      <th className="px-4 py-3 text-left font-semibold text-slate-700">
                         Status
                       </th>
-                      <th className="px-4 py-3 text-left font-semibold text-gray-700">
+                      <th className="px-4 py-3 text-left font-semibold text-slate-700">
                         Date
                       </th>
-                      <th className="px-4 py-3 text-left font-semibold text-gray-700">
+                      <th className="px-4 py-3 text-left font-semibold text-slate-700">
                         Promoted By
                       </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y">
                     {historyRecords.map((record) => (
-                      <tr key={record._id} className="hover:bg-gray-50">
+                      <tr key={record._id} className="hover:bg-slate-50">
                         <td className="px-4 py-3">
-                          <div className="font-medium text-gray-800">
+                          <div className="font-medium text-kc-ink">
                             {record.student?.firstName} {record.student?.lastName}
                           </div>
-                          <div className="text-xs text-gray-500">
+                          <div className="text-xs text-slate-500">
                             {record.student?.enrollmentNo || "—"}
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-gray-700">
+                        <td className="px-4 py-3 text-slate-700">
                           {record.fromClass?.name || "—"}
                         </td>
-                        <td className="px-4 py-3 text-gray-700">
+                        <td className="px-4 py-3 text-slate-700">
                           {record.status === "retained"
                             ? "—"
                             : record.toClass?.name || "Graduated"}
                         </td>
-                        <td className="px-4 py-3 text-gray-700">
+                        <td className="px-4 py-3 text-slate-700">
                           {record.academicSession}
                         </td>
                         <td className="px-4 py-3">
                           <span
                             className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${
                               record.status === "promoted"
-                                ? "bg-green-100 text-green-700"
+                                ? "bg-emerald-100 text-emerald-700"
                                 : record.status === "retained"
                                 ? "bg-yellow-100 text-yellow-700"
-                                : "bg-blue-100 text-blue-700"
+                                : "bg-kc-sky text-kc-navy"
                             }`}
                           >
                             <CheckCircle className="w-3 h-3" />
@@ -402,10 +408,10 @@ export default function GradePromotionPage() {
                               record.status.slice(1)}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-gray-600">
+                        <td className="px-4 py-3 text-slate-600">
                           {new Date(record.promotionDate).toLocaleDateString()}
                         </td>
-                        <td className="px-4 py-3 text-gray-600">
+                        <td className="px-4 py-3 text-slate-600">
                           {record.promotedBy?.firstName}{" "}
                           {record.promotedBy?.lastName}
                         </td>
@@ -418,10 +424,10 @@ export default function GradePromotionPage() {
           </div>
         ) : (
           <>
-            <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 mb-6">
+            <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-6 mb-6">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
                     School <span className="text-red-500">*</span>
                   </label>
                   {userRole === "admin" ? (
@@ -431,7 +437,7 @@ export default function GradePromotionPage() {
                         setSelectedSchool(e.target.value);
                         setClassGroups([]);
                       }}
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                      className="w-full border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-kc-navy/20 bg-white"
                     >
                       <option value="">Select school</option>
                       {schools.map((s) => (
@@ -441,13 +447,13 @@ export default function GradePromotionPage() {
                       ))}
                     </select>
                   ) : (
-                    <div className="w-full border border-gray-200 rounded-lg px-3 py-2 bg-gray-50 text-gray-700">
+                    <div className="w-full border border-slate-200 rounded-lg px-3 py-2 bg-slate-50 text-slate-700">
                       {lockedSchoolName || "Loading your school…"}
                     </div>
                   )}
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
                     Academic Session <span className="text-red-500">*</span>
                   </label>
                   <select
@@ -456,7 +462,7 @@ export default function GradePromotionPage() {
                       setAcademicSession(e.target.value);
                       setClassGroups([]);
                     }}
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                    className="w-full border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-kc-navy/20 bg-white"
                   >
                     <option value="">
                       {academicSessions.length === 0 ? "No academic sessions configured" : "Select session"}
@@ -472,7 +478,7 @@ export default function GradePromotionPage() {
                   <button
                     onClick={fetchEligibleStudents}
                     disabled={fetching || !selectedSchool || !academicSession}
-                    className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 text-white px-4 py-2 rounded-lg font-semibold transition-colors flex items-center justify-center gap-2"
+                    className="w-full bg-kc-navy hover:bg-kc-navy disabled:bg-slate-300 text-white px-4 py-2 rounded-full font-semibold transition-colors flex items-center justify-center gap-2"
                   >
                     {fetching ? (
                       <Loader className="w-4 h-4 animate-spin" />
@@ -488,44 +494,50 @@ export default function GradePromotionPage() {
             {classGroups.length > 0 && (
               <>
                 {!canRunPromotion && (
-                  <div className="bg-blue-50 border border-blue-100 rounded-xl p-4 mb-6 text-sm text-blue-800">
+                  <div className="bg-kc-sky/60 border border-kc-navy/20 rounded-xl p-4 mb-6 text-sm text-kc-navy">
                     You have view-only access to grade promotion. You can review classes, pupils and history, but
                     promotions must be run by an admin, school leader, learning specialist, school director or support staff.
                   </div>
                 )}
-                <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 mb-6">
+                <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-6 mb-6">
                   <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-4">
-                    <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
-                      <School className="w-5 h-5 text-blue-600" />
+                    <h2 className="text-lg font-bold text-kc-ink flex items-center gap-2">
+                      <School className="w-5 h-5 text-kc-navy" />
                       Promotion Configuration
                     </h2>
                     <button
                       onClick={() => setPreviewMode(!previewMode)}
-                      className="text-sm text-blue-600 hover:text-blue-800 font-medium"
+                      className="text-sm text-kc-navy hover:text-kc-navy font-medium"
                     >
                       {previewMode ? "Hide Preview" : "Show Preview"}
                     </button>
                   </div>
 
-                  {previewMode && (
-                    <div className="bg-blue-50 rounded-lg p-4 mb-4 grid grid-cols-3 gap-4 text-center">
+                  {(previewMode || hasConfiguredMappings) && (
+                    <div className="bg-kc-sky/60 rounded-lg p-4 mb-4 grid grid-cols-2 gap-4 text-center sm:grid-cols-4">
                       <div>
-                        <div className="text-2xl font-bold text-green-600">
+                        <div className="text-2xl font-bold text-emerald-600">
                           {preview.promoted}
                         </div>
-                        <div className="text-sm text-gray-600">To Promote</div>
+                        <div className="text-sm text-slate-600">To Promote</div>
                       </div>
                       <div>
                         <div className="text-2xl font-bold text-yellow-600">
                           {preview.retained}
                         </div>
-                        <div className="text-sm text-gray-600">To Retain</div>
+                        <div className="text-sm text-slate-600">To Retain</div>
                       </div>
                       <div>
-                        <div className="text-2xl font-bold text-blue-600">
+                        <div className="text-2xl font-bold text-kc-navy">
                           {preview.graduated}
                         </div>
-                        <div className="text-sm text-gray-600">To Graduate</div>
+                        <div className="text-sm text-slate-600">To Graduate</div>
+                      </div>
+                      <div>
+                        <div className="text-2xl font-bold text-slate-500">
+                          {preview.unchanged}
+                        </div>
+                        <div className="text-sm text-slate-600">Staying put</div>
                       </div>
                     </div>
                   )}
@@ -540,26 +552,28 @@ export default function GradePromotionPage() {
                       return (
                         <div
                           key={fromId}
-                          className="border border-gray-200 rounded-lg overflow-hidden"
+                          className="border border-slate-200 rounded-lg overflow-hidden"
                         >
-                          <button
-                            onClick={() => toggleClass(fromId)}
-                            className="w-full flex items-center justify-between px-4 py-3 bg-gray-50 hover:bg-gray-100 transition-colors"
-                          >
-                            <div className="flex items-center gap-3">
+                          <div className="flex w-full flex-col gap-2 bg-slate-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                            <button
+                              type="button"
+                              onClick={() => toggleClass(fromId)}
+                              aria-expanded={isExpanded}
+                              className="flex min-w-0 flex-wrap items-center gap-3 text-left"
+                            >
                               {isExpanded ? (
-                                <ChevronUp className="w-4 h-4 text-gray-500" />
+                                <ChevronUp className="w-4 h-4 text-slate-500" />
                               ) : (
-                                <ChevronDown className="w-4 h-4 text-gray-500" />
+                                <ChevronDown className="w-4 h-4 text-slate-500" />
                               )}
-                              <span className="font-semibold text-gray-800">
+                              <span className="font-semibold text-kc-ink">
                                 {group.class.name}
                               </span>
-                              <span className="text-sm text-gray-500">
+                              <span className="text-sm text-slate-500">
                                 ({group.studentCount} students)
                               </span>
                               {targetClass && (
-                                <span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full">
+                                <span className="text-xs bg-kc-sky text-kc-navy px-2 py-0.5 rounded-full">
                                   {targetClass === "graduate"
                                     ? "Graduate"
                                     : `To: ${
@@ -569,17 +583,14 @@ export default function GradePromotionPage() {
                                       }`}
                                 </span>
                               )}
-                            </div>
+                            </button>
                             <select
+                              aria-label={`Where ${group.class.name} goes next`}
                               value={targetClass || ""}
-                              onChange={(e) => {
-                                e.stopPropagation();
-                                setTargetClass(fromId, e.target.value || null);
-                              }}
-                              onClick={(e) => e.stopPropagation()}
-                              className="text-sm border border-gray-300 rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                              onChange={(e) => setTargetClass(fromId, e.target.value || null)}
+                              className="text-sm border border-slate-200 rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-kc-navy/20 bg-white"
                             >
-                              <option value="">Select target...</option>
+                              <option value="">Leave as they are</option>
                               {allClasses
                                 .filter((c) => c._id !== fromId)
                                 .map((c) => (
@@ -587,14 +598,14 @@ export default function GradePromotionPage() {
                                     Promote to {c.name}
                                   </option>
                                 ))}
-                              <option value="graduate">Graduate</option>
+                              <option value="graduate">Graduate (leave the school)</option>
                             </select>
-                          </button>
+                          </div>
 
                           {isExpanded && (
                             <div className="p-4">
                               {group.students.length === 0 ? (
-                                <p className="text-gray-500 text-sm text-center py-4">
+                                <p className="text-slate-500 text-sm text-center py-4">
                                   No students in this class
                                 </p>
                               ) : (
@@ -609,35 +620,35 @@ export default function GradePromotionPage() {
                                         key={student._id}
                                         className={`flex items-center justify-between p-3 rounded-lg border ${
                                           isPromoted
-                                            ? "bg-green-50 border-green-200"
+                                            ? "bg-emerald-50 border-emerald-200"
                                             : isRetained
                                             ? "bg-yellow-50 border-yellow-200"
-                                            : "bg-white border-gray-200"
+                                            : "bg-white border-slate-200"
                                         }`}
                                       >
                                         <div className="flex items-center gap-3">
-                                          <div className="w-8 h-8 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center text-white font-bold text-xs">
-                                            {student.firstName.charAt(0)}
-                                            {student.lastName.charAt(0)}
+                                          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-kc-sky text-xs font-semibold text-kc-navy">
+                                            {student.firstName?.charAt(0)}
+                                            {student.lastName?.charAt(0)}
                                           </div>
                                           <div>
-                                            <p className="font-medium text-gray-800 text-sm">
+                                            <p className="font-medium text-kc-ink text-sm">
                                               {student.firstName}{" "}
                                               {student.lastName}
                                             </p>
-                                            <p className="text-xs text-gray-500">
+                                            <p className="text-xs text-slate-500">
                                               {student.enrollmentNo || "—"}
                                             </p>
                                           </div>
                                         </div>
                                         <div className="flex items-center gap-3">
                                           {isPromoted ? (
-                                            <span className="text-xs font-medium text-green-600 flex items-center gap-1">
+                                            <span className="text-xs font-medium text-emerald-600 flex items-center gap-1">
                                               <CheckCircle className="w-3 h-3" />
                                               Already promoted
                                             </span>
                                           ) : (
-                                            <label className="flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
+                                            <label className="flex items-center gap-2 text-sm text-slate-600 cursor-pointer">
                                               <input
                                                 type="checkbox"
                                                 checked={isRetained}
@@ -646,7 +657,7 @@ export default function GradePromotionPage() {
                                                     student._id
                                                   )
                                                 }
-                                                className="w-4 h-4 text-yellow-600 border-gray-300 rounded focus:ring-yellow-500"
+                                                className="w-4 h-4 text-yellow-600 border-slate-200 rounded focus:ring-yellow-500"
                                               />
                                               Retain
                                             </label>
@@ -668,15 +679,15 @@ export default function GradePromotionPage() {
                     <div className="mt-6 flex flex-col sm:flex-row gap-3">
                       <button
                         onClick={() => setPreviewMode(true)}
-                        className="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-700 px-4 py-3 rounded-lg font-semibold transition-colors flex items-center justify-center gap-2"
+                        className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-3 rounded-lg font-semibold transition-colors flex items-center justify-center gap-2"
                       >
                         <RefreshCw className="w-4 h-4" />
                         Refresh Preview
                       </button>
                       <button
-                        onClick={handleRunPromotion}
+                        onClick={() => setConfirmRun(true)}
                         disabled={promoting}
-                        className="flex-1 bg-green-600 hover:bg-green-700 disabled:bg-gray-300 text-white px-4 py-3 rounded-lg font-semibold transition-colors flex items-center justify-center gap-2"
+                        className="flex-1 bg-emerald-600 hover:bg-emerald-600 disabled:bg-slate-300 text-white px-4 py-3 rounded-full font-semibold transition-colors flex items-center justify-center gap-2"
                       >
                         {promoting ? (
                           <Loader className="w-4 h-4 animate-spin" />
@@ -693,6 +704,26 @@ export default function GradePromotionPage() {
           </>
         )}
       </div>
+
+      {confirmRun && (
+        <ConfirmDialog
+          title="Run this promotion?"
+          message={
+            <div className="space-y-2">
+              <p>
+                For <span className="font-semibold text-kc-ink">{academicSession}</span>: {preview.promoted} pupil{preview.promoted === 1 ? "" : "s"} move up,{" "}
+                {preview.retained} stay back, {preview.graduated} graduate and leave their class, and {preview.unchanged} in classes without a target stay where they are.
+              </p>
+              <p>Pupils are moved straight away. Check the numbers before you continue.</p>
+            </div>
+          }
+          confirmLabel={promoting ? "Running…" : "Run promotion"}
+          tone="primary"
+          busy={promoting}
+          onConfirm={handleRunPromotion}
+          onCancel={() => setConfirmRun(false)}
+        />
+      )}
     </div>
   );
 }

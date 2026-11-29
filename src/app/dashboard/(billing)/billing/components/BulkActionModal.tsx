@@ -168,9 +168,9 @@ export default function BulkActionModal({ token, schoolId, action, bills, onClos
         </>
       }
     >
-      <p className="text-sm text-gray-600 mb-4">{copy.description}</p>
+      <p className="text-sm text-slate-600 mb-4">{copy.description}</p>
 
-      <div className="bg-blue-50 border border-blue-100 rounded-lg p-3 mb-5 text-sm flex flex-wrap gap-x-6 gap-y-1">
+      <div className="bg-kc-sky/60 border border-kc-navy/20 rounded-lg p-3 mb-5 text-sm flex flex-wrap gap-x-6 gap-y-1">
         <span>
           Will {action === "remind" ? "email" : "update"}: <strong>{eligible}</strong> of {bills.length}
         </span>
@@ -180,7 +180,7 @@ export default function BulkActionModal({ token, schoolId, action, bills, onClos
           </span>
         )}
         {eligible < bills.length && (
-          <span className="text-gray-500 w-full text-xs">
+          <span className="text-slate-500 w-full text-xs">
             {bills.length - eligible} will be skipped ({copy.skipReason}).
           </span>
         )}
@@ -195,7 +195,7 @@ export default function BulkActionModal({ token, schoolId, action, bills, onClos
                 type="button"
                 onClick={() => setDiscountType(type)}
                 className={`py-2 rounded-lg border text-sm font-semibold ${
-                  discountType === type ? "border-blue-600 bg-blue-50 text-blue-700" : "border-gray-300 text-gray-600"
+                  discountType === type ? "border-kc-navy bg-kc-sky/60 text-kc-navy" : "border-slate-200 text-slate-600"
                 }`}
               >
                 {type === "fixed" ? "Fixed amount (₦)" : "Percentage (%)"}
@@ -239,12 +239,12 @@ export default function BulkActionModal({ token, schoolId, action, bills, onClos
               <label className={labelClass}>Note (optional)</label>
               <input value={note} onChange={(e) => setNote(e.target.value)} className={inputClass} placeholder="Recorded via bulk update" />
             </div>
-            <label className="flex items-center gap-3 text-sm text-gray-700 cursor-pointer">
+            <label className="flex items-center gap-3 text-sm text-slate-700 cursor-pointer">
               <input
                 type="checkbox"
                 checked={notifyParent}
                 onChange={(e) => setNotifyParent(e.target.checked)}
-                className="w-4 h-4 rounded border-gray-300"
+                className="w-4 h-4 rounded border-slate-200"
               />
               Email a receipt to each parent/guardian
             </label>
@@ -261,7 +261,7 @@ export default function BulkActionModal({ token, schoolId, action, bills, onClos
               className={inputClass}
               placeholder="e.g. Kindly complete payment before the mid-term break. Account: 0123456789 (Crown International School)."
             />
-            <p className="text-xs text-gray-500 mt-1">Added to every reminder, above the balance breakdown.</p>
+            <p className="text-xs text-slate-500 mt-1">Added to every reminder, above the balance breakdown.</p>
           </div>
         )}
 
