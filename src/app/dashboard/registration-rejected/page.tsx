@@ -118,8 +118,8 @@ export default function RegistrationRejectedPage() {
               <p className="text-sm text-gray-700 mb-2">Need help with your registration?</p>
               <p className="text-xs text-gray-600">
                 Our support team is ready to assist you at{' '}
-                <a href="mailto:support@kiddiescheck.com" className="text-blue-600 hover:text-blue-700 font-medium">
-                  support@kiddiescheck.com
+                <a href="mailto:info@kiddiescheck.org" className="text-blue-600 hover:text-blue-700 font-medium">
+                  info@kiddiescheck.org
                 </a>
               </p>
             </div>
