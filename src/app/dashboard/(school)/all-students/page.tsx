@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BookOpen, CreditCard, Edit2, Eye, GraduationCap, MessageSquare, Plus, QrCode, School, Trash2, UserPlus, Users } from "lucide-react";
+import { BookOpen, CreditCard, Edit2, Eye, FileSpreadsheet, GraduationCap, MessageSquare, Plus, QrCode, School, Trash2, UserPlus, Users } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuth } from "@/context/AuthContext";
 import StudentModal from "@/app/components/StudentModal";
@@ -14,6 +14,7 @@ import QRCodeDisplay from "@/app/components/QRCodeDisplay";
 import AccessCard from "@/app/components/AccessCard";
 import NotebookUploadModal from "@/app/components/NotebookUploadModal";
 import { ActionMenu, btn, ConfirmDialog, EmptyState, inputClass, LoadingBlock, PageHeader, Pager, SearchInput, StatTile } from "@/components/dashboard-ui";
+import BulkImportModal from "@/components/dashboard-components/BulkImportModal";
 
 const PAGE_SIZE = 10;
 const AVATAR_TINTS = ["bg-kc-sky text-kc-navy", "bg-emerald-50 text-emerald-700", "bg-amber-50 text-amber-700", "bg-violet-50 text-violet-700", "bg-rose-50 text-rose-700"];
@@ -54,6 +55,7 @@ export default function AllStudentsPage() {
   const [classes, setClasses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeSchoolId, setActiveSchoolId] = useState("");
+  const [bulkOpen, setBulkOpen] = useState(false);
   const [userId, setUserId] = useState("");
   const [schoolName, setSchoolName] = useState("");
   const [noSchool, setNoSchool] = useState(false);
@@ -175,13 +177,23 @@ export default function AllStudentsPage() {
         title="Students"
         subtitle="Every student at your school, with their class and parent"
         actions={
-          canManage && !noSchool ? (
-            <button type="button" onClick={() => setModal({ kind: "add" })} className={btn.primary}>
-              <Plus className="h-4 w-4" aria-hidden="true" /> Add student
-            </button>
-          ) : null
+          <>
+            {canManage && !noSchool && (
+              <button type="button" onClick={() => setBulkOpen(true)} className={btn.secondary}>
+                <FileSpreadsheet className="h-4 w-4" aria-hidden="true" /> Upload
+              </button>
+            )}
+            {canManage && !noSchool ? (
+              <button type="button" onClick={() => setModal({ kind: "add" })} className={btn.primary}>
+                <Plus className="h-4 w-4" aria-hidden="true" /> Add student
+              </button>
+            ) : null}
+          </>
         }
       />
+      {bulkOpen && (
+        <BulkImportModal kind="students" schoolId={activeSchoolId} onClose={() => setBulkOpen(false)} onDone={() => fetchData(activeSchoolId)} />
+      )}
 
       {noSchool ? (
         <EmptyState icon={School} title="Choose a school first" text="Pick a school with the school switcher at the top of the page to see its students." />
