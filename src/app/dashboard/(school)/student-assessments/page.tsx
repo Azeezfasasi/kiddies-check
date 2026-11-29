@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BarChart3, CalendarDays, ChevronDown, Edit2, LineChart, Plus, School, Trash2, Users } from "lucide-react";
+import { BarChart3, CalendarDays, ChevronDown, Edit2, FileSpreadsheet, LineChart, Plus, School, Trash2, Users } from "lucide-react";
 import toast from "react-hot-toast";
 import AssessmentModal from "@/app/components/AssessmentModal";
 import TrendChart from "@/app/components/TrendChart";
 import { useAuth } from "@/context/AuthContext";
 import { can } from "@/utils/roles";
 import { btn, ConfirmDialog, EmptyState, inputClass, LoadingBlock, PageHeader, Pager, SearchInput, StatTile } from "@/components/dashboard-ui";
+import BulkImportModal from "@/components/dashboard-components/BulkImportModal";
 
 const fullName = (p?: { firstName?: string; lastName?: string } | null) => [p?.firstName, p?.lastName].filter(Boolean).join(" ") || "Unknown student";
 
@@ -32,6 +33,7 @@ export default function StudentAssessmentsPage() {
   const [subjects, setSubjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeSchoolId, setActiveSchoolId] = useState("");
+  const [bulkOpen, setBulkOpen] = useState(false);
   const [userId, setUserId] = useState("");
   const [noSchool, setNoSchool] = useState(false);
   const [showModal, setShowModal] = useState(false);
@@ -169,7 +171,19 @@ export default function StudentAssessmentsPage() {
 
   return (
     <div className="mx-auto max-w-7xl">
-      <PageHeader eyebrow="Academics" title="Student learning data" subtitle="Record assessments and follow each child's progress over time" actions={noSchool ? null : recordButton} />
+      <PageHeader eyebrow="Academics" title="Student learning data" subtitle="Record assessments and follow each child's progress over time" actions={
+          <>
+            {canEdit && !noSchool && (
+              <button type="button" onClick={() => setBulkOpen(true)} className={btn.secondary}>
+                <FileSpreadsheet className="h-4 w-4" aria-hidden="true" /> Upload
+              </button>
+            )}
+            {noSchool ? null : recordButton}
+          </>
+        } />
+      {bulkOpen && (
+        <BulkImportModal kind="assessments" schoolId={activeSchoolId} onClose={() => setBulkOpen(false)} onDone={() => fetchData(activeSchoolId)} />
+      )}
 
       {noSchool ? (
         <EmptyState icon={School} title="Choose a school first" text="Pick a school with the school switcher at the top of the page to see its learning data." />

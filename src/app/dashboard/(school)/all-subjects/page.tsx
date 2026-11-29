@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BookOpen, Clock, Edit2, Plus, School, Trash2, UserRound } from "lucide-react";
+import { BookOpen, Clock, Edit2, FileSpreadsheet, Plus, School, Trash2, UserRound } from "lucide-react";
 import toast from "react-hot-toast";
 import SubjectModal from "@/app/components/SubjectModal";
 import { useAuth } from "@/context/AuthContext";
 import { btn, ConfirmDialog, EmptyState, LoadingBlock, PageHeader, SearchInput } from "@/components/dashboard-ui";
+import BulkImportModal from "@/components/dashboard-components/BulkImportModal";
 
 // Cycle soft accents so the grid is easy to scan
 const ACCENTS = [
@@ -31,6 +32,7 @@ export default function AllSubjectsPage() {
   const [subjects, setSubjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeSchoolId, setActiveSchoolId] = useState("");
+  const [bulkOpen, setBulkOpen] = useState(false);
   const [userId, setUserId] = useState("");
   const [noSchool, setNoSchool] = useState(false);
   const [showModal, setShowModal] = useState(false);
@@ -109,13 +111,23 @@ export default function AllSubjectsPage() {
         title="Subjects"
         subtitle={`${subjects.length} subject${subjects.length === 1 ? "" : "s"} taught at your school`}
         actions={
-          canManage && !noSchool ? (
-            <button type="button" onClick={openNew} className={btn.primary}>
-              <Plus className="h-4 w-4" aria-hidden="true" /> Add subject
-            </button>
-          ) : null
+          <>
+            {canManage && !noSchool && (
+              <button type="button" onClick={() => setBulkOpen(true)} className={btn.secondary}>
+                <FileSpreadsheet className="h-4 w-4" aria-hidden="true" /> Upload
+              </button>
+            )}
+            {canManage && !noSchool ? (
+              <button type="button" onClick={openNew} className={btn.primary}>
+                <Plus className="h-4 w-4" aria-hidden="true" /> Add subject
+              </button>
+            ) : null}
+          </>
         }
       />
+      {bulkOpen && (
+        <BulkImportModal kind="subjects" schoolId={activeSchoolId} onClose={() => setBulkOpen(false)} onDone={() => fetchSubjects(activeSchoolId)} />
+      )}
 
       {noSchool ? (
         <EmptyState icon={School} title="Choose a school first" text="Pick a school with the school switcher at the top of the page to see its subjects." />

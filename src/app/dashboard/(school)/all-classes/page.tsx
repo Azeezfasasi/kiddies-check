@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BookOpen, Edit2, Layers, Plus, School, Trash2, UserRound, Users } from "lucide-react";
+import { BookOpen, Edit2, FileSpreadsheet, Layers, Plus, School, Trash2, UserRound, Users } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuth } from "@/context/AuthContext";
 import ClassModal from "@/app/components/ClassModal";
 import ClassStudentsList from "@/app/components/ClassStudentsList";
 import StudentDetailsModal from "@/app/components/StudentDetailsModal";
 import { btn, ConfirmDialog, EmptyState, LoadingBlock, PageHeader, SearchInput, StatTile } from "@/components/dashboard-ui";
+import BulkImportModal from "@/components/dashboard-components/BulkImportModal";
 
 const LEVEL_TINT: Record<string, string> = {
   nursery: "from-amber-400 to-orange-400",
@@ -28,6 +29,7 @@ export default function AllClassesPage() {
   const [classes, setClasses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeSchoolId, setActiveSchoolId] = useState("");
+  const [bulkOpen, setBulkOpen] = useState(false);
   const [userId, setUserId] = useState("");
   const [noSchool, setNoSchool] = useState(false);
   const [showModal, setShowModal] = useState(false);
@@ -134,20 +136,30 @@ export default function AllClassesPage() {
         title="Classes"
         subtitle={isTeacher ? "The classes you teach, with their students and subjects" : "Organise your school's classes, teachers and subjects"}
         actions={
-          canManage && !noSchool ? (
-            <button
-              type="button"
-              onClick={() => {
-                setEditingClass(null);
-                setShowModal(true);
-              }}
-              className={btn.primary}
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" /> Add class
-            </button>
-          ) : null
+          <>
+            {canManage && !noSchool && (
+              <button type="button" onClick={() => setBulkOpen(true)} className={btn.secondary}>
+                <FileSpreadsheet className="h-4 w-4" aria-hidden="true" /> Upload
+              </button>
+            )}
+            {canManage && !noSchool ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingClass(null);
+                  setShowModal(true);
+                }}
+                className={btn.primary}
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" /> Add class
+              </button>
+            ) : null}
+          </>
         }
       />
+      {bulkOpen && (
+        <BulkImportModal kind="classes" schoolId={activeSchoolId} onClose={() => setBulkOpen(false)} onDone={() => fetchClasses(activeSchoolId)} />
+      )}
 
       {noSchool ? (
         <EmptyState icon={School} title="Choose a school first" text="Pick a school with the school switcher at the top of the page to see its classes." />
