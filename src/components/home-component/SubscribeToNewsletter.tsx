@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { Mail, CheckCircle, AlertCircle, Loader } from 'lucide-react';
+import { displayFont } from './landing/fonts';
 
 export default function SubscribeToNewsletter() {
   const [email, setEmail] = useState('');
@@ -76,170 +77,98 @@ export default function SubscribeToNewsletter() {
     }
   };
 
+  const inputClass =
+    'w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-kc-ink placeholder-slate-400 transition focus:border-transparent focus:outline-none focus:ring-2 focus:ring-kc-navy disabled:cursor-not-allowed disabled:bg-slate-50';
+
   return (
-    <div className="w-full py-16 bg-gradient-to-r from-blue-50 via-white to-blue-50">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Main Container */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
-          {/* Left Side - Content */}
-          <div className="space-y-6">
-            <div>
-              <h2 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-2">
-                Stay Updated
-              </h2>
-              <p className="text-lg text-gray-600">
-                Subscribe to our newsletter and get the latest news, updates, and exclusive offers delivered to your inbox.
-              </p>
-            </div>
-
-            {/* Benefits */}
-            <div className="space-y-4">
-              <div className="flex items-start space-x-3">
-                <div className="w-6 h-6 rounded-full bg-blue-100 flex items-center justify-center shrink-0 mt-1">
-                  <span className="text-blue-900 font-bold text-sm">✓</span>
-                </div>
-                <div>
-                  <h3 className="font-semibold text-gray-900">Latest Updates</h3>
-                  <p className="text-sm text-gray-600">Get notified about new services and features</p>
-                </div>
-              </div>
-
-              <div className="flex items-start space-x-3">
-                <div className="w-6 h-6 rounded-full bg-blue-100 flex items-center justify-center shrink-0 mt-1">
-                  <span className="text-blue-900 font-bold text-sm">✓</span>
-                </div>
-                <div>
-                  <h3 className="font-semibold text-gray-900">Exclusive Deals</h3>
-                  <p className="text-sm text-gray-600">Be the first to know about special promotions</p>
-                </div>
-              </div>
-
-              <div className="flex items-start space-x-3">
-                <div className="w-6 h-6 rounded-full bg-blue-100 flex items-center justify-center shrink-0 mt-1">
-                  <span className="text-blue-900 font-bold text-sm">✓</span>
-                </div>
-                <div>
-                  <h3 className="font-semibold text-gray-900">No Spam</h3>
-                  <p className="text-sm text-gray-600">Unsubscribe anytime, we respect your privacy</p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Right Side - Form */}
-          <div className="bg-white rounded-2xl shadow-lg p-8 border border-gray-100">
-            <div className="flex items-center space-x-2 mb-6">
-              <Mail className="w-6 h-6 text-blue-900" />
-              <h3 className="text-xl font-bold text-gray-900">Subscribe Now</h3>
-            </div>
-
-            <form onSubmit={handleSubmit} className="space-y-4">
-              {/* First Name */}
-              <div>
-                <label htmlFor="firstName" className="block text-sm font-medium text-gray-700 mb-2">
-                  First Name (Optional)
-                </label>
-                <input
-                  type="text"
-                  id="firstName"
-                  value={firstName}
-                  onChange={(e) => setFirstName(e.target.value)}
-                  placeholder="John"
-                  disabled={isLoading}
-                  className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-900 focus:border-transparent transition-all disabled:bg-gray-50 disabled:cursor-not-allowed text-gray-900 placeholder-gray-500"
-                />
-              </div>
-
-              {/* Last Name */}
-              <div>
-                <label htmlFor="lastName" className="block text-sm font-medium text-gray-700 mb-2">
-                  Last Name (Optional)
-                </label>
-                <input
-                  type="text"
-                  id="lastName"
-                  value={lastName}
-                  onChange={(e) => setLastName(e.target.value)}
-                  placeholder="Doe"
-                  disabled={isLoading}
-                  className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-900 focus:border-transparent transition-all disabled:bg-gray-50 disabled:cursor-not-allowed text-gray-900 placeholder-gray-500"
-                />
-              </div>
-
-              {/* Email */}
-              <div>
-                <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-2">
-                  Email Address *
-                </label>
-                <input
-                  type="email"
-                  id="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="your@email.com"
-                  disabled={isLoading}
-                  className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-900 focus:border-transparent transition-all disabled:bg-gray-50 disabled:cursor-not-allowed text-gray-900 placeholder-gray-500"
-                />
-              </div>
-
-              {/* Status Messages */}
-              {status === 'success' && (
-                <div className="flex items-start space-x-3 p-4 bg-green-50 border border-green-200 rounded-lg">
-                  <CheckCircle className="w-5 h-5 text-green-600 shrink-0 mt-0.5" />
-                  <div>
-                    <p className="text-sm font-medium text-green-800">{message}</p>
-                  </div>
-                </div>
-              )}
-
-              {status === 'error' && (
-                <div className="flex items-start space-x-3 p-4 bg-red-50 border border-red-200 rounded-lg">
-                  <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
-                  <div>
-                    <p className="text-sm font-medium text-red-800">{message}</p>
-                  </div>
-                </div>
-              )}
-
-              {/* Submit Button */}
-              <button
-                type="submit"
-                disabled={isLoading || status === 'success'}
-                className="w-full px-6 py-3 bg-gradient-to-r from-blue-600 to-blue-900 text-white font-semibold rounded-lg hover:from-blue-700 hover:to-blue-800 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-2 group"
-              >
-                {isLoading ? (
-                  <>
-                    <Loader className="w-5 h-5 animate-spin" />
-                    <span>Subscribing...</span>
-                  </>
-                ) : status === 'success' ? (
-                  <>
-                    <CheckCircle className="w-5 h-5" />
-                    <span>Subscribed!</span>
-                  </>
-                ) : (
-                  <>
-                    <Mail className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
-                    <span>Subscribe</span>
-                  </>
-                )}
-              </button>
-
-              {/* Privacy Notice */}
-              <p className="text-xs text-gray-600 text-center">
-                We respect your privacy. Unsubscribe at any time.
-              </p>
-            </form>
-          </div>
-        </div>
-
-        {/* Bottom CTA */}
-        <div className="mt-12 text-center">
-          <p className="text-gray-600">
-            Join <span className="font-semibold text-gray-900">thousands of subscribers</span> who receive our weekly updates
+    <section className={`${displayFont.variable} w-full bg-kc-cream px-4 py-16 sm:px-6 sm:py-20 lg:px-8`}>
+      <div className="mx-auto grid max-w-6xl items-center gap-10 rounded-[2rem] bg-white p-6 shadow-xl shadow-kc-navy/5 ring-1 ring-slate-100 sm:p-10 lg:grid-cols-2 lg:gap-14 lg:p-12">
+        {/* Left: content */}
+        <div>
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-kc-sun/20 text-amber-700">
+            <Mail className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <h2 className="mt-5 font-display text-3xl font-semibold leading-tight text-kc-ink sm:text-4xl">
+            Stay in the loop
+          </h2>
+          <p className="mt-3 text-slate-600">
+            Classroom ideas, parenting tips and KiddiesCheck news, delivered to your inbox now and then.
           </p>
+          <ul className="mt-6 space-y-3 text-sm">
+            {[
+              ['Ideas for the classroom', 'Practical tips from educators, for educators'],
+              ['New features first', 'Hear about updates before anyone else'],
+              ['No spam, ever', 'Unsubscribe any time with one click'],
+            ].map(([title, text]) => (
+              <li key={title} className="flex items-start gap-3">
+                <CheckCircle className="mt-0.5 h-5 w-5 shrink-0 text-kc-leaf" aria-hidden="true" />
+                <span>
+                  <span className="block font-semibold text-kc-ink">{title}</span>
+                  <span className="text-slate-500">{text}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
         </div>
+
+        {/* Right: form */}
+        <form onSubmit={handleSubmit} className="space-y-4 rounded-3xl bg-kc-cream/70 p-5 sm:p-7" noValidate>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="firstName" className="mb-1.5 block text-sm font-medium text-slate-700">
+                First name <span className="font-normal text-slate-400">(optional)</span>
+              </label>
+              <input type="text" id="firstName" value={firstName} onChange={(e) => setFirstName(e.target.value)} placeholder="Ada" disabled={isLoading} className={inputClass} />
+            </div>
+            <div>
+              <label htmlFor="lastName" className="mb-1.5 block text-sm font-medium text-slate-700">
+                Last name <span className="font-normal text-slate-400">(optional)</span>
+              </label>
+              <input type="text" id="lastName" value={lastName} onChange={(e) => setLastName(e.target.value)} placeholder="Okafor" disabled={isLoading} className={inputClass} />
+            </div>
+          </div>
+          <div>
+            <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-slate-700">
+              Email address
+            </label>
+            <input type="email" id="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@school.com" disabled={isLoading} required className={inputClass} />
+          </div>
+
+          {status === 'success' && (
+            <div className="flex items-start gap-3 rounded-xl border border-green-200 bg-green-50 p-3" role="status">
+              <CheckCircle className="mt-0.5 h-5 w-5 shrink-0 text-green-600" aria-hidden="true" />
+              <p className="text-sm font-medium text-green-800">{message}</p>
+            </div>
+          )}
+          {status === 'error' && (
+            <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-3" role="alert">
+              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" aria-hidden="true" />
+              <p className="text-sm font-medium text-red-800">{message}</p>
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={isLoading || status === 'success'}
+            className="group flex w-full items-center justify-center gap-2 rounded-full bg-kc-navy px-6 py-3.5 font-semibold text-white shadow-lg shadow-kc-navy/20 transition hover:-translate-y-0.5 hover:bg-kc-ink disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
+          >
+            {isLoading ? (
+              <>
+                <Loader className="h-5 w-5 animate-spin" aria-hidden="true" /> Subscribing…
+              </>
+            ) : status === 'success' ? (
+              <>
+                <CheckCircle className="h-5 w-5" aria-hidden="true" /> Subscribed!
+              </>
+            ) : (
+              <>
+                Subscribe <Mail className="h-5 w-5 transition-transform group-hover:translate-x-1" aria-hidden="true" />
+              </>
+            )}
+          </button>
+          <p className="text-center text-xs text-slate-500">We respect your privacy. Unsubscribe at any time.</p>
+        </form>
       </div>
-    </div>
+    </section>
   );
 }
