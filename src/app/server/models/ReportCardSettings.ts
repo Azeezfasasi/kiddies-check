@@ -17,6 +17,8 @@ const reportCardSettingsSchema = new mongoose.Schema(
     nursery: { type: mongoose.Schema.Types.Mixed, default: null },
     primary: { type: mongoose.Schema.Types.Mixed, default: null },
     secondary: { type: mongoose.Schema.Types.Mixed, default: null },
+    // Head teacher's sign-off printed on published cards (see src/utils/reportCardSignoff.ts)
+    signoff: { type: mongoose.Schema.Types.Mixed, default: null },
     updatedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",

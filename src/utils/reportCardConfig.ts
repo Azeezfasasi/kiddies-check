@@ -185,6 +185,15 @@ export const FIELD_GROUPS: Record<CardType, GroupDef[]> = {
       label: "General comments",
       fields: [],
     },
+    {
+      key: "signatures",
+      label: "Head teacher's sign-off",
+      description: "Printed when the sign-off below is turned on",
+      fields: [
+        { key: "headTeacher", label: "Head teacher's comment, signature and stamp" },
+        { key: "returnNote", label: "Next-term return date" },
+      ],
+    },
   ],
   primary: PRIMARY_GROUPS,
   secondary: PRIMARY_GROUPS,

@@ -5,6 +5,7 @@ import { useAuth } from "@/context/AuthContext";
 import { toast } from "react-hot-toast";
 import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
+import { signoffForCard } from "@/utils/reportCardSignoff";
 import NurseryReportCard from "@/components/dashboard-components/report-cards/NurseryReportCard";
 import PrimaryReportCard from "@/components/dashboard-components/report-cards/PrimaryReportCard";
 import ScaledPreview from "@/components/dashboard-components/report-cards/ScaledPreview";
@@ -129,6 +130,7 @@ export default function ReportCardForm({ title, description, submitLabel, initia
   const [school, setSchool] = useState(null);
   // The school's report card settings (create), or the card's own saved setup (edit)
   const [schoolSettings, setSchoolSettings] = useState<Record<string, TypeConfig> | null>(null);
+  const [schoolSignoff, setSchoolSignoff] = useState(null);
   const [academicSessions, setAcademicSessions] = useState([]);
   const previewRef = useRef(null);
 
@@ -168,6 +170,7 @@ export default function ReportCardForm({ title, description, submitLabel, initia
         const calendarData = await calendarRes.json();
         const settingsData = await settingsRes.json().catch(() => null);
         if (settingsData?.success && settingsData.settings) setSchoolSettings(settingsData.settings);
+        if (settingsData?.success) setSchoolSignoff(settingsData.signoff || null);
 
         if (classesData?.classes) setClasses(classesData.classes);
         if (schoolData?.success && schoolData.school) {
@@ -463,6 +466,9 @@ export default function ReportCardForm({ title, description, submitLabel, initia
   const schoolName = school?.name || user?.schoolName || user?.school || localStorage.getItem("schoolName") || "School Name";
   const schoolLogo = school?.logo || user?.schoolLogo || localStorage.getItem("schoolLogo") || "";
 
+  // A published card prints its own signed copy; a new card or a draft previews the school's current sign-off
+  const signoff = signoffForCard(initialCard || { status: "draft" }, schoolSignoff);
+
   const previewCard =
     cardType === "nursery" ? (
       <NurseryReportCard
@@ -475,6 +481,7 @@ export default function ReportCardForm({ title, description, submitLabel, initia
         schoolName={schoolName}
         schoolLogo={schoolLogo}
         config={fieldConfig}
+        signoff={signoff}
       />
     ) : (
       <PrimaryReportCard
@@ -487,6 +494,7 @@ export default function ReportCardForm({ title, description, submitLabel, initia
         schoolName={schoolName}
         schoolLogo={schoolLogo}
         config={fieldConfig}
+        signoff={signoff}
       />
     );
 

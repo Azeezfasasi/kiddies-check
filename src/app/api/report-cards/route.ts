@@ -5,6 +5,7 @@ import { connectDB } from "@/utils/db";
 import ReportCard from "@/app/server/models/ReportCard";
 import ReportCardSettings from "@/app/server/models/ReportCardSettings";
 import { resolveTypeConfig } from "@/utils/reportCardConfig";
+import { cleanSignoff, signoffSnapshot } from "@/utils/reportCardSignoff";
 import Student from "@/app/server/models/Student";
 import Class from "@/app/server/models/Class";
 import User from "@/app/server/models/User";
@@ -62,6 +63,9 @@ async function postHandler(req: NextRequest) {
       return NextResponse.json({ success: false, message: "A report card already exists for this student, term and academic year" }, { status: 409 });
     }
 
+    const settings = await ReportCardSettings.findOne({ school: body.schoolId }).select(`${body.cardType} signoff`).lean();
+    const status = body.status === "published" ? "published" : "draft";
+
     const reportCard = await ReportCard.create({
       school: body.schoolId,
       student: body.studentId,
@@ -70,16 +74,15 @@ async function postHandler(req: NextRequest) {
       cardType: body.cardType,
       term: body.term,
       academicYear: body.academicYear,
-      status: body.status || "draft",
+      status,
       nurseryData: body.cardType === "nursery" ? body.nurseryData || null : null,
       primaryData: body.cardType === "primary" ? body.primaryData || null : null,
       secondaryData: body.cardType === "secondary" ? body.secondaryData || null : null,
       notes: body.notes || "",
       // Snapshot of the school's field settings for this card type (taken on the server)
-      fieldConfig: resolveTypeConfig(
-        body.cardType,
-        (await ReportCardSettings.findOne({ school: body.schoolId }).select(body.cardType).lean())?.[body.cardType]
-      ),
+      fieldConfig: resolveTypeConfig(body.cardType, settings?.[body.cardType]),
+      // Published straight away: print the head teacher's sign-off as it is today
+      signoff: status === "published" ? signoffSnapshot(settings?.signoff) : null,
     });
 
     return NextResponse.json({ success: true, reportCard }, { status: 201 });
@@ -135,7 +138,11 @@ export async function GET(req: NextRequest) {
       return (!studentName || studentText.includes(studentName.toLowerCase())) && (!className || classText.includes(className.toLowerCase()));
     });
 
-    return NextResponse.json({ success: true, reportCards: filtered }, { status: 200 });
+    // Staff see drafts, which preview the school's current sign-off; parents only see published cards
+    const signoff =
+      user.role === "parent" ? null : cleanSignoff((await ReportCardSettings.findOne({ school: schoolId }).select("signoff").lean())?.signoff);
+
+    return NextResponse.json({ success: true, reportCards: filtered, signoff }, { status: 200 });
   } catch (error) {
     console.error("[ReportCards GET Error]", error);
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });

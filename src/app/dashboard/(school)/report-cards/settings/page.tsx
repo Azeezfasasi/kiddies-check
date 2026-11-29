@@ -2,11 +2,13 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "react-hot-toast";
-import { Loader, RotateCcw, Save, Eye } from "lucide-react";
+import { Loader, RotateCcw, Save, Eye, PenLine } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { withFeature } from "@/utils/roles";
-import { btn } from "@/components/dashboard-ui";
+import { btn, ConfirmDialog } from "@/components/dashboard-ui";
+import { cleanSignoff, EMPTY_SIGNOFF, signoffProblems, type ReportCardSignoff } from "@/utils/reportCardSignoff";
+import SignoffEditor from "./SignoffEditor";
 import NurseryReportCard from "@/components/dashboard-components/report-cards/NurseryReportCard";
 import PrimaryReportCard from "@/components/dashboard-components/report-cards/PrimaryReportCard";
 import {
@@ -58,6 +60,12 @@ export default function ReportCardSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [school, setSchool] = useState<{ name: string; logo: string }>({ name: "", logo: "" });
+  const [signoffSaved, setSignoffSaved] = useState<ReportCardSignoff>(EMPTY_SIGNOFF);
+  const [signoff, setSignoff] = useState<ReportCardSignoff>(EMPTY_SIGNOFF);
+  const [unsignedCount, setUnsignedCount] = useState(0);
+  const [confirmApply, setConfirmApply] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const [uploading, setUploading] = useState(false);
 
   useEffect(() => {
     setSchoolId(localStorage.getItem("activeSchoolId") || localStorage.getItem("schoolId") || "");
@@ -84,6 +92,9 @@ export default function ReportCardSettingsPage() {
         setDraft(data.settings);
         setCanEdit(Boolean(data.canEdit));
         setUpdatedAt(data.updatedAt);
+        setSignoffSaved(cleanSignoff(data.signoff));
+        setSignoff(cleanSignoff(data.signoff));
+        setUnsignedCount(data.publishedWithoutSignoff || 0);
       } catch (error) {
         toast.error(error.message);
       } finally {
@@ -93,7 +104,11 @@ export default function ReportCardSettingsPage() {
     load();
   }, [schoolId, token]);
 
-  const dirty = useMemo(() => JSON.stringify(saved) !== JSON.stringify(draft), [saved, draft]);
+  const dirty = useMemo(
+    () => JSON.stringify(saved) !== JSON.stringify(draft) || JSON.stringify(signoffSaved) !== JSON.stringify(signoff),
+    [saved, draft, signoffSaved, signoff]
+  );
+  const signoffBlocked = signoffProblems(signoff).length > 0;
 
   // Warn before leaving with unsaved changes
   useEffect(() => {
@@ -131,25 +146,57 @@ export default function ReportCardSettingsPage() {
     updateType(next);
   };
 
+  const applySaved = (data) => {
+    setSaved(data.settings);
+    setDraft(data.settings);
+    setSignoffSaved(cleanSignoff(data.signoff));
+    setSignoff(cleanSignoff(data.signoff));
+    setUnsignedCount(data.publishedWithoutSignoff || 0);
+    setUpdatedAt(data.updatedAt);
+  };
+
   const save = async () => {
     if (!draft) return;
+    if (signoffBlocked) {
+      toast.error(`Add ${signoffProblems(signoff).join(" and ")} to the sign-off first`);
+      return;
+    }
     setSaving(true);
     try {
       const res = await fetch("/api/report-cards/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ schoolId, settings: draft }),
+        body: JSON.stringify({ schoolId, settings: draft, signoff }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || "Failed to save settings");
-      setSaved(data.settings);
-      setDraft(data.settings);
-      setUpdatedAt(data.updatedAt);
+      applySaved(data);
       toast.success("Report card settings saved. New report cards will use them.");
     } catch (error) {
       toast.error(error.message);
     } finally {
       setSaving(false);
+    }
+  };
+
+  // Sign the cards that were published before the sign-off was set up
+  const applyToPublished = async () => {
+    setApplying(true);
+    try {
+      const res = await fetch("/api/report-cards/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ schoolId, applyToPublished: true }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || "Couldn't sign the published cards");
+      applySaved(data);
+      toast.success(`Signed ${data.signedCards} published report card${data.signedCards === 1 ? "" : "s"}`);
+      setConfirmApply(false);
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setApplying(false);
     }
   };
 
@@ -186,7 +233,10 @@ export default function ReportCardSettingsPage() {
               <div className="flex shrink-0 flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={() => setDraft(saved)}
+                  onClick={() => {
+                    setDraft(saved);
+                    setSignoff(signoffSaved);
+                  }}
                   disabled={!dirty || saving}
                   className={btn.secondary}
                 >
@@ -195,7 +245,8 @@ export default function ReportCardSettingsPage() {
                 <button
                   type="button"
                   onClick={save}
-                  disabled={!dirty || saving}
+                  disabled={!dirty || saving || signoffBlocked || uploading}
+                  title={uploading ? "Waiting for the image to finish uploading" : undefined}
                   className={btn.primary}
                 >
                   {saving ? <Loader className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
@@ -211,6 +262,33 @@ export default function ReportCardSettingsPage() {
             </div>
           ) : (
             <>
+              {!canEdit && (
+                <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                  You can view these settings, but only school leaders can change them.
+                </p>
+              )}
+              {updatedAt && <p className="mb-4 text-xs text-slate-500">Last saved {new Date(updatedAt).toLocaleString()}</p>}
+
+              <SignoffEditor value={signoff} onChange={setSignoff} canEdit={canEdit} schoolId={schoolId} onUploadingChange={setUploading} />
+
+              {canEdit && signoffSaved.enabled && !dirty && unsignedCount > 0 && (
+                <div className="mb-6 flex flex-col gap-3 rounded-2xl border border-kc-sun/40 bg-kc-sun/10 p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-sm text-kc-ink">
+                    <span className="font-semibold">
+                      {unsignedCount} published report card{unsignedCount === 1 ? "" : "s"}
+                    </span>{" "}
+                    went out before the sign-off was set up, so {unsignedCount === 1 ? "it still has" : "they still have"} blank signature lines.
+                  </p>
+                  <button type="button" onClick={() => setConfirmApply(true)} className={`${btn.secondary} shrink-0`}>
+                    <PenLine className="h-4 w-4" aria-hidden="true" /> Add the sign-off to them
+                  </button>
+                </div>
+              )}
+
+              <div className="mb-3">
+                <h2 className="font-display text-lg font-semibold text-kc-ink">Sections and fields</h2>
+                <p className="text-sm text-slate-500">Choose what teachers fill in for each type of card.</p>
+              </div>
               <div className="mb-4 flex gap-2 overflow-x-auto border-b border-slate-200" role="tablist" aria-label="Report card type">
                 {CARD_TYPES.map((type) => {
                   const { on, total } = enabledCount(type);
@@ -234,13 +312,6 @@ export default function ReportCardSettingsPage() {
                   );
                 })}
               </div>
-
-              {!canEdit && (
-                <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-                  You can view these settings, but only school leaders can change them.
-                </p>
-              )}
-              {updatedAt && <p className="mb-4 text-xs text-slate-500">Last saved {new Date(updatedAt).toLocaleString()}</p>}
 
               <div className="grid gap-6 lg:grid-cols-5">
                 {/* Switches */}
@@ -317,7 +388,7 @@ export default function ReportCardSettingsPage() {
                       <Eye className="h-4 w-4 text-kc-navy" aria-hidden="true" />
                       <h2 className="font-display text-lg font-semibold text-kc-ink">Preview: {CARD_TYPE_LABELS[activeType]} report card</h2>
                     </div>
-                    <p className="mb-3 text-xs text-slate-500">Sample data, showing only the sections and fields that are switched on.</p>
+                    <p className="mb-3 text-xs text-slate-500">Sample data, showing only the sections and fields that are switched on, with the sign-off as it will print.</p>
                     <div className="max-h-[75vh] overflow-auto rounded-xl border border-slate-100 bg-kc-cream/50">
                       <div style={{ zoom: 0.68 }} className="min-w-[850px]">
                         {activeType === "nursery" ? (
@@ -330,6 +401,7 @@ export default function ReportCardSettingsPage() {
                             schoolName={schoolName}
                             schoolLogo={schoolLogo}
                             config={config}
+                            signoff={signoff.enabled ? signoff : null}
                           />
                         ) : (
                           <PrimaryReportCard
@@ -341,6 +413,7 @@ export default function ReportCardSettingsPage() {
                             schoolName={schoolName}
                             schoolLogo={schoolLogo}
                             config={config}
+                            signoff={signoff.enabled ? signoff : null}
                           />
                         )}
                       </div>
@@ -352,6 +425,18 @@ export default function ReportCardSettingsPage() {
           )}
         </div>
       </div>
+
+      {confirmApply && (
+        <ConfirmDialog
+          tone="primary"
+          title="Sign the published report cards?"
+          message={`The current sign-off (${signoffSaved.name}, ${signoffSaved.title}) will be printed on the ${unsignedCount} published report card${unsignedCount === 1 ? "" : "s"} that don't have one yet. Parents will see it straight away.`}
+          confirmLabel="Add the sign-off"
+          busy={applying}
+          onConfirm={applyToPublished}
+          onCancel={() => setConfirmApply(false)}
+        />
+      )}
     </ProtectedRoute>
   );
 }
