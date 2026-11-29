@@ -3,7 +3,8 @@
 import React, { useEffect, useState, useCallback } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useRouter } from "next/navigation";
-import { Commet } from "react-loading-indicators";
+import { Edit2, KeyRound, Lock, LockOpen, Search as SearchIcon, ShieldCheck, Trash2, UserCog, Users } from "lucide-react";
+import { ActionMenu, btn, inputClass, PageHeader, Pager } from "@/components/dashboard-ui";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { PLATFORM_ROLES, ROLE_LABELS, withFeature } from '@/utils/roles';
 
@@ -19,8 +20,12 @@ export default function AllUsersPage() {
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [selectedUsers, setSelectedUsers] = useState(new Set()); // Track selected users
-  const { token } = useAuth();
-  const { isAuthenticated } = useAuth();
+  const { token, isAuthenticated, user: currentUser } = useAuth();
+  // Your own account can't be deleted, disabled or demoted from here (you'd lock yourself out)
+  const selfId = currentUser?._id ? String(currentUser._id) : "";
+  const isSelf = (u) => !!selfId && String(u._id) === selfId;
+  const [searchInput, setSearchInput] = useState("");
+  const [bulkActive, setBulkActive] = useState(true);
   const router = useRouter();
 
   // Modal states
@@ -49,6 +54,15 @@ export default function AllUsersPage() {
   useEffect(() => {
     setIsMounted(true);
   }, []);
+
+  // Search after typing pauses, not on every keystroke
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setSearch(searchInput.trim());
+      setPage(1);
+    }, 350);
+    return () => clearTimeout(t);
+  }, [searchInput]);
 
   const fetchUsers = useCallback(async () => {
     setLoading(true);
@@ -112,11 +126,12 @@ export default function AllUsersPage() {
     });
   }
 
+  const selectableUsers = users.filter((u) => !isSelf(u));
   function toggleSelectAll() {
-    if (selectedUsers.size === users.length) {
+    if (selectableUsers.length > 0 && selectableUsers.every((u) => selectedUsers.has(u._id))) {
       setSelectedUsers(new Set());
     } else {
-      setSelectedUsers(new Set(users.map(u => u._id)));
+      setSelectedUsers(new Set(selectableUsers.map((u) => u._id)));
     }
   }
 
@@ -152,8 +167,10 @@ export default function AllUsersPage() {
         fetch(`/api/users/${userId}/status`, {
           method: "PUT",
           headers: {
+            "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
           },
+          body: JSON.stringify({ isActive: bulkActive }),
         })
       );
 
@@ -161,7 +178,7 @@ export default function AllUsersPage() {
       const allSuccess = results.every(res => res.ok);
 
       if (allSuccess) {
-        setMessage({ type: "success", text: `Status updated for ${userIds.length} user(s)` });
+        setMessage({ type: "success", text: `${bulkActive ? "Enabled" : "Disabled"} ${userIds.length} account(s)` });
         setBulkStatusModal({ open: false, loading: false });
         setSelectedUsers(new Set());
         setTimeout(() => setMessage(null), 3000);
@@ -258,7 +275,6 @@ export default function AllUsersPage() {
     setEditModal(prev => ({ ...prev, loading: true }));
     try {
       const userId = editModal.user._id;
-      console.log("Editing user:", userId);
       const res = await fetch(`/api/users/${userId}`, {
         method: "PUT",
         headers: {
@@ -267,10 +283,7 @@ export default function AllUsersPage() {
         },
         body: JSON.stringify(editForm),
       });
-      
-      console.log("Response status:", res.status);
       const data = await res.json();
-      console.log("Response data:", data);
 
       if (res.ok) {
         setMessage({ type: "success", text: "User updated successfully" });
@@ -295,7 +308,6 @@ export default function AllUsersPage() {
     setDeleteModal(prev => ({ ...prev, loading: true }));
     try {
       const userId = deleteModal.user._id;
-      console.log("Deleting user:", userId);
       const res = await fetch(`/api/users/${userId}`, {
         method: "DELETE",
         headers: {
@@ -354,12 +366,13 @@ export default function AllUsersPage() {
     setStatusModal(prev => ({ ...prev, loading: true }));
     try {
       const userId = statusModal.user._id;
-      console.log("Changing status for user:", userId);
       const res = await fetch(`/api/users/${userId}/status`, {
         method: "PUT",
         headers: {
+          "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
+        body: JSON.stringify({ isActive: !statusModal.user.isActive }),
       });
 
       if (res.ok) {
@@ -391,7 +404,6 @@ export default function AllUsersPage() {
     setRoleModal(prev => ({ ...prev, loading: true }));
     try {
       const userId = roleModal.user._id;
-      console.log("Changing role for user:", userId);
       const res = await fetch(`/api/users/${userId}/role`, {
         method: "PUT",
         headers: {
@@ -440,23 +452,22 @@ export default function AllUsersPage() {
 
   return (
     <ProtectedRoute allowedRoles={withFeature(['admin'], 'users')}>
-    <div className="w-[360px] md:w-full md:max-w-7xl p-2 md:p-6 bg-white rounded-xl shadow-lg">
-      <h1 className="text-[20px] md:text-2xl font-bold mb-4">All Users</h1>
+    <div className="mx-auto max-w-7xl">
+      <PageHeader eyebrow="Platform" title="Users" subtitle={`${total.toLocaleString()} account${total === 1 ? "" : "s"} across KiddiesCheck`} />
 
-      {/* add total user count */}
-      <div className="mb-4 font-bold text-blue-600">
-        Total Users: <span className="font-semibold text-gray-700">{total}</span>
-      </div>
-
-      <div className="flex flex-wrap gap-4 mb-6">
-        <input
-          type="text"
-          placeholder="Search by name or email"
-          value={search}
-          onChange={e => { setSearch(e.target.value); setPage(1); }}
-          className="border px-3 py-2 rounded-lg w-64 outline-none border-gray-400 focus:ring-2 focus:ring-blue-500 text-[14px] md:text-base"
-        />
-        <select value={role} onChange={e => { setRole(e.target.value); setPage(1); }} className="border px-3 py-2 rounded-lg outline-none border-gray-400 focus:ring-2 focus:ring-blue-500 text-[14px] md:text-base">
+      <div className="mb-4 grid gap-3 rounded-2xl border border-slate-200/70 bg-white p-3 shadow-sm sm:p-4 md:grid-cols-[minmax(0,1.6fr)_repeat(2,minmax(0,1fr))]">
+        <div className="relative">
+          <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+          <input
+            type="search"
+            aria-label="Search users"
+            placeholder="Search by name or email"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            className={`${inputClass} pl-10`}
+          />
+        </div>
+        <select value={role} onChange={e => { setRole(e.target.value); setPage(1); }} className={inputClass}>
           <option value="">All Roles</option>
           <option value="admin">Admin</option>
           <option value="parent">Parent</option>
@@ -467,7 +478,7 @@ export default function AllUsersPage() {
             <option key={r} value={r}>{ROLE_LABELS[r]}</option>
           ))}
         </select>
-        <select value={status} onChange={e => { setStatus(e.target.value); setPage(1); }} className="border px-3 py-2 rounded-lg outline-none border-gray-400 focus:ring-2 focus:ring-blue-500 text-[14px] md:text-base">
+        <select value={status} onChange={e => { setStatus(e.target.value); setPage(1); }} className={inputClass}>
           <option value="">All Status</option>
           <option value="true">Active</option>
           <option value="false">Inactive</option>
@@ -476,15 +487,15 @@ export default function AllUsersPage() {
 
       {/* Bulk Actions Bar */}
       {selectedUsers.size > 0 && (
-        <div className="mb-6 p-4 bg-blue-50 border border-blue-200 rounded-lg flex flex-wrap items-center justify-between gap-4">
-          <span className="text-sm font-semibold text-blue-900">
+        <div className="mb-6 p-4 bg-kc-sky/60 border border-kc-navy/20 rounded-lg flex flex-wrap items-center justify-between gap-4">
+          <span className="text-sm font-semibold text-kc-navy">
             {selectedUsers.size} user(s) selected
           </span>
           <div className="flex gap-2 flex-wrap">
             <button
               onClick={handleBulkRoleChange}
               disabled={selectedUsers.size === 0}
-              className="px-3 py-2 bg-indigo-600 text-white rounded text-sm hover:bg-indigo-700 disabled:opacity-50"
+              className="px-3 py-2 bg-kc-navy text-white rounded-full text-sm hover:bg-kc-navy disabled:opacity-50 font-semibold"
             >
               Change Role
             </button>
@@ -512,14 +523,15 @@ export default function AllUsersPage() {
         </div>
       )}
 
-      <div className="overflow-x-auto">
-        <table className="min-w-full border border-gray-300 rounded-lg">
-          <thead className="bg-gray-100">
+      <div className="overflow-x-auto rounded-2xl border border-slate-200/70 bg-white shadow-sm">
+        <table className="min-w-full text-sm">
+          <thead className="border-b border-slate-100 bg-slate-50/70 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
             <tr>
               <th className="px-4 py-2 text-left">
                 <input
                   type="checkbox"
-                  checked={selectedUsers.size === users.length && users.length > 0}
+                  aria-label="Select all on this page"
+                  checked={selectableUsers.length > 0 && selectableUsers.every((u) => selectedUsers.has(u._id))}
                   onChange={toggleSelectAll}
                   className="cursor-pointer"
                 />
@@ -536,43 +548,48 @@ export default function AllUsersPage() {
               Array.from({ length: 5 }).map((_, idx) => (
                 <tr key={idx} className="animate-pulse border-b">
                   <td className="px-4 py-2">
-                    <div className="h-4 bg-gray-200 rounded w-4"></div>
+                    <div className="h-4 bg-slate-200 rounded w-4"></div>
                   </td>
                   <td className="px-4 py-2">
-                    <div className="h-4 bg-gray-200 rounded w-24"></div>
+                    <div className="h-4 bg-slate-200 rounded w-24"></div>
                   </td>
                   <td className="px-4 py-2">
-                    <div className="h-4 bg-gray-200 rounded w-32"></div>
+                    <div className="h-4 bg-slate-200 rounded w-32"></div>
                   </td>
                   <td className="px-4 py-2">
-                    <div className="h-4 bg-gray-200 rounded w-20"></div>
+                    <div className="h-4 bg-slate-200 rounded w-20"></div>
                   </td>
                   <td className="px-4 py-2">
-                    <div className="h-4 bg-gray-200 rounded w-16"></div>
+                    <div className="h-4 bg-slate-200 rounded w-16"></div>
                   </td>
                   <td className="px-4 py-2 flex gap-2">
-                    <div className="h-4 bg-gray-200 rounded w-16"></div>
+                    <div className="h-4 bg-slate-200 rounded w-16"></div>
                   </td>
                 </tr>
               ))
             ) : users.length === 0 ? (
-              <tr><td colSpan={6} className="text-center py-6">No users found.</td></tr>
+              <tr><td colSpan={6} className="py-12 text-center text-slate-500"><Users className="mx-auto mb-2 h-8 w-8 text-slate-300" aria-hidden="true" />No users match your search.</td></tr>
             ) : (
               users.map(user => (
-                <tr key={user._id} className="border-b border-gray-300 hover:bg-gray-50">
-                  <td className="px-4 py-2">
+                <tr key={user._id} className="border-b border-slate-100 hover:bg-kc-cream/50">
+                  <td className="px-4 py-3">
                     <input
                       type="checkbox"
+                      aria-label={`Select ${user.firstName || user.email}`}
                       checked={selectedUsers.has(user._id)}
                       onChange={() => toggleSelectUser(user._id)}
-                      className="cursor-pointer"
+                      disabled={isSelf(user)}
+                      className="cursor-pointer disabled:cursor-not-allowed disabled:opacity-30"
                     />
                   </td>
-                  <td className="px-4 py-2 text-[14px] md:text-base whitespace-nowrap">{user.firstName} {user.lastName}</td>
-                  <td className="px-4 py-2 text-[14px] md:text-base">{user.email}</td>
-                  <td className="px-4 py-2 capitalize text-[14px] md:text-base whitespace-nowrap">{user.role}</td>
+                  <td className="whitespace-nowrap px-4 py-3 font-medium text-kc-ink">
+                    {[user.firstName, user.lastName].filter(Boolean).join(" ") || "—"}
+                    {isSelf(user) && <span className="ml-2 rounded-full bg-kc-sky px-2 py-0.5 text-xs font-semibold text-kc-navy">You</span>}
+                  </td>
+                  <td className="px-4 py-3 text-slate-600">{user.email}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-slate-700">{ROLE_LABELS[user.role] || user.role}</td>
                   <td className="px-4 py-2 text-[14px] md:text-base">
-                    <span className={`px-2 py-1 rounded text-xs font-semibold ${user.isActive ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}>
+                    <span className={`px-2 py-1 rounded text-xs font-semibold ${user.isActive ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700"}`}>
                       {user.isActive ? "Active" : "Inactive"}
                     </span>
                     {lockedUntil(user) && (
@@ -584,20 +601,25 @@ export default function AllUsersPage() {
                       </span>
                     )}
                   </td>
-                  <td className="px-4 py-2 flex gap-2 text-[14px] md:text-base">
-                    <button onClick={() => handleEdit(user)} className="px-2 py-1 md:py-2 bg-blue-600 text-white rounded hover:bg-blue-700 text-xs text-nowrap cursor-pointer">Edit</button>
-                    <button onClick={() => handleChangeRole(user)} className="px-2 py-1 md:py-2 bg-indigo-600 text-white rounded hover:bg-indigo-700 text-xs text-nowrap cursor-pointer">Change Role</button>
-                    <button onClick={() => handleChangeStatus(user)} className="px-2 py-1 md:py-2 bg-yellow-500 text-white rounded hover:bg-yellow-600 text-xs text-nowrap cursor-pointer">Change Status</button>
-                    {lockedUntil(user) && (
-                      <button
-                        onClick={() => handleUnlock(user)}
-                        disabled={unlockingId === user._id}
-                        className="px-2 py-1 md:py-2 bg-green-600 text-white rounded hover:bg-green-700 text-xs text-nowrap cursor-pointer disabled:opacity-60"
-                      >
-                        {unlockingId === user._id ? "Unlocking..." : "Unlock"}
+                  <td className="px-4 py-3">
+                    <div className="flex items-center justify-end gap-1">
+                      <button type="button" onClick={() => handleEdit(user)} className={btn.icon} aria-label={`Edit ${user.firstName || user.email}`} title="Edit details">
+                        <Edit2 className="h-4 w-4" />
                       </button>
-                    )}
-                    <button onClick={() => handleDelete(user)} className="px-2 py-1 md:py-2 bg-red-600 text-white rounded hover:bg-red-700 text-xs text-nowrap cursor-pointer">Delete</button>
+                      <ActionMenu
+                        label={`More actions for ${user.firstName || user.email}`}
+                        items={[
+                          ...(lockedUntil(user) ? [{ label: unlockingId === user._id ? "Unlocking…" : "Unlock account", icon: LockOpen, onClick: () => handleUnlock(user) }] : []),
+                          ...(isSelf(user)
+                            ? []
+                            : [
+                                { label: "Change role", icon: UserCog, onClick: () => handleChangeRole(user) },
+                                { label: user.isActive ? "Disable account" : "Enable account", icon: user.isActive ? Lock : ShieldCheck, onClick: () => handleChangeStatus(user) },
+                                { label: "Delete account", icon: Trash2, onClick: () => handleDelete(user), danger: true },
+                              ]),
+                        ]}
+                      />
+                    </div>
                   </td>
                 </tr>
               ))
@@ -607,23 +629,11 @@ export default function AllUsersPage() {
       </div>
 
       {/* Pagination */}
-      <div className="flex justify-center md:justify-end items-center gap-2 mt-6">
-        <button
-          onClick={() => setPage(p => Math.max(1, p - 1))}
-          disabled={page === 1}
-          className="px-3 py-1 rounded border bg-gray-100 disabled:opacity-50"
-        >Prev</button>
-        <span className="px-2">Page {page} of {totalPages}</span>
-        <button
-          onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-          disabled={page === totalPages}
-          className="px-3 py-1 rounded border bg-gray-100 disabled:opacity-50"
-        >Next</button>
-      </div>
+      <Pager page={page} pageSize={PAGE_SIZE} total={total} onPage={setPage} noun="users" />
 
       {/* Global Message */}
       {message && (
-        <div className={`mt-4 p-4 rounded ${message.type === "success" ? "bg-green-100 border border-green-400 text-green-700" : "bg-red-100 border border-red-400 text-red-700"}`}>
+        <div className={`mt-4 p-4 rounded ${message.type === "success" ? "bg-emerald-100 border border-green-400 text-emerald-700" : "bg-red-100 border border-red-400 text-red-700"}`}>
           {message.text}
         </div>
       )}
@@ -640,7 +650,7 @@ export default function AllUsersPage() {
                   type="text"
                   value={editForm.firstName}
                   onChange={(e) => setEditForm({ ...editForm, firstName: e.target.value })}
-                  className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-kc-navy/20"
                 />
               </div>
               <div>
@@ -649,7 +659,7 @@ export default function AllUsersPage() {
                   type="text"
                   value={editForm.lastName}
                   onChange={(e) => setEditForm({ ...editForm, lastName: e.target.value })}
-                  className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-kc-navy/20"
                 />
               </div>
               <div>
@@ -658,7 +668,7 @@ export default function AllUsersPage() {
                   type="email"
                   value={editForm.email}
                   onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
-                  className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-kc-navy/20"
                 />
               </div>
               <div>
@@ -667,7 +677,7 @@ export default function AllUsersPage() {
                   type="tel"
                   value={editForm.phone}
                   onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
-                  className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-kc-navy/20"
                 />
               </div>
               <div>
@@ -676,7 +686,7 @@ export default function AllUsersPage() {
                   type="text"
                   value={editForm.company}
                   onChange={(e) => setEditForm({ ...editForm, company: e.target.value })}
-                  className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-kc-navy/20"
                 />
               </div>
               <div>
@@ -685,7 +695,7 @@ export default function AllUsersPage() {
                   type="text"
                   value={editForm.department}
                   onChange={(e) => setEditForm({ ...editForm, department: e.target.value })}
-                  className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-kc-navy/20"
                 />
               </div>
               <div>
@@ -694,7 +704,7 @@ export default function AllUsersPage() {
                   type="text"
                   value={editForm.position}
                   onChange={(e) => setEditForm({ ...editForm, position: e.target.value })}
-                  className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-kc-navy/20"
                 />
               </div>
             </div>
@@ -702,13 +712,13 @@ export default function AllUsersPage() {
               <button
                 onClick={submitEditUser}
                 disabled={editModal.loading}
-                className="flex-1 bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700 disabled:opacity-50"
+                className="flex-1 bg-kc-navy text-white py-2 rounded-full hover:bg-kc-navy disabled:opacity-50 font-semibold"
               >
                 {editModal.loading ? "Saving..." : "Save"}
               </button>
               <button
                 onClick={() => setEditModal({ open: false, user: null, loading: false })}
-                className="flex-1 bg-gray-300 text-gray-700 py-2 rounded-lg hover:bg-gray-400"
+                className="flex-1 bg-slate-300 text-slate-700 py-2 rounded-lg hover:bg-gray-400"
               >
                 Cancel
               </button>
@@ -722,7 +732,7 @@ export default function AllUsersPage() {
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-lg shadow-lg max-w-md w-full p-6">
             <h2 className="text-2xl font-bold mb-4 text-red-600">Delete User</h2>
-            <p className="text-gray-700 mb-6">
+            <p className="text-slate-700 mb-6">
               Are you sure you want to delete <strong>{deleteModal.user.firstName} {deleteModal.user.lastName}</strong>? This action cannot be undone.
             </p>
             <div className="flex gap-3">
@@ -735,7 +745,7 @@ export default function AllUsersPage() {
               </button>
               <button
                 onClick={() => setDeleteModal({ open: false, user: null, loading: false })}
-                className="flex-1 bg-gray-300 text-gray-700 py-2 rounded-lg hover:bg-gray-400"
+                className="flex-1 bg-slate-300 text-slate-700 py-2 rounded-lg hover:bg-gray-400"
               >
                 Cancel
               </button>
@@ -749,13 +759,13 @@ export default function AllUsersPage() {
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-lg shadow-lg max-w-md w-full p-6">
             <h2 className="text-2xl font-bold mb-4">Change Status</h2>
-            <p className="text-gray-700 mb-6">
-              Current status: <strong className={statusModal.user.isActive ? "text-green-600" : "text-red-600"}>
+            <p className="text-slate-700 mb-6">
+              Current status: <strong className={statusModal.user.isActive ? "text-emerald-600" : "text-red-600"}>
                 {statusModal.user.isActive ? "Active" : "Inactive"}
               </strong>
             </p>
-            <p className="text-gray-700 mb-6">
-              Change <strong>{statusModal.user.firstName} {statusModal.user.lastName}</strong> to <strong className={statusModal.user.isActive ? "text-red-600" : "text-green-600"}>
+            <p className="text-slate-700 mb-6">
+              Change <strong>{statusModal.user.firstName} {statusModal.user.lastName}</strong> to <strong className={statusModal.user.isActive ? "text-red-600" : "text-emerald-600"}>
                 {statusModal.user.isActive ? "Inactive" : "Active"}
               </strong>?
             </p>
@@ -769,7 +779,7 @@ export default function AllUsersPage() {
               </button>
               <button
                 onClick={() => setStatusModal({ open: false, user: null, loading: false })}
-                className="flex-1 bg-gray-300 text-gray-700 py-2 rounded-lg hover:bg-gray-400"
+                className="flex-1 bg-slate-300 text-slate-700 py-2 rounded-lg hover:bg-gray-400"
               >
                 Cancel
               </button>
@@ -783,7 +793,7 @@ export default function AllUsersPage() {
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-lg shadow-lg max-w-md w-full p-6">
             <h2 className="text-2xl font-bold mb-4">Change Role</h2>
-            <p className="text-gray-700 mb-4">
+            <p className="text-slate-700 mb-4">
               Current role: <strong className="capitalize">{roleModal.user.role}</strong>
             </p>
             <div className="mb-6">
@@ -791,7 +801,7 @@ export default function AllUsersPage() {
               <select
                 value={roleModal.newRole}
                 onChange={(e) => setRoleModal({ ...roleModal, newRole: e.target.value })}
-                className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-kc-navy/20"
               >
                 <option value="">-- Select Role --</option>
                 <option value="admin">Admin</option>
@@ -808,13 +818,13 @@ export default function AllUsersPage() {
               <button
                 onClick={submitChangeRole}
                 disabled={roleModal.loading || !roleModal.newRole}
-                className="flex-1 bg-indigo-600 text-white py-2 rounded-lg hover:bg-indigo-700 disabled:opacity-50"
+                className="flex-1 bg-kc-navy text-white py-2 rounded-full hover:bg-kc-navy disabled:opacity-50 font-semibold"
               >
                 {roleModal.loading ? "Updating..." : "Update Role"}
               </button>
               <button
                 onClick={() => setRoleModal({ open: false, user: null, loading: false, newRole: "" })}
-                className="flex-1 bg-gray-300 text-gray-700 py-2 rounded-lg hover:bg-gray-400"
+                className="flex-1 bg-slate-300 text-slate-700 py-2 rounded-lg hover:bg-gray-400"
               >
                 Cancel
               </button>
@@ -833,7 +843,7 @@ export default function AllUsersPage() {
               <select
                 value={bulkRoleModal.newRole}
                 onChange={(e) => setBulkRoleModal({ ...bulkRoleModal, newRole: e.target.value })}
-                className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-kc-navy/20"
               >
                 <option value="">-- Select Role --</option>
                 <option value="admin">Admin</option>
@@ -850,13 +860,13 @@ export default function AllUsersPage() {
               <button
                 onClick={submitBulkRoleChange}
                 disabled={bulkRoleModal.loading || !bulkRoleModal.newRole}
-                className="flex-1 bg-indigo-600 text-white py-2 rounded-lg hover:bg-indigo-700 disabled:opacity-50"
+                className="flex-1 bg-kc-navy text-white py-2 rounded-full hover:bg-kc-navy disabled:opacity-50 font-semibold"
               >
                 {bulkRoleModal.loading ? "Updating..." : "Update Role"}
               </button>
               <button
                 onClick={() => setBulkRoleModal({ open: false, loading: false, newRole: "" })}
-                className="flex-1 bg-gray-300 text-gray-700 py-2 rounded-lg hover:bg-gray-400"
+                className="flex-1 bg-slate-300 text-slate-700 py-2 rounded-lg hover:bg-gray-400"
               >
                 Cancel
               </button>
@@ -869,10 +879,22 @@ export default function AllUsersPage() {
       {bulkStatusModal.open && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-lg shadow-lg max-w-md w-full p-6">
-            <h2 className="text-2xl font-bold mb-4">Change Status for {selectedUsers.size} User(s)</h2>
-            <p className="text-gray-700 mb-6">
-              Are you sure you want to toggle the status for all {selectedUsers.size} selected user(s)?
-            </p>
+            <h2 className="text-2xl font-bold mb-4">Change status for {selectedUsers.size} account(s)</h2>
+            <p className="text-slate-700 mb-3">Set every selected account to:</p>
+            <div className="mb-6 grid grid-cols-2 gap-2">
+              {[{ v: true, label: "Enabled", hint: "Can sign in" }, { v: false, label: "Disabled", hint: "Can't sign in" }].map((o) => (
+                <button
+                  key={o.label}
+                  type="button"
+                  onClick={() => setBulkActive(o.v)}
+                  aria-pressed={bulkActive === o.v}
+                  className={`rounded-xl border-2 px-3 py-2 text-left text-sm transition ${bulkActive === o.v ? "border-kc-navy bg-kc-sky/60" : "border-slate-200 hover:border-slate-300"}`}
+                >
+                  <span className="block font-semibold text-kc-ink">{o.label}</span>
+                  <span className="text-xs text-slate-500">{o.hint}</span>
+                </button>
+              ))}
+            </div>
             <div className="flex gap-3">
               <button
                 onClick={submitBulkStatusChange}
@@ -883,7 +905,7 @@ export default function AllUsersPage() {
               </button>
               <button
                 onClick={() => setBulkStatusModal({ open: false, loading: false })}
-                className="flex-1 bg-gray-300 text-gray-700 py-2 rounded-lg hover:bg-gray-400"
+                className="flex-1 bg-slate-300 text-slate-700 py-2 rounded-lg hover:bg-gray-400"
               >
                 Cancel
               </button>
@@ -897,7 +919,7 @@ export default function AllUsersPage() {
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-lg shadow-lg max-w-md w-full p-6">
             <h2 className="text-2xl font-bold mb-4 text-red-600">Delete {selectedUsers.size} User(s)</h2>
-            <p className="text-gray-700 mb-6">
+            <p className="text-slate-700 mb-6">
               Are you sure you want to delete {selectedUsers.size} user(s)? This action cannot be undone.
             </p>
             <div className="flex gap-3">
@@ -910,7 +932,7 @@ export default function AllUsersPage() {
               </button>
               <button
                 onClick={() => setBulkDeleteModal({ open: false, loading: false })}
-                className="flex-1 bg-gray-300 text-gray-700 py-2 rounded-lg hover:bg-gray-400"
+                className="flex-1 bg-slate-300 text-slate-700 py-2 rounded-lg hover:bg-gray-400"
               >
                 Cancel
               </button>

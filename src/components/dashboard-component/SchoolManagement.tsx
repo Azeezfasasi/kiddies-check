@@ -2,6 +2,7 @@
 import React, { useEffect, useState, } from "react";
 import Image from "next/image";
 import axios from "axios";
+import toast from "react-hot-toast";
 import { useAuth } from "@/context/AuthContext";
 import {
   Search,
@@ -39,12 +40,12 @@ const AddEditModal = React.memo(({
     <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
       <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-96 overflow-y-auto">
         <div className="flex items-center justify-between p-6 border-b">
-          <h2 className="text-xl font-bold text-gray-900">
+          <h2 className="text-xl font-bold text-kc-ink">
             {isEdit ? "Edit School" : "Add New School"}
           </h2>
           <button
             onClick={onClose}
-            className="text-gray-400 hover:text-gray-600"
+            className="text-slate-400 hover:text-slate-600"
           >
             <X className="w-5 h-5" />
           </button>
@@ -53,7 +54,7 @@ const AddEditModal = React.memo(({
         <div className="p-6 space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label className="block text-sm font-medium text-slate-700 mb-1">
                 School Name *
               </label>
               <input
@@ -62,13 +63,13 @@ const AddEditModal = React.memo(({
                 onChange={(e) =>
                   setFormData({ ...formData, name: e.target.value })
                 }
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-kc-navy/20"
                 placeholder="Enter school name"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label className="block text-sm font-medium text-slate-700 mb-1">
                 Email *
               </label>
               <input
@@ -77,13 +78,13 @@ const AddEditModal = React.memo(({
                 onChange={(e) =>
                   setFormData({ ...formData, email: e.target.value })
                 }
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-kc-navy/20"
                 placeholder="Enter email"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label className="block text-sm font-medium text-slate-700 mb-1">
                 Phone
               </label>
               <input
@@ -92,13 +93,13 @@ const AddEditModal = React.memo(({
                 onChange={(e) =>
                   setFormData({ ...formData, phone: e.target.value })
                 }
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-kc-navy/20"
                 placeholder="Enter phone number"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label className="block text-sm font-medium text-slate-700 mb-1">
                 Location
               </label>
               <input
@@ -107,16 +108,16 @@ const AddEditModal = React.memo(({
                 onChange={(e) =>
                   setFormData({ ...formData, location: e.target.value })
                 }
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-kc-navy/20"
                 placeholder="Enter location"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label className="block text-sm font-medium text-slate-700 mb-1">
                 School Model
               </label>
-              <select value={formData.model} onChange={(e) => setFormData({ ...formData, model: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
+              <select value={formData.model} onChange={(e) => setFormData({ ...formData, model: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-kc-navy/20 bg-white">
                 <option value="">Select model</option>
                 <option value="primary">Primary</option>
                 <option value="secondary">Secondary</option>
@@ -125,10 +126,10 @@ const AddEditModal = React.memo(({
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label className="block text-sm font-medium text-slate-700 mb-1">
                 School Type
               </label>
-              <select value={formData.schoolType} onChange={(e) => setFormData({ ...formData, schoolType: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
+              <select value={formData.schoolType} onChange={(e) => setFormData({ ...formData, schoolType: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-kc-navy/20 bg-white">
                 <option value="">Select type</option>
                 <option value="my-childs-school">My Child&apos;s School</option>
                 <option value="home-school">Home School</option>
@@ -136,8 +137,8 @@ const AddEditModal = React.memo(({
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Website <span className="text-gray-600">(Optional)</span>
+              <label className="block text-sm font-medium text-slate-700 mb-1">
+                Website <span className="text-slate-600">(Optional)</span>
               </label>
               <input
                 type="url"
@@ -145,14 +146,14 @@ const AddEditModal = React.memo(({
                 onChange={(e) =>
                   setFormData({ ...formData, website: e.target.value })
                 }
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-kc-navy/20"
                 placeholder="Enter website URL"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label className="block text-sm font-medium text-slate-700 mb-1">
               Description
             </label>
             <textarea
@@ -161,22 +162,22 @@ const AddEditModal = React.memo(({
                 setFormData({ ...formData, description: e.target.value })
               }
               rows={3}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-kc-navy/20"
               placeholder="Enter school description"
             />
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-3 p-6 border-t bg-gray-50">
+        <div className="flex items-center justify-end gap-3 p-6 border-t bg-slate-50">
           <button
             onClick={onClose}
-            className="px-4 py-2 text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"
+            className="px-4 py-2 text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50"
           >
             Cancel
           </button>
           <button
             onClick={onSubmit}
-            className="px-4 py-2 text-white bg-blue-600 rounded-md hover:bg-blue-700"
+            className="px-4 py-2 text-white bg-kc-navy rounded-full hover:bg-kc-navy font-semibold"
           >
             {isEdit ? "Update School" : "Add School"}
           </button>
@@ -198,18 +199,18 @@ const DeleteConfirmModal = React.memo(({ isOpen, onClose, onConfirm, schoolName 
           <div className="flex items-center justify-center w-12 h-12 mx-auto bg-red-100 rounded-full">
             <AlertCircle className="w-6 h-6 text-red-600" />
           </div>
-          <h3 className="mt-4 text-lg font-medium text-center text-gray-900">
+          <h3 className="mt-4 text-lg font-medium text-center text-kc-ink">
             Delete School
           </h3>
-          <p className="mt-2 text-sm text-center text-gray-500">
+          <p className="mt-2 text-sm text-center text-slate-500">
             Are you sure you want to delete &apos;{schoolName}&apos;? This action cannot
             be undone.
           </p>
         </div>
-        <div className="flex items-center justify-end gap-3 p-6 bg-gray-50 border-t rounded-b-lg">
+        <div className="flex items-center justify-end gap-3 p-6 bg-slate-50 border-t rounded-b-lg">
           <button
             onClick={onClose}
-            className="px-4 py-2 text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"
+            className="px-4 py-2 text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50"
           >
             Cancel
           </button>
@@ -238,6 +239,8 @@ export default function SchoolManagement() {
   const [schoolTypeFilter, setSchoolTypeFilter] = useState("all");
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+  const [searchInput, setSearchInput] = useState("");
   const [pageSize] = useState(10);
 
   // Modal states
@@ -280,6 +283,7 @@ export default function SchoolManagement() {
       if (response.data.success) {
         setSchools(response.data.schools);
         setTotalPages(response.data.totalPages);
+        setTotalCount(response.data.totalCount ?? response.data.schools?.length ?? 0);
       }
     } catch (err) {
       console.error("Failed to fetch schools:", err);
@@ -288,6 +292,15 @@ export default function SchoolManagement() {
       setLoading(false);
     }
   };
+
+  // Search after typing pauses, not on every keystroke
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setSearchTerm(searchInput.trim());
+      setPage(1);
+    }, 350);
+    return () => clearTimeout(t);
+  }, [searchInput]);
 
   useEffect(() => {
     if (token) {
@@ -305,6 +318,7 @@ export default function SchoolManagement() {
       });
 
       if (response.data.success) {
+        toast.success(`${formData.name || "School"} added`);
         setShowAddModal(false);
         setFormData({
           name: "",
@@ -339,6 +353,7 @@ export default function SchoolManagement() {
       );
 
       if (response.data.success) {
+        toast.success("School updated");
         setShowEditModal(false);
         setSelectedSchool(null);
         setFormData({
@@ -372,6 +387,7 @@ export default function SchoolManagement() {
       );
 
       if (response.data.success) {
+        toast.success(`${selectedSchool?.name || "School"} deleted`);
         setShowDeleteModal(false);
         setSelectedSchool(null);
         if (schools.length === 1 && page > 1) {
@@ -400,6 +416,7 @@ export default function SchoolManagement() {
       );
 
       if (response.data.success) {
+        toast.success(currentStatus ? "School deactivated" : "School activated");
         fetchSchools();
       }
     } catch (err) {
@@ -422,6 +439,7 @@ export default function SchoolManagement() {
       );
 
       if (response.data.success) {
+        toast.success(`School marked ${newStatus}`);
         fetchSchools();
       }
     } catch (err) {
@@ -447,22 +465,22 @@ export default function SchoolManagement() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 py-6 px-4 sm:px-6 lg:px-8">
+    <div>
       <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
           <div>
-            <h1 className="text-3xl font-bold text-gray-900">Manage Schools</h1>
-            <p className="mt-1 text-gray-500">
+            <h1 className="font-display text-2xl font-semibold tracking-tight text-kc-ink sm:text-3xl">Manage Schools</h1>
+            <p className="mt-1 text-slate-500">
               View, edit, add, and manage all schools
             </p>
           </div>
           <button
             onClick={() => setShowAddModal(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            className="flex items-center gap-2 px-4 py-2 bg-kc-navy text-white rounded-full hover:bg-kc-navy transition-colors font-semibold"
           >
             <Plus className="w-5 h-5" />
-            <span className="hidden sm:inline">Add School</span>
+            <span>Add school</span>
           </button>
         </div>
 
@@ -481,25 +499,24 @@ export default function SchoolManagement() {
         )}
 
         {/* add total school count */}
-        <div className="mb-4 text-sm font-bold uppercase text-blue-800">
-          Total Schools: <span className="font-medium text-gray-900">{schools.length}</span>
-        </div>
+        <p className="mb-4 text-sm text-slate-500">
+          <span className="font-semibold text-kc-ink">{totalCount.toLocaleString()}</span> school{totalCount === 1 ? "" : "s"}
+          {searchTerm || statusFilter !== "all" || approvalFilter !== "all" || schoolTypeFilter !== "all" ? " match your filters" : " in total"}
+        </p>
 
         {/* Filters and Search */}
-        <div className="bg-white rounded-lg shadow-sm border border-gray-2 p-4 sm:p-6 mb-6">
+        <div className="bg-white rounded-lg shadow-sm border border-slate-200/70 p-4 sm:p-6 mb-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             {/* Search */}
             <div className="relative">
-              <Search className="absolute left-3 top-3 w-5 h-5 text-gray-400" />
+              <Search className="absolute left-3 top-3 w-5 h-5 text-slate-400" />
               <input
                 type="text"
                 placeholder="Search schools..."
-                value={searchTerm}
-                onChange={(e) => {
-                  setSearchTerm(e.target.value);
-                  setPage(1);
-                }}
-                className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                aria-label="Search schools"
+                className="w-full pl-10 pr-4 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-kc-navy/20"
               />
             </div>
 
@@ -510,7 +527,7 @@ export default function SchoolManagement() {
                 setStatusFilter(e.target.value);
                 setPage(1);
               }}
-              className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+              className="px-4 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-kc-navy/20 bg-white"
             >
               <option value="all">All Status</option>
               <option value="true">Active</option>
@@ -524,7 +541,7 @@ export default function SchoolManagement() {
                 setApprovalFilter(e.target.value);
                 setPage(1);
               }}
-              className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+              className="px-4 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-kc-navy/20 bg-white"
             >
               <option value="all">All Approvals</option>
               <option value="pending">Pending</option>
@@ -539,7 +556,7 @@ export default function SchoolManagement() {
                 setSchoolTypeFilter(e.target.value);
                 setPage(1);
               }}
-              className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+              className="px-4 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-kc-navy/20 bg-white"
             >
               <option value="all">All School Types</option>
               <option value="my-childs-school">My Child&apos;s School</option>
@@ -555,7 +572,7 @@ export default function SchoolManagement() {
                 setSchoolTypeFilter("all");
                 setPage(1);
               }}
-              className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors col-span-1 sm:col-span-2 lg:col-span-1"
+              className="px-4 py-2 border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors col-span-1 sm:col-span-2 lg:col-span-1"
             >
               Reset Filters
             </button>
@@ -565,48 +582,48 @@ export default function SchoolManagement() {
         {/* Schools Table/Grid */}
         {loading ? (
           <div className="flex items-center justify-center h-64">
-            <Loader2 className="w-8 h-8 text-blue-600 animate-spin" />
+            <Loader2 className="w-8 h-8 text-kc-navy animate-spin" />
           </div>
         ) : schools.length === 0 ? (
           <div className="bg-white rounded-lg shadow-sm p-8 text-center">
-            <p className="text-gray-500 text-lg">No schools found</p>
+            <p className="text-slate-500 text-lg">No schools found</p>
           </div>
         ) : (
           <>
             {/* Desktop View */}
             <div className="hidden md:block bg-white rounded-lg shadow-sm overflow-hidden">
               <table className="w-full">
-                <thead className="bg-gray-50 border-b">
+                <thead className="bg-slate-50 border-b">
                   <tr>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">
                       School Name
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">
                       School Type
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">
                       Location
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">
                       Stats
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">
                       Status
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">
                       Approval
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">
                       Actions
                     </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
                   {schools.map((school) => (
-                    <tr key={school._id} className="hover:bg-gray-50">
+                    <tr key={school._id} className="hover:bg-slate-50">
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
-                          <div className="relative w-10 h-10 bg-gray-200 rounded-lg flex-shrink-0 overflow-hidden">
+                          <div className="relative w-10 h-10 bg-slate-200 rounded-lg flex-shrink-0 overflow-hidden">
                             {school.logo || school.principal?.schoolLogo ? (
                               <Image
                                 src={school.logo || school.principal?.schoolLogo}
@@ -626,25 +643,25 @@ export default function SchoolManagement() {
                               />
                             )}
                           </div>
-                          <p className="font-medium text-gray-900">{school.name}</p>
+                          <p className="font-medium text-kc-ink">{school.name}</p>
                         </div>
                       </td>
-                      <td className="px-6 py-4 text-sm text-gray-600">
+                      <td className="px-6 py-4 text-sm text-slate-600">
                         {school.schoolType === "my-childs-school"
                           ? "My Child's School"
                           : school.schoolType === "home-school"
                           ? "Home School"
                           : "—"}
                       </td>
-                      <td className="px-6 py-4 text-sm text-gray-600">
+                      <td className="px-6 py-4 text-sm text-slate-600">
                         {school.location || "—"}
                       </td>
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-4 text-sm">
-                          <span className="text-gray-600">
+                          <span className="text-slate-600">
                             <strong>{school.numberOfStudents || 0}</strong> Students
                           </span>
-                          <span className="text-gray-600">
+                          <span className="text-slate-600">
                             <strong>{school.numberOfTeachers || 0}</strong> Teachers
                           </span>
                         </div>
@@ -656,7 +673,7 @@ export default function SchoolManagement() {
                           }
                           className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-sm font-medium transition-colors ${
                             school.isActive
-                              ? "bg-green-100 text-green-800 hover:bg-green-200"
+                              ? "bg-emerald-100 text-emerald-800 hover:bg-green-200"
                               : "bg-red-100 text-red-800 hover:bg-red-200"
                           }`}
                         >
@@ -681,7 +698,7 @@ export default function SchoolManagement() {
                           }
                           className={`px-3 py-1 rounded-full text-sm font-medium border-0 cursor-pointer transition-colors ${
                             school.approvalStatus === "approved"
-                              ? "bg-green-100 text-green-800 hover:bg-green-200"
+                              ? "bg-emerald-100 text-emerald-800 hover:bg-green-200"
                               : school.approvalStatus === "rejected"
                               ? "bg-red-100 text-red-800 hover:bg-red-200"
                               : "bg-yellow-100 text-yellow-800 hover:bg-yellow-200"
@@ -696,7 +713,7 @@ export default function SchoolManagement() {
                         <div className="flex items-center gap-2">
                           <button
                             onClick={() => openEditModal(school)}
-                            className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                            className="p-2 text-kc-navy hover:bg-kc-sky/60 rounded-lg transition-colors"
                             title="Edit"
                           >
                             <Edit2 className="w-4 h-4" />
@@ -728,10 +745,10 @@ export default function SchoolManagement() {
                 >
                   <div className="flex items-start justify-between mb-3">
                     <div className="flex-1">
-                      <h3 className="font-semibold text-gray-900">
+                      <h3 className="font-semibold text-kc-ink">
                         {school.name}
                       </h3>
-                      <p className="text-sm text-gray-500 mt-1">
+                      <p className="text-sm text-slate-500 mt-1">
                         {school.email}
                       </p>
                     </div>
@@ -747,13 +764,13 @@ export default function SchoolManagement() {
                   </div>
 
                   <div className="space-y-2 mb-4 text-sm">
-                    <p className="text-gray-600">
+                    <p className="text-slate-600">
                       <strong>Location:</strong> {school.location || "—"}
                     </p>
-                    <p className="text-gray-600">
+                    <p className="text-slate-600">
                       <strong>Students:</strong> {school.numberOfStudents || 0}
                     </p>
-                    <p className="text-gray-600">
+                    <p className="text-slate-600">
                       <strong>Teachers:</strong> {school.numberOfTeachers || 0}
                     </p>
                   </div>
@@ -765,7 +782,7 @@ export default function SchoolManagement() {
                       }
                       className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium ${
                         school.isActive
-                          ? "bg-green-100 text-green-800"
+                          ? "bg-emerald-100 text-emerald-800"
                           : "bg-red-100 text-red-800"
                       }`}
                     >
@@ -778,7 +795,7 @@ export default function SchoolManagement() {
                       }
                       className={`px-2 py-1 rounded text-xs font-medium border-0 cursor-pointer ${
                         school.approvalStatus === "approved"
-                          ? "bg-green-100 text-green-800"
+                          ? "bg-emerald-100 text-emerald-800"
                           : school.approvalStatus === "rejected"
                           ? "bg-red-100 text-red-800"
                           : "bg-yellow-100 text-yellow-800"
@@ -792,7 +809,7 @@ export default function SchoolManagement() {
 
                   <button
                     onClick={() => openEditModal(school)}
-                    className="w-full px-3 py-2 text-sm text-blue-600 border border-blue-200 rounded-lg hover:bg-blue-50 transition-colors flex items-center justify-center gap-2"
+                    className="w-full px-3 py-2 text-sm text-kc-navy border border-kc-navy/20 rounded-lg hover:bg-kc-sky/60 transition-colors flex items-center justify-center gap-2"
                   >
                     <Edit2 className="w-4 h-4" />
                     Edit School
@@ -803,14 +820,14 @@ export default function SchoolManagement() {
 
             {/* Pagination */}
             <div className="mt-6 flex items-center justify-between">
-              <p className="text-sm text-gray-600">
+              <p className="text-sm text-slate-600">
                 Page {page} of {totalPages}
               </p>
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setPage(Math.max(1, page - 1))}
                   disabled={page === 1}
-                  className="p-2 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="p-2 border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <ChevronLeft className="w-5 h-5" />
                 </button>
@@ -818,7 +835,7 @@ export default function SchoolManagement() {
                 <button
                   onClick={() => setPage(Math.min(totalPages, page + 1))}
                   disabled={page === totalPages}
-                  className="p-2 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="p-2 border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <ChevronRight className="w-5 h-5" />
                 </button>

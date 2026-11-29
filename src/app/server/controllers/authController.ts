@@ -636,6 +636,10 @@ export const createUserByAdmin = async (req) => {
       password,
       role,
       isEmailVerified: true, // Admin-created users are auto-verified
+      // ...and don't wait in the registration approval queue
+      approvalStatus: "approved",
+      approvedAt: new Date(),
+      approvedBy: req.user.id,
       createdBy: req.user.id,
     });
     await user.save();
@@ -1236,6 +1240,14 @@ export const updateUserById = async (req, userId) => {
 export const changeUserRole = async (req, userId) => {
   try {
     await connectDB();
+    // Acting on your own account here would lock you out of the admin tools
+    if (req.user?.id && String(req.user.id) === String(userId)) {
+      return NextResponse.json(
+        { success: false, message: "You can't change the role of your own account. Ask another administrator." },
+        { status: 400 }
+      );
+    }
+
 
     const adminId = req.user?.id;
     const body = await req.json();
@@ -1289,6 +1301,14 @@ export const changeUserRole = async (req, userId) => {
 export const toggleUserStatus = async (req, userId) => {
   try {
     await connectDB();
+    // Acting on your own account here would lock you out of the admin tools
+    if (req.user?.id && String(req.user.id) === String(userId)) {
+      return NextResponse.json(
+        { success: false, message: "You can't change the status of your own account. Ask another administrator." },
+        { status: 400 }
+      );
+    }
+
 
     const adminId = req.user?.id;
     let isActive;
@@ -1426,6 +1446,14 @@ export const adminResetPassword = async (req, userId) => {
 export const deleteUser = async (req, userId) => {
   try {
     await connectDB();
+    // Acting on your own account here would lock you out of the admin tools
+    if (req.user?.id && String(req.user.id) === String(userId)) {
+      return NextResponse.json(
+        { success: false, message: "You can't delete your own account. Ask another administrator." },
+        { status: 400 }
+      );
+    }
+
 
     const adminId = req.user?.id;
 

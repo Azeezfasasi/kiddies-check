@@ -7,11 +7,10 @@ import { withFeature } from '@/utils/roles';
 
 function generateClientPassword(length = 12) {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%";
-  let password = "";
-  for (let i = 0; i < length; i++) {
-    password += chars[Math.floor(Math.random() * chars.length)];
-  }
-  return password;
+  // Cryptographically secure randomness; Math.random is predictable
+  const bytes = new Uint32Array(length);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (n) => chars[n % chars.length]).join("");
 }
 
 export default function ChangeUserPassword() {
@@ -95,7 +94,7 @@ export default function ChangeUserPassword() {
   };
 
   const copyPassword = (value) => {
-    navigator.clipboard.writeText(value);
+    navigator.clipboard.writeText(value).catch(() => {});
   };
 
   const handleSubmit = async (e) => {
@@ -137,9 +136,9 @@ export default function ChangeUserPassword() {
 
   return (
     <ProtectedRoute allowedRoles={withFeature(["admin"], 'users')}>
-      <div className="w-[360px] md:w-full md:max-w-2xl p-4 md:p-6 bg-white rounded-xl shadow-lg">
-        <h1 className="text-[20px] md:text-2xl font-bold mb-1">Change User Password</h1>
-        <p className="text-sm text-gray-600 mb-6">
+      <div className="mx-auto max-w-2xl rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm sm:p-6">
+        <h1 className="font-display text-2xl font-semibold tracking-tight text-kc-ink sm:text-3xl">Change User Password</h1>
+        <p className="text-sm text-slate-600 mb-6">
           Find a user, set or generate a new password, and they&apos;ll be emailed the new password automatically.
         </p>
 
@@ -151,17 +150,17 @@ export default function ChangeUserPassword() {
               value={searchTerm}
               onChange={(e) => handleSearchChange(e.target.value)}
               placeholder="Start typing a name or email..."
-              className="w-full border px-3 py-2 rounded-lg outline-none border-gray-400 focus:ring-2 focus:ring-blue-500 text-[14px] md:text-base"
+              className="w-full border px-3 py-2 rounded-lg outline-none border-gray-400 focus:ring-2 focus:ring-kc-navy/20 text-[14px] md:text-base"
               autoFocus
             />
 
-            <div className="mt-3 border border-gray-200 rounded-lg divide-y min-h-[40px]">
+            <div className="mt-3 border border-slate-200 rounded-lg divide-y min-h-[40px]">
               {searching ? (
-                <div className="p-3 text-sm text-gray-500">Searching...</div>
+                <div className="p-3 text-sm text-slate-500">Searching...</div>
               ) : searchTerm.trim().length > 0 && searchTerm.trim().length < 2 ? (
-                <div className="p-3 text-sm text-gray-400">Keep typing to search…</div>
+                <div className="p-3 text-sm text-slate-400">Keep typing to search…</div>
               ) : searchResults.length === 0 ? (
-                <div className="p-3 text-sm text-gray-400">
+                <div className="p-3 text-sm text-slate-400">
                   {searchTerm ? "No users found." : "Results will appear here."}
                 </div>
               ) : (
@@ -170,15 +169,15 @@ export default function ChangeUserPassword() {
                     key={user._id}
                     type="button"
                     onClick={() => selectUser(user)}
-                    className="w-full text-left p-3 hover:bg-blue-50 flex items-center justify-between gap-3"
+                    className="w-full text-left p-3 hover:bg-kc-sky/60 flex items-center justify-between gap-3"
                   >
                     <div>
-                      <div className="font-medium text-sm text-gray-900">
+                      <div className="font-medium text-sm text-kc-ink">
                         {user.firstName} {user.lastName}
                       </div>
-                      <div className="text-xs text-gray-500">{user.email}</div>
+                      <div className="text-xs text-slate-500">{user.email}</div>
                     </div>
-                    <span className="text-xs capitalize bg-gray-100 text-gray-700 px-2 py-1 rounded">
+                    <span className="text-xs capitalize bg-slate-100 text-slate-700 px-2 py-1 rounded">
                       {user.role}
                     </span>
                   </button>
@@ -188,20 +187,20 @@ export default function ChangeUserPassword() {
           </div>
         ) : (
           <>
-            <div className="mb-6 p-4 bg-blue-50 border border-blue-200 rounded-lg flex items-center justify-between gap-3">
+            <div className="mb-6 p-4 bg-kc-sky/60 border border-kc-navy/20 rounded-lg flex items-center justify-between gap-3">
               <div>
-                <div className="font-semibold text-gray-900">
+                <div className="font-semibold text-kc-ink">
                   {selectedUser.firstName} {selectedUser.lastName}
                 </div>
-                <div className="text-sm text-gray-600">{selectedUser.email}</div>
-                <span className="inline-block mt-1 text-xs capitalize bg-white border border-blue-200 text-blue-700 px-2 py-0.5 rounded">
+                <div className="text-sm text-slate-600">{selectedUser.email}</div>
+                <span className="inline-block mt-1 text-xs capitalize bg-white border border-kc-navy/20 text-kc-navy px-2 py-0.5 rounded">
                   {selectedUser.role}
                 </span>
               </div>
               <button
                 type="button"
                 onClick={clearSelection}
-                className="text-sm text-blue-700 hover:underline shrink-0"
+                className="text-sm text-kc-navy hover:underline shrink-0"
               >
                 Change user
               </button>
@@ -217,12 +216,12 @@ export default function ChangeUserPassword() {
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       placeholder="Leave blank to auto-generate a secure password"
-                      className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-blue-500 pr-16"
+                      className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-kc-navy/20 pr-16"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-gray-500 hover:text-gray-700"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-slate-500 hover:text-slate-700"
                     >
                       {showPassword ? "Hide" : "Show"}
                     </button>
@@ -230,12 +229,12 @@ export default function ChangeUserPassword() {
                   <button
                     type="button"
                     onClick={handleGeneratePassword}
-                    className="px-3 py-2 bg-gray-100 border border-gray-300 rounded-lg text-sm font-medium hover:bg-gray-200 whitespace-nowrap"
+                    className="px-3 py-2 bg-slate-100 border border-slate-200 rounded-lg text-sm font-medium hover:bg-slate-200 whitespace-nowrap"
                   >
                     Generate
                   </button>
                 </div>
-                <p className="text-xs text-gray-500 mt-1">
+                <p className="text-xs text-slate-500 mt-1">
                   At least 6 characters. The user will be emailed this password and should change it after logging in.
                 </p>
               </div>
@@ -247,7 +246,7 @@ export default function ChangeUserPassword() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700 disabled:opacity-50 font-medium"
+                className="w-full bg-kc-navy text-white py-2 rounded-full hover:bg-kc-navy disabled:opacity-50 font-medium"
               >
                 {submitting ? "Updating..." : "Change Password & Email User"}
               </button>
@@ -257,7 +256,7 @@ export default function ChangeUserPassword() {
               <div
                 className={`mt-4 p-4 rounded-lg border text-sm ${
                   result.emailSent
-                    ? "bg-green-50 border-green-300 text-green-800"
+                    ? "bg-emerald-50 border-emerald-300 text-emerald-800"
                     : "bg-yellow-50 border-yellow-300 text-yellow-800"
                 }`}
               >
@@ -268,13 +267,13 @@ export default function ChangeUserPassword() {
                   </p>
                 )}
                 <div className="flex items-center gap-2 mt-2">
-                  <code className="px-2 py-1 bg-white border rounded font-mono text-gray-900">
+                  <code className="px-2 py-1 bg-white border rounded font-mono text-kc-ink">
                     {result.temporaryPassword}
                   </code>
                   <button
                     type="button"
                     onClick={() => copyPassword(result.temporaryPassword)}
-                    className="text-xs px-2 py-1 bg-white border rounded hover:bg-gray-50"
+                    className="text-xs px-2 py-1 bg-white border rounded hover:bg-slate-50"
                   >
                     Copy
                   </button>
