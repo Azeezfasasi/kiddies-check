@@ -92,3 +92,13 @@ body.hide-message-ticker .message-ticker {
   pointer-events: none;
   height: 0;
 }
+
+/* Site header menus (landing redesign) */
+@keyframes kc-slide-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
+@keyframes kc-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes kc-drop { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: no-preference) {
+  .kc-anim-slide-in { animation: kc-slide-in 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .kc-anim-fade { animation: kc-fade 0.25s ease-out both; }
+  .kc-anim-drop { animation: kc-drop 0.18s ease-out both; }
+}

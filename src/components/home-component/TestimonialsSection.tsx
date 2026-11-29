@@ -1,32 +1,19 @@
 'use client';
 
-import { Star, Loader } from "lucide-react";
+import { Quote, Star } from "lucide-react";
 import { useEffect, useState } from "react";
+import SectionHeading from "./landing/SectionHeading";
+import Reveal from "./landing/Reveal";
 
-const DEFAULT_TESTIMONIALS = [
-  {
-    id: 1,
-    name: "John Adewale",
-    position: "CEO, EduTech Solutions",
-    message:
-      "Kiddies Check provided exceptional educational management services that transformed our training programs. Their expertise and dedication are unmatched in the industry.",
-    rating: 5,
-  },
-  {
-    id: 2,
-    name: "Maria Okafor",
-    position: "Director, Future Leaders Academy",
-    message:
-      "The team at Kiddies Check is professional, innovative, and truly cares about the success of their clients. They helped us design a curriculum that has significantly improved our students' outcomes.",
-    rating: 5,
-  },
-  {
-    id: 3,
-    name: "Engr. David Uche",
-    position: "MD, Rise Schools Group",
-    message:
-      "Kiddies Check has been instrumental in transforming our educational approach. Their tailored solutions have significantly enhanced our students' learning experiences.",    rating: 5,  },
-];
+const AVATAR_TINTS = ["bg-kc-navy", "bg-kc-leaf", "bg-kc-coral", "bg-amber-600"];
+
+const initials = (name: string) =>
+  String(name || "")
+    .split(/\s+/)
+    .filter((w) => w && !/^(engr|dr|mr|mrs|ms|prof)\.?$/i.test(w))
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join("");
 
 export default function TestimonialsSection() {
   const [testimonials, setTestimonials] = useState([]);
@@ -37,84 +24,49 @@ export default function TestimonialsSection() {
       try {
         const response = await fetch('/api/testimonials');
         const data = await response.json();
-
         if (data.success && data.testimonials) {
-          const sortedTestimonials = [...data.testimonials].sort((a, b) => (a.order || 0) - (b.order || 0));
-          setTestimonials(sortedTestimonials);
+          setTestimonials([...data.testimonials].sort((a, b) => (a.order || 0) - (b.order || 0)));
         }
       } catch (error) {
         console.error('Failed to fetch testimonials:', error);
-        setTestimonials(DEFAULT_TESTIMONIALS);
       } finally {
         setLoading(false);
       }
     };
-
     fetchTestimonials();
   }, []);
 
-  if (loading) {
-    return (
-      <section className="bg-gray-50 py-16">
-        <div className="container mx-auto px-6 lg:px-20 flex items-center justify-center min-h-64">
-          <Loader className="w-8 h-8 animate-spin text-blue-900" />
-        </div>
-      </section>
-    );
-  }
+  if (loading || testimonials.length === 0) return null;
 
   return (
-    <section className="bg-gray-50 py-16">
-      <div className="container mx-auto px-6 lg:px-20">
-        {/* Section Header */}
-        <div className="text-center mb-12">
-          <h2 className="text-3xl sm:text-4xl font-bold text-gray-800 mb-4">
-            What Our Clients Say
-          </h2>
-          <p className="text-gray-600 max-w-2xl mx-auto">
-            Hear from some of our satisfied clients who have trusted Kiddies Check.
-          </p>
-        </div>
+    <section className="bg-kc-cream py-16 sm:py-24">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <SectionHeading eyebrow="Kind words" title="What people say about KiddiesCheck" />
 
-        {/* Testimonials Grid */}
-        <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
-          {testimonials.map((testimonial) => (
-            <div
-              key={testimonial._id || testimonial.id}
-              className="bg-white p-8 rounded-xl shadow-md hover:shadow-lg transition"
-            >
-              {/* Stars */}
-              <div className="flex gap-1 text-yellow-500 mb-4">
-                {[...Array(testimonial.rating || 5)].map((_, i) => (
-                  <Star key={i} size={18} fill="currentColor" />
-                ))}
-              </div>
-
-              {/* Message */}
-              <p className="text-gray-600 mb-6 italic">
-                “{testimonial.message}”
-              </p>
-
-              {/* Author */}
-              <div>
-                <h4 className="text-lg font-semibold text-gray-800">
-                  {testimonial.name}
-                </h4>
-                <p className="text-sm text-gray-500">{testimonial.position}</p>
-              </div>
-            </div>
+        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {testimonials.map((t, i) => (
+            <Reveal key={t._id || t.id} delay={(i % 3) * 110}>
+              <figure className="group relative flex h-full flex-col rounded-3xl bg-white p-7 shadow-sm ring-1 ring-slate-100 transition duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-kc-navy/10">
+                <Quote className="absolute right-6 top-6 h-10 w-10 text-kc-sand transition-colors group-hover:text-kc-sun/50" aria-hidden="true" />
+                <div className="flex gap-0.5 text-kc-sun" aria-label={`${t.rating || 5} out of 5 stars`}>
+                  {[...Array(t.rating || 5)].map((_, s) => (
+                    <Star key={s} className="h-4 w-4" fill="currentColor" aria-hidden="true" />
+                  ))}
+                </div>
+                <blockquote className="mt-4 flex-1 leading-relaxed text-slate-700">“{t.message}”</blockquote>
+                <figcaption className="mt-6 flex items-center gap-3 border-t border-slate-100 pt-5">
+                  <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white ${AVATAR_TINTS[i % AVATAR_TINTS.length]}`} aria-hidden="true">
+                    {initials(t.name)}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block font-semibold text-kc-ink">{t.name}</span>
+                    {t.position && <span className="block truncate text-sm text-slate-500">{t.position}</span>}
+                  </span>
+                </figcaption>
+              </figure>
+            </Reveal>
           ))}
         </div>
-
-        {/* CTA */}
-        {/* <div className="text-center mt-12">
-          <a
-            href="/contact-us"
-            className="inline-block bg-blue-900 text-white px-8 py-3 rounded-lg shadow hover:bg-blue-800 transition"
-          >
-            Work With Us
-          </a>
-        </div> */}
       </div>
     </section>
   );
