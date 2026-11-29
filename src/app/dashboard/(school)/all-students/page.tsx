@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Edit2, Trash2, Loader, Users, Eye, UserPlus, MessageSquare, QrCode, CreditCard, BookOpen, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { BookOpen, CreditCard, Edit2, Eye, GraduationCap, MessageSquare, Plus, QrCode, School, Trash2, UserPlus, Users } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuth } from "@/context/AuthContext";
 import StudentModal from "@/app/components/StudentModal";
@@ -13,817 +13,408 @@ import StudentFeedbackPanel from "@/app/components/StudentFeedbackPanel";
 import QRCodeDisplay from "@/app/components/QRCodeDisplay";
 import AccessCard from "@/app/components/AccessCard";
 import NotebookUploadModal from "@/app/components/NotebookUploadModal";
+import { ActionMenu, btn, ConfirmDialog, EmptyState, inputClass, LoadingBlock, PageHeader, Pager, SearchInput, StatTile } from "@/components/dashboard-ui";
+
+const PAGE_SIZE = 10;
+const AVATAR_TINTS = ["bg-kc-sky text-kc-navy", "bg-emerald-50 text-emerald-700", "bg-amber-50 text-amber-700", "bg-violet-50 text-violet-700", "bg-rose-50 text-rose-700"];
+
+const fullName = (p?: { firstName?: string; lastName?: string } | null) => [p?.firstName, p?.lastName].filter(Boolean).join(" ");
+const initials = (p?: { firstName?: string; lastName?: string } | null) => `${p?.firstName?.[0] || ""}${p?.lastName?.[0] || ""}`.toUpperCase() || "?";
+const schoolTypeLabel = (t?: string) => (t === "my-childs-school" ? "School" : t === "home-school" ? "Home school" : "");
+
+const calculateAge = (dob?: string) => {
+  if (!dob) return null;
+  const birth = new Date(dob);
+  const today = new Date();
+  let age = today.getFullYear() - birth.getFullYear();
+  const m = today.getMonth() - birth.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--;
+  return age >= 0 ? age : null;
+};
+
+type Modal =
+  | { kind: "edit"; student: any }
+  | { kind: "add" }
+  | { kind: "details"; student: any }
+  | { kind: "parent-assign"; student: any }
+  | { kind: "parent-profile"; parentId: string }
+  | { kind: "feedback"; student: any }
+  | { kind: "qr"; student: any }
+  | { kind: "card"; student: any }
+  | { kind: "notebook"; student: any }
+  | { kind: "delete"; student: any }
+  | null;
 
 export default function AllStudentsPage() {
   const router = useRouter();
   const { isAdmin, isSchoolLeader, isLearningSpecialist } = useAuth();
+  const canManage = isAdmin || isSchoolLeader || isLearningSpecialist;
+
   const [students, setStudents] = useState([]);
   const [classes, setClasses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeSchoolId, setActiveSchoolId] = useState("");
   const [userId, setUserId] = useState("");
-  const [showModal, setShowModal] = useState(false);
-  const [editingStudent, setEditingStudent] = useState(null);
-  const [deleteConfirm, setDeleteConfirm] = useState(null);
-  const [selectedClass, setSelectedClass] = useState("all");
-  const [showDetailsModal, setShowDetailsModal] = useState(false);
-  const [selectedStudentId, setSelectedStudentId] = useState(null);
-  const [showParentAssignmentModal, setShowParentAssignmentModal] = useState(false);
-  const [studentForParentAssignment, setStudentForParentAssignment] = useState(null);
-  const [showParentProfileModal, setShowParentProfileModal] = useState(false);
-  const [selectedParentId, setSelectedParentId] = useState(null);
-  const [showFeedbackPanel, setShowFeedbackPanel] = useState(false);
-  const [selectedStudentForFeedback, setSelectedStudentForFeedback] = useState(null);
-  const [showQRModal, setShowQRModal] = useState(false);
-  const [selectedStudentForQR, setSelectedStudentForQR] = useState(null);
-  const [showAccessCardModal, setShowAccessCardModal] = useState(false);
-  const [selectedStudentForAccessCard, setSelectedStudentForAccessCard] = useState(null);
   const [schoolName, setSchoolName] = useState("");
-  const [showNotebookModal, setShowNotebookModal] = useState(false);
-  const [selectedStudentForNotebook, setSelectedStudentForNotebook] = useState(null);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage] = useState(10);
+  const [noSchool, setNoSchool] = useState(false);
+  const [selectedClass, setSelectedClass] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const [modal, setModal] = useState<Modal>(null);
+  const [deleting, setDeleting] = useState(false);
 
-  useEffect(() => {
-    // Try activeSchoolId first (for admins who switched schools), fall back to schoolId
-    const schoolId = localStorage.getItem("activeSchoolId") || localStorage.getItem("schoolId");
-    const userId = localStorage.getItem("userId");
-    const token = localStorage.getItem("token");
-    const schoolName = localStorage.getItem("schoolName") || "School Name";
-
-    if (!token || !schoolId || !userId) {
-      router.push("/login");
-      return;
-    }
-
-    setActiveSchoolId(schoolId);
-    setUserId(userId);
-    setSchoolName(schoolName);
-    fetchData(schoolId, userId);
-  }, [router]);
-
-  const fetchData = async (schoolId, userId) => {
+  const fetchData = useCallback(async (schoolId: string) => {
     try {
       setLoading(true);
-      
-      // Fetch classes
-      const classRes = await fetch(`/api/teacher/classes?schoolId=${schoolId}`, {
-        headers: { "x-user-id": userId },
-      });
-      if (classRes.ok) {
-        const classData = await classRes.json();
-        setClasses(classData.classes || []);
-      }
-
-      // Fetch students
-      const studentRes = await fetch(`/api/teacher/students?schoolId=${schoolId}`, {
-        headers: { "x-user-id": userId },
-      });
-
-      if (!studentRes.ok) {
-        throw new Error("Failed to fetch students");
-      }
-
-      const studentData = await studentRes.json();
-      setStudents(studentData.data || []);
+      const [classRes, studentRes] = await Promise.all([
+        fetch(`/api/teacher/classes?schoolId=${schoolId}`),
+        fetch(`/api/teacher/students?schoolId=${schoolId}`),
+      ]);
+      if (classRes.ok) setClasses((await classRes.json()).classes || []);
+      if (!studentRes.ok) throw new Error("Failed to fetch students");
+      setStudents((await studentRes.json()).data || []);
     } catch (error) {
       console.error("Error fetching data:", error);
-      toast.error("Failed to load data");
+      toast.error("Failed to load students");
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const handleAddStudent = () => {
-    setEditingStudent(null);
-    setShowModal(true);
-  };
+  useEffect(() => {
+    if (!localStorage.getItem("token")) {
+      router.push("/login");
+      return;
+    }
+    const schoolId = localStorage.getItem("activeSchoolId") || localStorage.getItem("schoolId");
+    setUserId(localStorage.getItem("userId") || "");
+    setSchoolName(localStorage.getItem("schoolName") || "");
+    if (!schoolId) {
+      setNoSchool(true);
+      setLoading(false);
+      return;
+    }
+    setActiveSchoolId(schoolId);
+    fetchData(schoolId);
+  }, [router, fetchData]);
 
-  const handleEditStudent = (studentData) => {
-    setEditingStudent(studentData);
-    setShowModal(true);
-  };
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return students.filter((s) => {
+      if (selectedClass !== "all" && s.class?._id !== selectedClass) return false;
+      if (!q) return true;
+      const age = calculateAge(s.dateOfBirth);
+      return [fullName(s), s.enrollmentNo, schoolTypeLabel(s.schoolType), fullName(s.parent), age != null ? String(age) : ""]
+        .filter(Boolean)
+        .some((v) => v.toLowerCase().includes(q));
+    });
+  }, [students, selectedClass, searchQuery]);
 
-  const handleDeleteStudent = async (studentId) => {
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const visible = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const withoutParent = students.filter((s) => !s.parent).length;
+
+  const actionsFor = (student) =>
+    [
+      { label: "Upload notebook", icon: BookOpen, onClick: () => setModal({ kind: "notebook", student }) },
+      { label: "Access card", icon: CreditCard, onClick: () => setModal({ kind: "card", student }) },
+      ...(canManage
+        ? [
+            { label: "Attendance QR code", icon: QrCode, onClick: () => setModal({ kind: "qr", student }) },
+            { label: student.parent ? "Change parent" : "Assign parent", icon: UserPlus, onClick: () => setModal({ kind: "parent-assign", student }) },
+            { label: "Edit student", icon: Edit2, onClick: () => setModal({ kind: "edit", student }) },
+            { label: "Delete student", icon: Trash2, onClick: () => setModal({ kind: "delete", student }), danger: true },
+          ]
+        : []),
+    ];
+
+  const handleDelete = async (student) => {
+    setDeleting(true);
     try {
-      const response = await fetch(
-        `/api/teacher/students/${studentId}?schoolId=${activeSchoolId}`,
-        {
-          method: "DELETE",
-          headers: { "x-user-id": userId },
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error("Failed to delete student");
-      }
-
-      setStudents(students.filter((s) => s._id !== studentId));
-      toast.success("Student deleted successfully");
-      setDeleteConfirm(null);
+      const response = await fetch(`/api/teacher/students/${student._id}?schoolId=${activeSchoolId}`, { method: "DELETE" });
+      if (!response.ok) throw new Error("Failed to delete student");
+      setStudents((list) => list.filter((s) => s._id !== student._id));
+      toast.success(`${fullName(student)} deleted`);
+      setModal(null);
     } catch (error) {
       console.error("Error deleting student:", error);
       toast.error("Failed to delete student");
+    } finally {
+      setDeleting(false);
     }
   };
 
-  const handleStudentSaved = () => {
-    setShowModal(false);
-    fetchData(activeSchoolId, userId);
-  };
-
-  const handleViewStudent = (studentId) => {
-    setSelectedStudentId(studentId);
-    setShowDetailsModal(true);
-  };
-
-  const handleOpenParentAssignment = (student) => {
-    setStudentForParentAssignment(student);
-    setShowParentAssignmentModal(true);
-  };
-
-  const handleParentAssigned = () => {
-    setShowParentAssignmentModal(false);
-    setStudentForParentAssignment(null);
-    fetchData(activeSchoolId, userId);
-  };
-
-  const calculateAge = (dob) => {
-    if (!dob) return null;
-    const birthDate = new Date(dob);
-    const today = new Date();
-    let age = today.getFullYear() - birthDate.getFullYear();
-    const monthDiff = today.getMonth() - birthDate.getMonth();
-    if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
-      age--;
-    }
-    return age;
-  };
-
-  // Filter by class first
-  let filteredStudents = selectedClass === "all" 
-    ? students 
-    : students.filter(s => s.class?._id === selectedClass);
-
-  // Then filter by search query
-  if (searchQuery.trim()) {
-    const query = searchQuery.toLowerCase();
-    filteredStudents = filteredStudents.filter(student => {
-      const fullName = `${student.firstName} ${student.lastName}`.toLowerCase();
-      const enrollmentNo = (student.enrollmentNo || "").toLowerCase();
-      const schoolType = (student.schoolType || "").toLowerCase().replace('my-childs-school', 'my childs school').replace('home-school', 'home school');
-      const age = calculateAge(student.dateOfBirth);
-      const ageStr = age ? age.toString() : "";
-
-      return (
-        fullName.includes(query) ||
-        enrollmentNo.includes(query) ||
-        schoolType.includes(query) ||
-        ageStr.includes(query)
-      );
-    });
-  }
-
-  // Pagination calculations
-  const totalPages = Math.ceil(filteredStudents.length / itemsPerPage);
-  const startIndex = (currentPage - 1) * itemsPerPage;
-  const endIndex = startIndex + itemsPerPage;
-  const paginatedStudents = filteredStudents.slice(startIndex, endIndex);
-
-  // Reset to page 1 when filtering changes
-  const handleClassChange = (e) => {
-    setSelectedClass(e.target.value);
-    setCurrentPage(1);
-  };
-
-  const handlePreviousPage = () => {
-    setCurrentPage((prev) => Math.max(prev - 1, 1));
-  };
-
-  const handleNextPage = () => {
-    setCurrentPage((prev) => Math.min(prev + 1, totalPages));
-  };
-
-  const handlePageClick = (page) => {
-    setCurrentPage(page);
-  };
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="flex flex-col items-center gap-4">
-          <Loader className="w-8 h-8 text-blue-600 animate-spin" />
-          <p className="text-gray-600">Loading students...</p>
-        </div>
-      </div>
+  const ParentCell = ({ student }) =>
+    student.parent ? (
+      <button
+        type="button"
+        onClick={() => setModal({ kind: "parent-profile", parentId: student.parent._id })}
+        className="flex min-w-0 items-center gap-2 rounded-lg p-1 text-left transition hover:bg-emerald-50"
+      >
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[11px] font-semibold text-emerald-800">{initials(student.parent)}</span>
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-medium text-emerald-800">{fullName(student.parent)}</span>
+          {student.parent.email && <span className="block truncate text-xs text-slate-500">{student.parent.email}</span>}
+        </span>
+      </button>
+    ) : canManage ? (
+      <button type="button" onClick={() => setModal({ kind: "parent-assign", student })} className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 transition hover:bg-amber-100">
+        <UserPlus className="h-3.5 w-3.5" aria-hidden="true" /> Assign parent
+      </button>
+    ) : (
+      <span className="text-sm text-slate-400">Not linked</span>
     );
-  }
+
+  if (loading) return <LoadingBlock label="Loading students…" />;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-2 sm:p-4 md:p-6">
-      <div className="max-w-7xl mx-auto">
-        {/* Header */}
-        <div className="flex flex-col gap-2 sm:gap-3 md:gap-4 mb-4 sm:mb-6 md:mb-8 md:flex-row md:justify-between md:items-center">
-          <div className="min-w-0">
-            <h1 className="text-xl sm:text-2xl md:text-3xl font-bold text-gray-800">Students Management</h1>
-            <p className="text-xs sm:text-sm md:text-base text-gray-600 mt-1 md:mt-2">Manage student information across all classes</p>
-          </div>
-
-          {(isAdmin || isSchoolLeader || isLearningSpecialist) && (
-          <button
-            onClick={handleAddStudent}
-            className="flex justify-center items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-3 md:px-6 py-2 md:py-3 rounded-lg font-semibold transition-colors shadow-md hover:shadow-lg text-xs md:text-base whitespace-nowrap flex-shrink-0"
-          >
-            <Plus className="w-4 md:w-5 h-4 md:h-5" />
-            <span className="hidden sm:inline">Add Student</span>
-            <span className="sm:hidden">Add</span>
-          </button>
-          )}
-        </div>
-
-        {/* Filter by Class */}
-        <div className="mb-3 sm:mb-4 md:mb-6">
-          <label className="block text-xs md:text-sm font-semibold text-gray-700 mb-1.5 md:mb-2">Filter by Class</label>
-          <select
-            value={selectedClass}
-            onChange={handleClassChange}
-            className="w-full px-3 md:px-4 py-2.5 md:py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs md:text-base bg-white cursor-pointer hover:border-gray-400 transition-colors"
-          >
-            <option value="all">All Classes</option>
-            {classes.map((cls) => (
-              <option key={cls._id} value={cls._id}>
-                {cls.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* Search Bar */}
-        <div className="mb-3 sm:mb-4 md:mb-6">
-          <label className="block text-xs md:text-sm font-semibold text-gray-700 mb-1.5 md:mb-2">Search Students</label>
-          <div className="relative">
-            <input
-              type="text"
-              placeholder="Search by name, enrollment no., school type, or age..."
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setCurrentPage(1);
-              }}
-              className="w-full px-4 md:px-4 py-2.5 md:py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs md:text-base bg-white hover:border-gray-400 transition-colors"
-            />
-            {searchQuery && (
-              <button
-                onClick={() => {
-                  setSearchQuery("");
-                  setCurrentPage(1);
-                }}
-                className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Students Table/Cards */}
-        {filteredStudents.length === 0 ? (
-          <div className="bg-white rounded-lg shadow-md p-4 sm:p-8 md:p-12 text-center">
-            <Users className="w-10 h-10 sm:w-12 sm:h-12 md:w-16 md:h-16 text-gray-300 mx-auto mb-2 sm:mb-3 md:mb-4" />
-            <h2 className="text-base sm:text-lg md:text-xl font-semibold text-gray-700 mb-1 sm:mb-2">No students found</h2>
-            <p className="text-xs sm:text-sm md:text-base text-gray-600 mb-3 sm:mb-4 md:mb-6">Add your first student to get started</p>
-            {(isAdmin || isSchoolLeader || isLearningSpecialist) && (
-            <button
-              onClick={handleAddStudent}
-              className="bg-blue-600 hover:bg-blue-700 text-white px-3 sm:px-4 md:px-6 py-2 md:py-3 rounded-lg inline-flex items-center gap-2 transition-colors text-xs sm:text-sm md:text-base"
-            >
-              <Plus className="w-4 h-4" />
-              Add Student
+    <div className="mx-auto max-w-7xl">
+      <PageHeader
+        eyebrow="Academics"
+        title="Students"
+        subtitle="Every student at your school, with their class and parent"
+        actions={
+          canManage && !noSchool ? (
+            <button type="button" onClick={() => setModal({ kind: "add" })} className={btn.primary}>
+              <Plus className="h-4 w-4" aria-hidden="true" /> Add student
             </button>
-            )}
+          ) : null
+        }
+      />
+
+      {noSchool ? (
+        <EmptyState icon={School} title="Choose a school first" text="Pick a school with the school switcher at the top of the page to see its students." />
+      ) : students.length === 0 ? (
+        <EmptyState
+          icon={Users}
+          title="No students yet"
+          text="Add your first student, then link them to a class and a parent."
+          action={
+            canManage ? (
+              <button type="button" onClick={() => setModal({ kind: "add" })} className={btn.primary}>
+                <Plus className="h-4 w-4" aria-hidden="true" /> Add student
+              </button>
+            ) : null
+          }
+        />
+      ) : (
+        <>
+          <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+            <StatTile icon={Users} label="Students" value={students.length} tone="navy" index={0} />
+            <StatTile icon={GraduationCap} label="Classes" value={classes.length} tone="violet" index={1} />
+            <StatTile icon={UserPlus} label="Without a linked parent" value={withoutParent} tone={withoutParent ? "sun" : "slate"} index={2} />
           </div>
-        ) : (
-          <>
-            {/* Desktop Table View */}
-            <div className="hidden md:block bg-white rounded-lg shadow-md overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead className="bg-gray-50 border-b">
+
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row">
+            <SearchInput
+              value={searchQuery}
+              onChange={(v) => {
+                setSearchQuery(v);
+                setPage(1);
+              }}
+              placeholder="Search by name, enrolment number, parent or age"
+              label="Search students"
+            />
+            <select
+              aria-label="Filter by class"
+              value={selectedClass}
+              onChange={(e) => {
+                setSelectedClass(e.target.value);
+                setPage(1);
+              }}
+              className={`${inputClass} sm:w-56`}
+            >
+              <option value="all">All classes</option>
+              {classes.map((cls) => (
+                <option key={cls._id} value={cls._id}>
+                  {cls.name}
+                  {cls.section ? ` ${cls.section}` : ""}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {filtered.length === 0 ? (
+            <EmptyState
+              icon={Users}
+              title="No students match"
+              text="Try a different search or class."
+              action={
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setSelectedClass("all");
+                  }}
+                  className={btn.secondary}
+                >
+                  Clear filters
+                </button>
+              }
+            />
+          ) : (
+            <>
+              {/* Desktop table */}
+              <div className="hidden overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-sm md:block">
+                <table className="w-full text-left">
+                  <thead className="border-b border-slate-100 bg-slate-50/70 text-xs font-semibold uppercase tracking-wide text-slate-500">
                     <tr>
-                      <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700">Name</th>
-                      <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700">Class</th>
-                      <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700">School Type</th>
-                      <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700">Parent</th>
-                      <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700">Enrollment</th>
-                      <th className="px-6 py-3 text-right text-sm font-semibold text-gray-700">Actions</th>
+                      <th scope="col" className="px-5 py-3">Student</th>
+                      <th scope="col" className="px-5 py-3">Class</th>
+                      <th scope="col" className="px-5 py-3">Parent</th>
+                      <th scope="col" className="px-5 py-3">Enrolment</th>
+                      <th scope="col" className="px-5 py-3 text-right"><span className="sr-only">Actions</span></th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y">
-                    {paginatedStudents.map((student) => (
-                      <tr key={student._id} className="hover:bg-gray-50 transition-colors">
-                        <td className="px-6 py-4">
-                          <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center text-white font-bold text-sm">
-                              {student.firstName.charAt(0)}{student.lastName.charAt(0)}
+                  <tbody className="divide-y divide-slate-100">
+                    {visible.map((student, i) => {
+                      const age = calculateAge(student.dateOfBirth);
+                      return (
+                        <tr key={student._id} className="transition-colors hover:bg-kc-cream/50">
+                          <td className="px-5 py-3">
+                            <button type="button" onClick={() => setModal({ kind: "details", student })} className="flex items-center gap-3 text-left">
+                              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${AVATAR_TINTS[i % AVATAR_TINTS.length]}`}>{initials(student)}</span>
+                              <span className="min-w-0">
+                                <span className="block font-semibold text-kc-ink hover:text-kc-navy hover:underline">{fullName(student)}</span>
+                                <span className="block text-xs capitalize text-slate-500">
+                                  {[student.gender, age != null && `${age} yrs`, schoolTypeLabel(student.schoolType)].filter(Boolean).join(" · ") || "—"}
+                                </span>
+                              </span>
+                            </button>
+                          </td>
+                          <td className="px-5 py-3">
+                            {student.class?.name ? (
+                              <span className="rounded-full bg-kc-sky px-2.5 py-1 text-xs font-medium text-kc-navy">{student.class.name}</span>
+                            ) : (
+                              <span className="text-sm text-slate-400">No class</span>
+                            )}
+                          </td>
+                          <td className="max-w-[15rem] px-5 py-3">
+                            <ParentCell student={student} />
+                          </td>
+                          <td className="px-5 py-3 text-sm text-slate-600">{student.enrollmentNo || "—"}</td>
+                          <td className="px-5 py-3">
+                            <div className="flex items-center justify-end gap-1">
+                              <button type="button" onClick={() => setModal({ kind: "details", student })} className={btn.icon} title="View profile" aria-label={`View ${fullName(student)}`}>
+                                <Eye className="h-4 w-4" />
+                              </button>
+                              <button type="button" onClick={() => setModal({ kind: "feedback", student })} className={btn.icon} title="Feedback" aria-label={`Feedback for ${fullName(student)}`}>
+                                <MessageSquare className="h-4 w-4" />
+                              </button>
+                              <ActionMenu label={`More actions for ${fullName(student)}`} items={actionsFor(student)} />
                             </div>
-                            <div>
-                              <p className="font-semibold text-gray-800">
-                                {student.firstName} {student.lastName}
-                              </p>
-                              <p className="text-xs text-gray-500">{student.gender || "N/A"}</p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-6 py-4">
-                          <span className="text-gray-800">{student.class?.name || "N/A"}</span>
-                        </td>
-                        <td className="px-6 py-4">
-                          <span className="text-gray-600 text-sm">
-                            {student.schoolType 
-                              ? (student.schoolType === 'my-childs-school' ? "My Child's School" : "Home School")
-                              : "N/A"
-                            }
-                          </span>
-                        </td>
-                        <td className="px-6 py-4">
-                          {student.parent ? (
-                            <button
-                              onClick={() => {
-                                setSelectedParentId(student.parent._id);
-                                setShowParentProfileModal(true);
-                              }}
-                              className="flex items-center gap-2 hover:bg-green-50 rounded-lg p-1 transition-colors"
-                            >
-                              <div className="w-6 h-6 bg-gradient-to-br from-green-400 to-green-600 rounded-full flex items-center justify-center text-white font-bold text-xs flex-shrink-0">
-                                {student.parent.firstName.charAt(0)}{student.parent.lastName.charAt(0)}
-                              </div>
-                              <div className="text-sm text-left">
-                                <p className="font-medium text-green-700 hover:underline cursor-pointer">{student.parent.firstName} {student.parent.lastName}</p>
-                                <p className="text-xs text-gray-500">{student.parent.email}</p>
-                              </div>
-                            </button>
-                          ) : (
-                            <span className="text-gray-400 text-sm italic">Not assigned</span>
-                          )}
-                        </td>
-                        <td className="px-6 py-4">
-                          <span className="text-gray-600 text-sm">{student.enrollmentNo || "—"}</span>
-                        </td>
-                        <td className="px-6 py-4 text-right">
-                          <div className="flex justify-end gap-2">
-                            <button
-                              onClick={() => {
-                                setSelectedStudentForAccessCard(student);
-                                setShowAccessCardModal(true);
-                              }}
-                              className="text-amber-600 hover:text-amber-800 transition-colors p-1"
-                              title="View Access Card"
-                            >
-                              <CreditCard className="w-4 h-4" />
-                            </button>
-                            {(isAdmin || isSchoolLeader || isLearningSpecialist) && (
-                            <button
-                              onClick={() => {
-                                setSelectedStudentForQR(student);
-                                setShowQRModal(true);
-                              }}
-                              className="text-indigo-600 hover:text-indigo-800 transition-colors p-1"
-                              title="Show QR Code"
-                            >
-                              <QrCode className="w-4 h-4" />
-                            </button>
-                            )}
-                            <button
-                              onClick={() => handleViewStudent(student._id)}
-                              className="text-green-600 hover:text-green-800 transition-colors p-1"
-                              title="View Details"
-                            >
-                              <Eye className="w-4 h-4" />
-                            </button>
-                            <button
-                              onClick={() => {
-                                setSelectedStudentForFeedback(student);
-                                setShowFeedbackPanel(true);
-                              }}
-                              className="text-blue-600 hover:text-blue-800 transition-colors p-1"
-                              title="View Feedback"
-                            >
-                              <MessageSquare className="w-4 h-4" />
-                            </button>
-                            <button
-                              onClick={() => {
-                                setSelectedStudentForNotebook(student);
-                                setShowNotebookModal(true);
-                              }}
-                              className="text-amber-600 hover:text-amber-800 transition-colors p-1"
-                              title="Upload Notebook Images"
-                            >
-                              <BookOpen className="w-4 h-4" />
-                            </button>
-                            {(isAdmin || isSchoolLeader || isLearningSpecialist) && (
-                            <button
-                              onClick={() => handleOpenParentAssignment(student)}
-                              className="text-purple-600 hover:text-purple-800 transition-colors p-1"
-                              title="Assign Parent"
-                            >
-                              <UserPlus className="w-4 h-4" />
-                            </button>
-                            )}
-                            {(isAdmin || isSchoolLeader || isLearningSpecialist) && (
-                            <button
-                              onClick={() => handleEditStudent(student)}
-                              className="text-blue-600 hover:text-blue-800 transition-colors p-1"
-                            >
-                              <Edit2 className="w-4 h-4" />
-                            </button>
-                            )}
-                            {(isAdmin || isSchoolLeader || isLearningSpecialist) && (
-                            <button
-                              onClick={() => setDeleteConfirm(student._id)}
-                              className="text-red-600 hover:text-red-800 transition-colors p-1"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
-            </div>
 
-            {/* Mobile Card View */}
-            <div className="md:hidden space-y-3 sm:space-y-4">
-              {paginatedStudents.map((student) => (
-                <div key={student._id} className="bg-white rounded-lg shadow-md p-3 sm:p-4 space-y-3">
-                  {/* Student Info */}
-                  <div className="flex items-start gap-3">
-                    <div className="w-10 h-10 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center text-white font-bold text-sm flex-shrink-0">
-                      {student.firstName.charAt(0)}{student.lastName.charAt(0)}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-gray-800 text-sm">
-                        {student.firstName} {student.lastName}
-                      </p>
-                      <p className="text-xs text-gray-500">{student.gender || "N/A"}</p>
-                      {student.email && (
-                        <p className="text-xs text-gray-600 mt-1 break-all">{student.email}</p>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Details Grid */}
-                  <div className="grid grid-cols-2 gap-2 sm:gap-3 text-xs">
-                    <div className="bg-gray-50 p-2 rounded">
-                      <p className="text-gray-500 font-medium mb-0.5">Class</p>
-                      <p className="text-gray-800 font-medium">{student.class?.name || "N/A"}</p>
-                    </div>
-                    <div className="bg-gray-50 p-2 rounded">
-                      <p className="text-gray-500 font-medium mb-0.5">Phone</p>
-                      <p className="text-gray-600">{student.phone || "—"}</p>
-                    </div>
-                    <div className="bg-gray-50 p-2 rounded">
-                      <p className="text-gray-500 font-medium mb-0.5">Enrollment</p>
-                      <p className="text-gray-600 font-medium">{student.enrollmentNo || "—"}</p>
-                    </div>
-                    <div className="bg-gray-50 p-2 rounded">
-                      <p className="text-gray-500 font-medium mb-0.5">Parent</p>
-                      {student.parent ? (
-                        <p className="text-gray-800 font-medium truncate">
-                          {student.parent.firstName} {student.parent.lastName}
+              {/* Mobile cards */}
+              <ul className="space-y-3 md:hidden">
+                {visible.map((student, i) => (
+                  <li key={student._id} className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
+                    <div className="flex items-start gap-3">
+                      <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${AVATAR_TINTS[i % AVATAR_TINTS.length]}`}>{initials(student)}</span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-semibold text-kc-ink">{fullName(student)}</p>
+                        <p className="text-xs text-slate-500">
+                          {[student.class?.name || "No class", student.enrollmentNo].filter(Boolean).join(" · ")}
                         </p>
-                      ) : (
-                        <p className="text-gray-400 italic text-xs">Not assigned</p>
-                      )}
+                      </div>
+                      <ActionMenu label={`More actions for ${fullName(student)}`} items={actionsFor(student)} />
                     </div>
-                  </div>
-
-                  {/* Actions - Two rows */}
-                  <div className="space-y-2 pt-2 border-t border-gray-200">
-                    {/* First Row - Primary Actions */}
-                    <div className="grid grid-cols-4 gap-2">
-                      <button
-                        onClick={() => {
-                          setSelectedStudentForAccessCard(student);
-                          setShowAccessCardModal(true);
-                        }}
-                        className="flex flex-col items-center justify-center gap-1 bg-amber-50 hover:bg-amber-100 text-amber-600 py-2 rounded-lg transition-colors text-xs font-medium"
-                        title="View Access Card"
-                      >
-                        <CreditCard className="w-4 h-4" />
-                        <span>Card</span>
+                    <div className="mt-3 rounded-xl bg-kc-cream/60 px-2 py-1.5">
+                      <ParentCell student={student} />
+                    </div>
+                    <div className="mt-3 grid grid-cols-2 gap-2">
+                      <button type="button" onClick={() => setModal({ kind: "details", student })} className={btn.secondary}>
+                        <Eye className="h-4 w-4" aria-hidden="true" /> Profile
                       </button>
-                      {(isAdmin || isSchoolLeader || isLearningSpecialist) && (
-                      <button
-                        onClick={() => {
-                          setSelectedStudentForQR(student);
-                          setShowQRModal(true);
-                        }}
-                        className="flex flex-col items-center justify-center gap-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 py-2 rounded-lg transition-colors text-xs font-medium"
-                        title="Show QR Code"
-                      >
-                        <QrCode className="w-4 h-4" />
-                        <span>QR</span>
-                      </button>
-                      )}
-                      <button
-                        onClick={() => handleViewStudent(student._id)}
-                        className="flex flex-col items-center justify-center gap-1 bg-green-50 hover:bg-green-100 text-green-600 py-2 rounded-lg transition-colors text-xs font-medium"
-                        title="View Details"
-                      >
-                        <Eye className="w-4 h-4" />
-                        <span>View</span>
-                      </button>
-                      <button
-                        onClick={() => {
-                          setSelectedStudentForFeedback(student);
-                          setShowFeedbackPanel(true);
-                        }}
-                        className="flex flex-col items-center justify-center gap-1 bg-blue-50 hover:bg-blue-100 text-blue-600 py-2 rounded-lg transition-colors text-xs font-medium"
-                        title="View Feedback"
-                      >
-                        <MessageSquare className="w-4 h-4" />
-                        <span>Feedback</span>
+                      <button type="button" onClick={() => setModal({ kind: "feedback", student })} className={btn.secondary}>
+                        <MessageSquare className="h-4 w-4" aria-hidden="true" /> Feedback
                       </button>
                     </div>
+                  </li>
+                ))}
+              </ul>
 
-                    {/* Second Row - Secondary Actions */}
-                    <div className="grid grid-cols-4 gap-2">
-                      <button
-                        onClick={() => {
-                          setSelectedStudentForNotebook(student);
-                          setShowNotebookModal(true);
-                        }}
-                        className="flex flex-col items-center justify-center gap-1 bg-amber-50 hover:bg-amber-100 text-amber-600 py-2 rounded-lg transition-colors text-xs font-medium"
-                        title="Upload Notebook Images"
-                      >
-                        <BookOpen className="w-4 h-4" />
-                        <span>Notebook</span>
-                      </button>
-                      {(isAdmin || isSchoolLeader || isLearningSpecialist) && (
-                      <button
-                        onClick={() => handleOpenParentAssignment(student)}
-                        className="flex flex-col items-center justify-center gap-1 bg-purple-50 hover:bg-purple-100 text-purple-600 py-2 rounded-lg transition-colors text-xs font-medium"
-                        title="Assign Parent"
-                      >
-                        <UserPlus className="w-4 h-4" />
-                        <span>Parent</span>
-                      </button>
-                      )}
-                      {(isAdmin || isSchoolLeader || isLearningSpecialist) && (
-                      <button
-                        onClick={() => handleEditStudent(student)}
-                        className="flex flex-col items-center justify-center gap-1 bg-blue-50 hover:bg-blue-100 text-blue-600 py-2 rounded-lg transition-colors text-xs font-medium"
-                        title="Edit Student"
-                      >
-                        <Edit2 className="w-4 h-4" />
-                        <span>Edit</span>
-                      </button>
-                      )}
-                      {(isAdmin || isSchoolLeader || isLearningSpecialist) && (
-                      <button
-                        onClick={() => setDeleteConfirm(student._id)}
-                        className="flex flex-col items-center justify-center gap-1 bg-red-50 hover:bg-red-100 text-red-600 py-2 rounded-lg transition-colors text-xs font-medium"
-                        title="Delete Student"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                        <span>Delete</span>
-                      </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
+              <Pager page={currentPage} pageSize={PAGE_SIZE} total={filtered.length} onPage={setPage} noun="students" />
+            </>
+          )}
+        </>
+      )}
 
-            {/* Pagination Controls */}
-            <div className="mt-6 md:mt-8 flex flex-col gap-3 md:gap-4 bg-white rounded-lg shadow-md p-3 sm:p-4 md:p-6">
-              <div className="text-xs sm:text-sm md:text-base text-gray-600 text-center md:text-left">
-                Showing <span className="font-semibold">{startIndex + 1}</span> to <span className="font-semibold">{Math.min(endIndex, filteredStudents.length)}</span> of <span className="font-semibold">{filteredStudents.length}</span> students
-              </div>
-
-              <div className="flex items-center justify-center md:justify-end gap-1 sm:gap-2 md:gap-4 flex-wrap">
-                <button
-                  onClick={handlePreviousPage}
-                  disabled={currentPage === 1}
-                  className="flex items-center justify-center gap-1 px-2 sm:px-3 md:px-4 py-1.5 sm:py-2 bg-gray-200 hover:bg-gray-300 disabled:bg-gray-100 disabled:cursor-not-allowed text-gray-800 rounded-lg font-medium transition-colors text-xs sm:text-sm md:text-base"
-                  title="Previous page"
-                >
-                  <ChevronLeft className="w-3 sm:w-4 h-3 sm:h-4" />
-                  <span className="hidden sm:inline">Prev</span>
-                </button>
-
-                {/* Page Numbers - Show all on desktop, simplified on mobile */}
-                <div className="flex gap-0.5 sm:gap-1 md:gap-2">
-                  {totalPages <= 5 ? (
-                    // Show all pages if 5 or fewer
-                    Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
-                      <button
-                        key={page}
-                        onClick={() => handlePageClick(page)}
-                        className={`px-2 sm:px-3 md:px-4 py-1.5 sm:py-2 rounded-lg font-medium transition-colors text-xs sm:text-sm md:text-base ${
-                          currentPage === page
-                            ? "bg-blue-600 text-white"
-                            : "bg-gray-200 hover:bg-gray-300 text-gray-800"
-                        }`}
-                      >
-                        {page}
-                      </button>
-                    ))
-                  ) : (
-                    // Show smart pagination for many pages
-                    <>
-                      {currentPage > 2 && (
-                        <>
-                          <button
-                            onClick={() => handlePageClick(1)}
-                            className="px-2 sm:px-3 md:px-4 py-1.5 sm:py-2 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded-lg font-medium transition-colors text-xs sm:text-sm md:text-base"
-                          >
-                            1
-                          </button>
-                          {currentPage > 3 && <span className="px-1 py-1.5 text-gray-600">...</span>}
-                        </>
-                      )}
-                      {Array.from({ length: 3 }, (_, i) => currentPage - 1 + i)
-                        .filter((page) => page > 0 && page <= totalPages)
-                        .map((page) => (
-                          <button
-                            key={page}
-                            onClick={() => handlePageClick(page)}
-                            className={`px-2 sm:px-3 md:px-4 py-1.5 sm:py-2 rounded-lg font-medium transition-colors text-xs sm:text-sm md:text-base ${
-                              currentPage === page
-                                ? "bg-blue-600 text-white"
-                                : "bg-gray-200 hover:bg-gray-300 text-gray-800"
-                            }`}
-                          >
-                            {page}
-                          </button>
-                        ))}
-                      {currentPage < totalPages - 1 && (
-                        <>
-                          {currentPage < totalPages - 2 && <span className="px-1 py-1.5 text-gray-600">...</span>}
-                          <button
-                            onClick={() => handlePageClick(totalPages)}
-                            className="px-2 sm:px-3 md:px-4 py-1.5 sm:py-2 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded-lg font-medium transition-colors text-xs sm:text-sm md:text-base"
-                          >
-                            {totalPages}
-                          </button>
-                        </>
-                      )}
-                    </>
-                  )}
-                </div>
-
-                <button
-                  onClick={handleNextPage}
-                  disabled={currentPage === totalPages}
-                  className="flex items-center justify-center gap-1 px-2 sm:px-3 md:px-4 py-1.5 sm:py-2 bg-gray-200 hover:bg-gray-300 disabled:bg-gray-100 disabled:cursor-not-allowed text-gray-800 rounded-lg font-medium transition-colors text-xs sm:text-sm md:text-base"
-                  title="Next page"
-                >
-                  <span className="hidden sm:inline">Next</span>
-                  <ChevronRight className="w-3 sm:w-4 h-3 sm:h-4" />
-                </button>
-              </div>
-            </div>
-          </>
-        )}
-      </div>
-
-      {/* Add/Edit Modal */}
-      {showModal && (
+      {/* Modals */}
+      {(modal?.kind === "add" || modal?.kind === "edit") && (
         <StudentModal
-          studentData={editingStudent}
+          studentData={modal.kind === "edit" ? modal.student : null}
           schoolId={activeSchoolId}
           userId={userId}
           classes={classes}
-          onClose={() => setShowModal(false)}
-          onSave={handleStudentSaved}
+          onClose={() => setModal(null)}
+          onSave={() => {
+            setModal(null);
+            fetchData(activeSchoolId);
+          }}
         />
       )}
-
-      {/* Student Details Modal */}
-      {showDetailsModal && selectedStudentId && (
-        <StudentDetailsModal
-          studentId={selectedStudentId}
-          schoolId={activeSchoolId}
-          userId={userId}
-          onClose={() => setShowDetailsModal(false)}
-        />
+      {modal?.kind === "details" && (
+        <StudentDetailsModal studentId={modal.student._id} schoolId={activeSchoolId} userId={userId} onClose={() => setModal(null)} />
       )}
-
-      {/* Parent Assignment Modal */}
-      {showParentAssignmentModal && studentForParentAssignment && (
+      {modal?.kind === "parent-assign" && (
         <ParentAssignmentModal
-          studentData={studentForParentAssignment}
+          studentData={modal.student}
           schoolId={activeSchoolId}
           userId={userId}
-          onClose={() => setShowParentAssignmentModal(false)}
-          onAssign={handleParentAssigned}
-        />
-      )}
-
-      {/* Parent Profile Modal */}
-      {showParentProfileModal && selectedParentId && (
-        <ParentProfileModal
-          parentId={selectedParentId}
-          onClose={() => {
-            setShowParentProfileModal(false);
-            setSelectedParentId(null);
+          onClose={() => setModal(null)}
+          onAssign={() => {
+            setModal(null);
+            fetchData(activeSchoolId);
           }}
         />
       )}
-
-      {/* Student Feedback Panel */}
-      {showFeedbackPanel && selectedStudentForFeedback && (
-        <StudentFeedbackPanel
-          studentId={selectedStudentForFeedback._id}
-          studentName={`${selectedStudentForFeedback.firstName} ${selectedStudentForFeedback.lastName}`}
-          schoolId={activeSchoolId}
-          userId={userId}
-          onClose={() => {
-            setShowFeedbackPanel(false);
-            setSelectedStudentForFeedback(null);
-          }}
-        />
+      {modal?.kind === "parent-profile" && <ParentProfileModal parentId={modal.parentId} onClose={() => setModal(null)} />}
+      {modal?.kind === "feedback" && (
+        <StudentFeedbackPanel studentId={modal.student._id} studentName={fullName(modal.student)} schoolId={activeSchoolId} userId={userId} onClose={() => setModal(null)} />
       )}
-
-      {/* QR Code Display Modal */}
-      {showQRModal && selectedStudentForQR && (
-        <QRCodeDisplay
-          studentId={selectedStudentForQR._id}
-          schoolId={activeSchoolId}
-          userId={userId}
-          studentName={`${selectedStudentForQR.firstName} ${selectedStudentForQR.lastName}`}
-          onClose={() => {
-            setShowQRModal(false);
-            setSelectedStudentForQR(null);
-          }}
-        />
+      {modal?.kind === "qr" && (
+        <QRCodeDisplay studentId={modal.student._id} schoolId={activeSchoolId} userId={userId} studentName={fullName(modal.student)} onClose={() => setModal(null)} />
       )}
-
-      {/* Access Card Modal */}
-      {showAccessCardModal && selectedStudentForAccessCard && (
+      {modal?.kind === "card" && (
         <AccessCard
           student={{
-            ...selectedStudentForAccessCard,
-            name: `${selectedStudentForAccessCard.firstName} ${selectedStudentForAccessCard.lastName}`,
-            className: selectedStudentForAccessCard.class?.name,
-            gradeLevel: selectedStudentForAccessCard.gradeLevel || selectedStudentForAccessCard.class?.name,
+            ...modal.student,
+            name: fullName(modal.student),
+            className: modal.student.class?.name,
+            gradeLevel: modal.student.gradeLevel || modal.student.class?.name,
           }}
-          schoolName={schoolName}
+          schoolName={schoolName || "School"}
           schoolId={activeSchoolId}
           userId={userId}
-          onClose={() => {
-            setShowAccessCardModal(false);
-            setSelectedStudentForAccessCard(null);
-          }}
+          onClose={() => setModal(null)}
         />
       )}
-
-      {/* Notebook Upload Modal */}
-      {showNotebookModal && selectedStudentForNotebook && (
+      {modal?.kind === "notebook" && (
         <NotebookUploadModal
-          studentId={selectedStudentForNotebook._id}
-          studentName={`${selectedStudentForNotebook.firstName} ${selectedStudentForNotebook.lastName}`}
+          studentId={modal.student._id}
+          studentName={fullName(modal.student)}
           schoolId={activeSchoolId}
           userId={userId}
-          onClose={() => {
-            setShowNotebookModal(false);
-            setSelectedStudentForNotebook(null);
-          }}
-          onUploadSuccess={() => {
-            // Optionally refresh student data
-          }}
+          onClose={() => setModal(null)}
+          onUploadSuccess={() => {}}
         />
       )}
-
-      {/* Delete Confirmation Modal */}
-      {deleteConfirm && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-lg p-6 sm:p-8 max-w-sm w-full">
-            <h2 className="text-lg sm:text-xl font-bold text-gray-800 mb-4">Confirm Delete</h2>
-            <p className="text-sm sm:text-base text-gray-600 mb-6">
-              Are you sure you want to delete this student? This action cannot be undone.
-            </p>
-            <div className="flex gap-3 sm:gap-4">
-              <button
-                onClick={() => setDeleteConfirm(null)}
-                className="flex-1 px-4 py-2 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded-lg font-medium transition-colors text-sm sm:text-base"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => handleDeleteStudent(deleteConfirm)}
-                className="flex-1 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium transition-colors text-sm sm:text-base"
-              >
-                Delete
-              </button>
-            </div>
-          </div>
-        </div>
+      {modal?.kind === "delete" && (
+        <ConfirmDialog
+          title={`Delete ${fullName(modal.student)}?`}
+          message="The student will be removed from class lists. An administrator can restore them from Deleted Students."
+          busy={deleting}
+          onConfirm={() => handleDelete(modal.student)}
+          onCancel={() => setModal(null)}
+        />
       )}
     </div>
   );

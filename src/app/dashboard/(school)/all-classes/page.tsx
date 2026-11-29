@@ -1,289 +1,320 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Edit2, Trash2, AlertCircle, Loader } from "lucide-react";
+import { BookOpen, Edit2, Layers, Plus, School, Trash2, UserRound, Users } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuth } from "@/context/AuthContext";
 import ClassModal from "@/app/components/ClassModal";
 import ClassStudentsList from "@/app/components/ClassStudentsList";
 import StudentDetailsModal from "@/app/components/StudentDetailsModal";
+import { btn, ConfirmDialog, EmptyState, LoadingBlock, PageHeader, SearchInput, StatTile } from "@/components/dashboard-ui";
+
+const LEVEL_TINT: Record<string, string> = {
+  nursery: "from-amber-400 to-orange-400",
+  primary: "from-kc-navy to-[#2a78d6]",
+  secondary: "from-violet-600 to-indigo-500",
+};
+
+const titleCase = (s?: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : "");
+const teacherName = (t?: { firstName?: string; lastName?: string } | null) =>
+  [t?.firstName, t?.lastName].filter(Boolean).join(" ") || "Not assigned";
 
 export default function AllClassesPage() {
   const router = useRouter();
   const { isAdmin, isSchoolLeader, isLearningSpecialist, isTeacher } = useAuth();
+  const canManage = isAdmin || isSchoolLeader || isLearningSpecialist;
+
   const [classes, setClasses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeSchoolId, setActiveSchoolId] = useState("");
   const [userId, setUserId] = useState("");
+  const [noSchool, setNoSchool] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [editingClass, setEditingClass] = useState(null);
-  const [deleteConfirm, setDeleteConfirm] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [selectedStudentId, setSelectedStudentId] = useState(null);
+  const [query, setQuery] = useState("");
+  const [level, setLevel] = useState("all");
+  const [studentCounts, setStudentCounts] = useState<Record<string, number> | null>(null);
+  const [openSubjects, setOpenSubjects] = useState<Set<string>>(new Set());
 
-  useEffect(() => {
-    // Try activeSchoolId first (for admins who switched schools), fall back to schoolId
-    const schoolId = localStorage.getItem("activeSchoolId") || localStorage.getItem("schoolId");
-    const userId = localStorage.getItem("userId");
-    const token = localStorage.getItem("token");
-
-    if (!token || !schoolId || !userId) {
-      router.push("/login");
-      return;
-    }
-
-    setActiveSchoolId(schoolId);
-    setUserId(userId);
-    fetchClasses(schoolId, userId);
-  }, [router]);
-
-  const fetchClasses = async (schoolId, userId) => {
+  const fetchClasses = useCallback(async (schoolId: string) => {
     try {
       setLoading(true);
-      const response = await fetch(
-        `/api/teacher/classes?schoolId=${schoolId}`,
-        {
-          headers: {
-            "x-user-id": userId,
-          },
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error("Failed to fetch classes");
-      }
-
+      const [response, studentRes] = await Promise.all([
+        fetch(`/api/teacher/classes?schoolId=${schoolId}`),
+        fetch(`/api/teacher/students?schoolId=${schoolId}`),
+      ]);
+      if (!response.ok) throw new Error("Failed to fetch classes");
       const data = await response.json();
       setClasses(data.classes || []);
+      // The stored per-class count isn't kept up to date, so count the actual students
+      if (studentRes.ok) {
+        const counts: Record<string, number> = {};
+        ((await studentRes.json()).data || []).forEach((st) => {
+          const id = st.class?._id || st.class;
+          if (id) counts[id] = (counts[id] || 0) + 1;
+        });
+        setStudentCounts(counts);
+      }
     } catch (error) {
       console.error("Error fetching classes:", error);
       toast.error("Failed to load classes");
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const handleAddClass = () => {
-    setEditingClass(null);
-    setShowModal(true);
-  };
+  useEffect(() => {
+    const token = localStorage.getItem("token");
+    if (!token) {
+      router.push("/login");
+      return;
+    }
+    // Admins who switched schools use activeSchoolId; everyone else has schoolId
+    const schoolId = localStorage.getItem("activeSchoolId") || localStorage.getItem("schoolId");
+    setUserId(localStorage.getItem("userId") || "");
+    if (!schoolId) {
+      setNoSchool(true);
+      setLoading(false);
+      return;
+    }
+    setActiveSchoolId(schoolId);
+    fetchClasses(schoolId);
+  }, [router, fetchClasses]);
 
-  const handleEditClass = (classData) => {
-    setEditingClass(classData);
-    setShowModal(true);
-  };
+  const levels = useMemo(() => Array.from(new Set(classes.map((c) => c.level).filter(Boolean))), [classes]);
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return classes.filter(
+      (c) =>
+        (level === "all" || c.level === level) &&
+        (!q ||
+          [c.name, c.section, teacherName(c.classTeacher), ...(c.subjects || []).map((s) => s.name)]
+            .filter(Boolean)
+            .some((v) => String(v).toLowerCase().includes(q)))
+    );
+  }, [classes, query, level]);
 
-  const handleDeleteClass = async (classId) => {
+  const countFor = useCallback((c) => (studentCounts ? studentCounts[c._id] || 0 : c.numberOfStudents || 0), [studentCounts]);
+  const totals = useMemo(
+    () => ({
+      classes: classes.length,
+      students: classes.reduce((n, c) => n + countFor(c), 0),
+      unassigned: classes.filter((c) => !c.classTeacher).length,
+    }),
+    [classes, countFor]
+  );
+
+  const handleDeleteClass = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      const response = await fetch(
-        `/api/teacher/classes/${classId}?schoolId=${activeSchoolId}`,
-        {
-          method: "DELETE",
-          headers: {
-            "x-user-id": userId,
-          },
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error("Failed to delete class");
-      }
-
-      setClasses(classes.filter((c) => c._id !== classId));
-      toast.success("Class deleted successfully");
-      setDeleteConfirm(null);
+      const response = await fetch(`/api/teacher/classes/${deleteTarget._id}?schoolId=${activeSchoolId}`, { method: "DELETE" });
+      if (!response.ok) throw new Error("Failed to delete class");
+      setClasses((list) => list.filter((c) => c._id !== deleteTarget._id));
+      toast.success(`${deleteTarget.name} deleted`);
+      setDeleteTarget(null);
     } catch (error) {
       console.error("Error deleting class:", error);
       toast.error("Failed to delete class");
+    } finally {
+      setDeleting(false);
     }
   };
 
-  const handleClassSaved = () => {
-    setShowModal(false);
-    fetchClasses(activeSchoolId, userId);
-  };
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="flex flex-col items-center gap-4">
-          <Loader className="w-8 h-8 text-blue-600 animate-spin" />
-          <p className="text-gray-600">Loading classes...</p>
-        </div>
-      </div>
-    );
-  }
+  if (loading) return <LoadingBlock label="Loading classes…" />;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-0 md:p-6">
-      <div className="max-w-7xl mx-auto">
-        {/* Header */}
-        <div className="flex flex-col md:flex-row md:justify-between md:items-center gap-3 md:gap-0 mb-8">
-          <div>
-            <h1 className="text-2xl md:text-3xl font-bold text-gray-800">Classes Management</h1>
-            <p className="text-gray-600 mt-2">
-              {isTeacher ? "Classes you are assigned to teach" : "Manage and organize your school classes"}
-            </p>
-          </div>
-          {(isAdmin || isSchoolLeader || isLearningSpecialist) && (
+    <div className="mx-auto max-w-7xl">
+      <PageHeader
+        eyebrow="Academics"
+        title="Classes"
+        subtitle={isTeacher ? "The classes you teach, with their students and subjects" : "Organise your school's classes, teachers and subjects"}
+        actions={
+          canManage && !noSchool ? (
             <button
-              onClick={handleAddClass}
-              className="flex justify-center items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-lg font-semibold transition-colors shadow-md hover:shadow-lg"
+              type="button"
+              onClick={() => {
+                setEditingClass(null);
+                setShowModal(true);
+              }}
+              className={btn.primary}
             >
-              <Plus className="w-5 h-5" />
-              Add Class
+              <Plus className="h-4 w-4" aria-hidden="true" /> Add class
             </button>
-          )}
-        </div>
+          ) : null
+        }
+      />
 
-        {/* Classes Grid */}
-        {classes.length === 0 ? (
-          <div className="bg-white rounded-lg shadow-md p-12 text-center">
-            <AlertCircle className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-            <h2 className="text-xl font-semibold text-gray-700 mb-2">
-              {isTeacher ? "No classes assigned yet" : "No classes yet"}
-            </h2>
-            <p className="text-gray-600 mb-6">
-              {isTeacher
-                ? "You haven't been assigned to any classes. Contact your school admin to get assigned."
-                : "Create your first class to get started"}
-            </p>
-            {(isAdmin || isSchoolLeader || isLearningSpecialist) && (
+      {noSchool ? (
+        <EmptyState icon={School} title="Choose a school first" text="Pick a school with the school switcher at the top of the page to see its classes." />
+      ) : classes.length === 0 ? (
+        <EmptyState
+          icon={Layers}
+          title={isTeacher ? "No classes assigned yet" : "No classes yet"}
+          text={isTeacher ? "You haven't been assigned to a class. Your school leader can assign you from Class Assignment." : "Create your first class to start adding students and subjects."}
+          action={
+            canManage ? (
               <button
-                onClick={handleAddClass}
-                className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-lg inline-flex items-center gap-2 transition-colors"
+                type="button"
+                onClick={() => {
+                  setEditingClass(null);
+                  setShowModal(true);
+                }}
+                className={btn.primary}
               >
-                <Plus className="w-5 h-5" />
-                Create Class
+                <Plus className="h-4 w-4" aria-hidden="true" /> Create class
               </button>
+            ) : null
+          }
+        />
+      ) : (
+        <>
+          <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+            <StatTile icon={Layers} label="Classes" value={totals.classes} tone="navy" index={0} />
+            <StatTile icon={Users} label="Students" value={totals.students} tone="leaf" index={1} />
+            <StatTile icon={UserRound} label="Without a class teacher" value={totals.unassigned} tone={totals.unassigned ? "coral" : "slate"} index={2} />
+          </div>
+
+          <div className="mb-5 flex flex-col gap-3 sm:flex-row">
+            <SearchInput value={query} onChange={setQuery} placeholder="Search classes, teachers or subjects" label="Search classes" />
+            {levels.length > 1 && (
+              <div className="flex gap-1 overflow-x-auto rounded-xl bg-white p-1 ring-1 ring-slate-200" role="group" aria-label="Filter by level">
+                {["all", ...levels].map((l) => (
+                  <button
+                    key={l}
+                    type="button"
+                    onClick={() => setLevel(l)}
+                    aria-pressed={level === l}
+                    className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition ${level === l ? "bg-kc-navy text-white" : "text-slate-600 hover:bg-slate-100"}`}
+                  >
+                    {l === "all" ? "All levels" : titleCase(l)}
+                  </button>
+                ))}
+              </div>
             )}
           </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {classes.map((classData) => (
-              <div
-                key={classData._id}
-                className="bg-white rounded-lg shadow-md hover:shadow-lg transition-shadow overflow-hidden"
-              >
-                <div className="bg-gradient-to-r from-blue-600 to-blue-500 p-6 text-white">
-                  <h3 className="text-xl font-bold">{classData.name}</h3>
-                  <p className="text-blue-100 text-sm mt-1">
-                    {classData.level.charAt(0).toUpperCase() + classData.level.slice(1)} • Section {classData.section}
-                  </p>
-                </div>
-                <div className="p-6">
-                  <div className="space-y-3 mb-6">
-                    <div className="flex justify-between">
-                      <span className="text-gray-600">Students:</span>
-                      <span className="font-semibold text-gray-800">{classData.numberOfStudents || 0}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-600">Class Teacher:</span>
-                      <span className="font-semibold text-gray-800">
-                        {classData.classTeacher?.firstName} {classData.classTeacher?.lastName || "Unassigned"}
-                      </span>
-                    </div>
-                    {classData.subjects && classData.subjects.length > 0 && (
-                      <div className="pt-3 border-t">
-                        <p className="text-gray-600 text-sm font-medium mb-2">Subjects:</p>
-                        <div className="flex flex-wrap gap-2">
-                          {classData.subjects.map((subject) => (
-                            <span
-                              key={subject._id}
-                              className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-blue-100 text-blue-700"
-                            >
-                              {subject.name} {subject.code && `(${subject.code})`}
+
+          {filtered.length === 0 ? (
+            <EmptyState icon={Layers} title="No classes match" text="Try a different search or level." action={<button type="button" onClick={() => { setQuery(""); setLevel("all"); }} className={btn.secondary}>Clear filters</button>} />
+          ) : (
+            <ul className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+              {filtered.map((classData, i) => (
+                <li
+                  key={classData._id}
+                  className="flex flex-col overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg motion-safe:animate-kc-fade-up"
+                  style={{ animationDelay: `${Math.min(i, 8) * 50}ms` }}
+                >
+                  <div className={`relative bg-gradient-to-br ${LEVEL_TINT[classData.level] || LEVEL_TINT.primary} px-5 py-4 text-white`}>
+                    <div aria-hidden="true" className="absolute -right-6 -top-8 h-24 w-24 rounded-full bg-white/10" />
+                    <h2 className="relative font-display text-xl font-semibold">{classData.name}</h2>
+                    <p className="relative text-sm text-white/85">
+                      {[titleCase(classData.level), classData.section && `Section ${classData.section}`].filter(Boolean).join(" · ") || "Class"}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-1 flex-col p-5">
+                    <dl className="grid grid-cols-2 gap-3 text-sm">
+                      <div className="rounded-xl bg-kc-cream/70 px-3 py-2">
+                        <dt className="text-xs text-slate-500">Students</dt>
+                        <dd className="font-semibold text-kc-ink">{countFor(classData)}</dd>
+                      </div>
+                      <div className="rounded-xl bg-kc-cream/70 px-3 py-2">
+                        <dt className="text-xs text-slate-500">Class teacher</dt>
+                        <dd className={`truncate font-semibold ${classData.classTeacher ? "text-kc-ink" : "text-rose-600"}`}>{teacherName(classData.classTeacher)}</dd>
+                      </div>
+                    </dl>
+
+                    {classData.subjects?.length > 0 && (
+                      <div className="mt-4">
+                        <p className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-slate-500">
+                          <BookOpen className="h-3.5 w-3.5" aria-hidden="true" /> Subjects
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(openSubjects.has(classData._id) ? classData.subjects : classData.subjects.slice(0, 6)).map((subject) => (
+                            <span key={subject._id} className="rounded-full bg-kc-sky px-2.5 py-0.5 text-xs font-medium text-kc-navy">
+                              {subject.name}
+                              {subject.code && <span className="text-kc-navy/60"> · {subject.code}</span>}
                             </span>
                           ))}
+                          {classData.subjects.length > 6 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setOpenSubjects((prev) => {
+                                  const next = new Set(prev);
+                                  if (next.has(classData._id)) next.delete(classData._id);
+                                  else next.add(classData._id);
+                                  return next;
+                                })
+                              }
+                              className="rounded-full px-2.5 py-0.5 text-xs font-semibold text-kc-navy hover:bg-kc-sky"
+                            >
+                              {openSubjects.has(classData._id) ? "Show fewer" : `+${classData.subjects.length - 6} more`}
+                            </button>
+                          )}
                         </div>
                       </div>
                     )}
-                    {classData.description && (
-                      <div className="pt-3 border-t">
-                        <p className="text-gray-600 text-sm">{classData.description}</p>
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex gap-2">
-                    {(isAdmin || isSchoolLeader || isLearningSpecialist) && (
-                      <button
-                        onClick={() => handleEditClass(classData)}
-                        className="flex-1 flex items-center justify-center gap-2 bg-blue-50 hover:bg-blue-100 text-blue-600 py-2 rounded-lg font-medium transition-colors"
-                      >
-                        <Edit2 className="w-4 h-4" />
-                        Edit
-                      </button>
-                    )}
-                    {(isAdmin || isSchoolLeader || isLearningSpecialist) && (
-                      <button
-                        onClick={() => setDeleteConfirm(classData._id)}
-                        className="flex-1 flex items-center justify-center gap-2 bg-red-50 hover:bg-red-100 text-red-600 py-2 rounded-lg font-medium transition-colors"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                        Delete
-                      </button>
-                    )}
-                  </div>
 
-                  {/* Students List */}
-                  <ClassStudentsList
-                    classId={classData._id}
-                    schoolId={activeSchoolId}
-                    userId={userId}
-                    onStudentClick={setSelectedStudentId}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+                    {classData.description && <p className="mt-4 text-sm text-slate-600">{classData.description}</p>}
 
-      {/* Add/Edit Modal */}
+                    <div className="mt-auto">
+                      <ClassStudentsList classId={classData._id} schoolId={activeSchoolId} userId={userId} onStudentClick={setSelectedStudentId} />
+                      {canManage && (
+                        <div className="mt-3 flex gap-2 border-t border-slate-100 pt-3">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingClass(classData);
+                              setShowModal(true);
+                            }}
+                            className={`${btn.ghost} flex-1`}
+                          >
+                            <Edit2 className="h-4 w-4" aria-hidden="true" /> Edit
+                          </button>
+                          <button type="button" onClick={() => setDeleteTarget(classData)} className={`${btn.danger} flex-1`}>
+                            <Trash2 className="h-4 w-4" aria-hidden="true" /> Delete
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+
       {showModal && (
         <ClassModal
           classData={editingClass}
           schoolId={activeSchoolId}
           userId={userId}
           onClose={() => setShowModal(false)}
-          onSave={handleClassSaved}
+          onSave={() => {
+            setShowModal(false);
+            fetchClasses(activeSchoolId);
+          }}
         />
       )}
 
-      {/* Delete Confirmation Modal */}
-      {deleteConfirm && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg p-8 max-w-sm">
-            <h2 className="text-xl font-bold text-gray-800 mb-4">Confirm Delete</h2>
-            <p className="text-gray-600 mb-6">
-              Are you sure you want to delete this class? This action cannot be undone.
-            </p>
-            <div className="flex gap-4">
-              <button
-                onClick={() => setDeleteConfirm(null)}
-                className="flex-1 px-4 py-2 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded-lg font-medium transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => handleDeleteClass(deleteConfirm)}
-                className="flex-1 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium transition-colors"
-              >
-                Delete
-              </button>
-            </div>
-          </div>
-        </div>
+      {deleteTarget && (
+        <ConfirmDialog
+          title={`Delete ${deleteTarget.name}?`}
+          message="The class will be removed from your school's lists. An administrator can restore it from Deleted Classes."
+          busy={deleting}
+          onConfirm={handleDeleteClass}
+          onCancel={() => setDeleteTarget(null)}
+        />
       )}
 
-      {/* Student Details Modal */}
       {selectedStudentId && (
-        <StudentDetailsModal
-          studentId={selectedStudentId}
-          schoolId={activeSchoolId}
-          userId={userId}
-          onClose={() => setSelectedStudentId(null)}
-        />
+        <StudentDetailsModal studentId={selectedStudentId} schoolId={activeSchoolId} userId={userId} onClose={() => setSelectedStudentId(null)} />
       )}
     </div>
   );
