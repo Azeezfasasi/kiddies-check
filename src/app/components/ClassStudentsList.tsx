@@ -9,9 +9,10 @@ export default function ClassStudentsList({ classId, schoolId, userId, onStudent
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [loaded, setLoaded] = useState(false);
 
   const fetchStudents = async () => {
-    if (students.length > 0) return; // Already loaded
+    if (loaded) return; // Already loaded
 
     setLoading(true);
     setError(null);
@@ -31,6 +32,7 @@ export default function ClassStudentsList({ classId, schoolId, userId, onStudent
 
       const data = await response.json();
       setStudents(data.students || []);
+      setLoaded(true);
     } catch (err) {
       console.error("Error fetching students:", err);
       setError(err.message);
@@ -42,25 +44,28 @@ export default function ClassStudentsList({ classId, schoolId, userId, onStudent
 
   const handleToggle = () => {
     setIsExpanded(!isExpanded);
-    if (!isExpanded && students.length === 0) {
+    if (!isExpanded && !loaded) {
       fetchStudents();
     }
   };
 
   return (
-    <div className="mt-4 border-t pt-4">
+    <div className="mt-4">
       <button
+        type="button"
         onClick={handleToggle}
-        className="w-full flex items-center justify-between px-3 py-2 bg-gray-50 hover:bg-gray-100 rounded-lg transition-colors"
+        aria-expanded={isExpanded}
+        className="flex w-full items-center justify-between rounded-xl bg-slate-50 px-3 py-2.5 transition-colors hover:bg-kc-sky/60"
       >
         <div className="flex items-center gap-2">
-          <Users className="w-4 h-4 text-gray-600" />
-          <span className="text-sm font-medium text-gray-700">
-            Students ({students.length})
+          <Users className="h-4 w-4 text-kc-navy" />
+          <span className="text-sm font-medium text-slate-700">
+            {isExpanded ? "Hide students" : "Show students"}
+            {loaded && <span className="text-slate-400"> ({students.length})</span>}
           </span>
         </div>
         <ChevronDown
-          className={`w-4 h-4 text-gray-600 transition-transform ${
+          className={`h-4 w-4 text-slate-500 transition-transform ${
             isExpanded ? "rotate-180" : ""
           }`}
         />
@@ -70,7 +75,7 @@ export default function ClassStudentsList({ classId, schoolId, userId, onStudent
         <div className="mt-2 space-y-1">
           {loading ? (
             <div className="flex items-center justify-center py-4">
-              <Loader className="w-5 h-5 animate-spin text-blue-600" />
+              <Loader className="h-5 w-5 animate-spin text-kc-navy" />
             </div>
           ) : error ? (
             <div className="flex items-center gap-2 p-3 bg-red-50 rounded-lg">
@@ -85,19 +90,20 @@ export default function ClassStudentsList({ classId, schoolId, userId, onStudent
                 <button
                   key={student._id}
                   onClick={() => onStudentClick(student._id)}
-                  className="w-full text-left px-3 py-2 rounded-lg hover:bg-blue-50 transition-colors group"
+                  type="button"
+                  className="group w-full rounded-lg px-3 py-2 text-left transition-colors hover:bg-kc-sky/50"
                 >
                   <div className="flex justify-between items-center">
                     <div className="flex-1">
-                      <p className="text-sm font-medium text-gray-700 group-hover:text-blue-600">
+                      <p className="text-sm font-medium text-slate-700 group-hover:text-kc-navy">
                         {student.firstName} {student.lastName}
                       </p>
                       <p className="text-xs text-gray-500">
                         {student.enrollmentNo || "No ID"}
                       </p>
                     </div>
-                    <div className="text-xs text-gray-400 group-hover:text-blue-600">
-                      View Profile →
+                    <div className="text-xs text-slate-400 group-hover:text-kc-navy">
+                      View profile →
                     </div>
                   </div>
                 </button>
