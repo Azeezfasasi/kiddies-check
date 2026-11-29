@@ -4,7 +4,11 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { can } from '@/utils/roles';
+import { can, roleLabel } from '@/utils/roles';
+
+// Where the person registered: their own new school (leaders) or the school they asked to join
+const schoolOf = (r) => r?.school || r?.schoolName || '';
+const isLeader = (r) => r?.role === 'school-leader';
 
 export default function ManageRegistration() {
   const { user, token } = useAuth();
@@ -149,35 +153,35 @@ export default function ManageRegistration() {
 
   // Filter registrations based on search term
   const filteredRegistrations = registrations.filter((reg) =>
-    `${reg.firstName} ${reg.lastName} ${reg.school} ${reg.email}`
+    `${reg.firstName} ${reg.lastName} ${schoolOf(reg)} ${reg.email} ${roleLabel(reg.role)}`
       .toLowerCase()
       .includes(searchTerm.toLowerCase())
   );
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+      <div className="flex items-center justify-center py-24">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500 mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading registrations...</p>
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-kc-navy mx-auto mb-4"></div>
+          <p className="text-slate-600">Loading registrations...</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="max-w-7xl mx-auto p-6">
+    <div>
+      <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="mb-8">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h1 className="text-4xl font-bold text-gray-900">Registration Approvals</h1>
-              <p className="text-gray-600 mt-2">Manage and review pending school registrations</p>
+              <h1 className="font-display text-2xl font-semibold tracking-tight text-kc-ink sm:text-3xl">Registration approvals</h1>
+              <p className="text-slate-600 mt-2">New accounts waiting for approval, after confirming their email</p>
             </div>
             <Link
               href="/dashboard"
-              className="text-gray-600 hover:text-gray-900 text-sm font-medium px-4 py-2 rounded-lg hover:bg-gray-200 transition"
+              className="text-slate-600 hover:text-kc-ink text-sm font-medium px-4 py-2 rounded-lg hover:bg-slate-200 transition"
             >
               ← Back to Dashboard
             </Link>
@@ -189,7 +193,7 @@ export default function ManageRegistration() {
           <div
             className={`mb-6 p-4 rounded-lg border-l-4 ${
               statusMessage.type === 'success'
-                ? 'bg-green-50 border-green-500 text-green-900'
+                ? 'bg-emerald-50 border-green-500 text-green-900'
                 : 'bg-red-50 border-red-500 text-red-900'
             }`}
           >
@@ -214,7 +218,7 @@ export default function ManageRegistration() {
         {registrations.length === 0 ? (
           <div className="bg-white rounded-lg shadow p-12 text-center">
             <svg
-              className="w-16 h-16 text-gray-400 mx-auto mb-4"
+              className="w-16 h-16 text-slate-400 mx-auto mb-4"
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
@@ -226,11 +230,11 @@ export default function ManageRegistration() {
                 d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
               />
             </svg>
-            <h3 className="text-2xl font-semibold text-gray-900 mb-2">No Pending Registrations</h3>
-            <p className="text-gray-600 mb-4">All registrations have been reviewed and processed.</p>
+            <h3 className="text-2xl font-semibold text-kc-ink mb-2">No Pending Registrations</h3>
+            <p className="text-slate-600 mb-4">All registrations have been reviewed and processed.</p>
             <Link
               href="/dashboard"
-              className="text-blue-600 hover:text-blue-700 font-medium inline-flex items-center"
+              className="text-kc-navy hover:text-kc-navy font-medium inline-flex items-center"
             >
               Go to Dashboard →
             </Link>
@@ -241,36 +245,39 @@ export default function ManageRegistration() {
             <div className="lg:col-span-1">
               <div className="bg-white rounded-lg shadow overflow-hidden">
                 {/* Search */}
-                <div className="p-4 border-b border-gray-200">
+                <div className="p-4 border-b border-slate-200">
                   <input
                     type="text"
                     placeholder="Search by name, school, email..."
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-kc-navy/20 text-sm"
                   />
                 </div>
 
                 {/* List */}
-                <div className="divide-y divide-gray-200 max-h-96 overflow-y-auto">
+                <div className="divide-y divide-slate-200 max-h-96 overflow-y-auto">
                   {filteredRegistrations.length === 0 ? (
-                    <div className="p-4 text-center text-gray-500 text-sm">No results found</div>
+                    <div className="p-4 text-center text-slate-500 text-sm">No results found</div>
                   ) : (
                     filteredRegistrations.map((registration) => (
                       <button
                         key={registration._id}
                         onClick={() => setSelectedRegistration(registration)}
-                        className={`w-full text-left p-4 hover:bg-gray-50 transition border-l-4 ${
+                        className={`w-full text-left p-4 hover:bg-slate-50 transition border-l-4 ${
                           selectedRegistration?._id === registration._id
-                            ? 'bg-blue-50 border-blue-500'
-                            : 'border-gray-200'
+                            ? 'bg-kc-sky/60 border-kc-navy'
+                            : 'border-slate-200'
                         }`}
                       >
-                        <p className="font-semibold text-gray-900 text-sm">
+                        <p className="font-semibold text-kc-ink text-sm">
                           {registration.firstName} {registration.lastName}
                         </p>
-                        <p className="text-xs text-gray-600 mt-1">{registration.school}</p>
-                        <p className="text-xs text-gray-500 mt-1 truncate">{registration.email}</p>
+                        <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
+                          <span className="rounded-full bg-kc-sky px-2 py-0.5 font-semibold text-kc-navy">{roleLabel(registration.role)}</span>
+                          {schoolOf(registration)}
+                        </p>
+                        <p className="text-xs text-slate-500 mt-1 truncate">{registration.email}</p>
                       </button>
                     ))
                   )}
@@ -283,103 +290,118 @@ export default function ManageRegistration() {
               <div className="lg:col-span-2">
                 <div className="bg-white rounded-lg shadow overflow-hidden">
                   {/* Header */}
-                  <div className="bg-gradient-to-r from-blue-500 to-purple-600 px-6 py-8 text-white">
+                  <div className="bg-gradient-to-br from-kc-ink to-kc-navy px-6 py-8 text-white">
                     <h2 className="text-2xl font-bold">
                       {selectedRegistration.firstName} {selectedRegistration.lastName}
                     </h2>
-                    <p className="text-blue-100 mt-1">{selectedRegistration.school}</p>
+                    <p className="mt-1 text-blue-100">
+                      {roleLabel(selectedRegistration.role)}
+                      {schoolOf(selectedRegistration) ? ` · ${schoolOf(selectedRegistration)}` : ''}
+                    </p>
                   </div>
 
                   {/* Content */}
                   <div className="p-6 space-y-6">
                     {/* Contact Information */}
                     <div>
-                      <h3 className="text-sm font-semibold text-gray-900 uppercase tracking-wide mb-3">
+                      <h3 className="text-sm font-semibold text-kc-ink uppercase tracking-wide mb-3">
                         📧 Contact Information
                       </h3>
                       <div className="grid grid-cols-2 gap-4">
-                        <div className="bg-gray-50 p-3 rounded-lg">
-                          <p className="text-xs text-gray-600 font-medium">Email</p>
-                          <p className="text-gray-900 font-semibold mt-1">
+                        <div className="bg-slate-50 p-3 rounded-lg">
+                          <p className="text-xs text-slate-600 font-medium">Email</p>
+                          <p className="text-kc-ink font-semibold mt-1">
                             {selectedRegistration.email}
                           </p>
                         </div>
-                        <div className="bg-gray-50 p-3 rounded-lg">
-                          <p className="text-xs text-gray-600 font-medium">Phone</p>
-                          <p className="text-gray-900 font-semibold mt-1">
+                        <div className="bg-slate-50 p-3 rounded-lg">
+                          <p className="text-xs text-slate-600 font-medium">Phone</p>
+                          <p className="text-kc-ink font-semibold mt-1">
                             {selectedRegistration.phone}
                           </p>
                         </div>
                       </div>
                     </div>
 
+                    {!isLeader(selectedRegistration) && (
+                      <div className="rounded-xl bg-kc-cream/70 p-4 text-sm text-slate-700">
+                        Asked to join <span className="font-semibold text-kc-ink">{schoolOf(selectedRegistration) || 'a school'}</span> as a{' '}
+                        {roleLabel(selectedRegistration.role).toLowerCase()}. Approving gives them access to that school.
+                      </div>
+                    )}
+
                     {/* School Information */}
+                    {isLeader(selectedRegistration) && (
                     <div>
-                      <h3 className="text-sm font-semibold text-gray-900 uppercase tracking-wide mb-3">
+                      <h3 className="text-sm font-semibold text-kc-ink uppercase tracking-wide mb-3">
                         🏫 School Information
                       </h3>
                       <div className="grid grid-cols-2 gap-4">
-                        <div className="bg-gray-50 p-3 rounded-lg">
-                          <p className="text-xs text-gray-600 font-medium">School Name</p>
-                          <p className="text-gray-900 font-semibold mt-1">
-                            {selectedRegistration.school}
+                        <div className="bg-slate-50 p-3 rounded-lg">
+                          <p className="text-xs text-slate-600 font-medium">School Name</p>
+                          <p className="text-kc-ink font-semibold mt-1">
+                            {schoolOf(selectedRegistration)}
                           </p>
                         </div>
-                        <div className="bg-gray-50 p-3 rounded-lg">
-                          <p className="text-xs text-gray-600 font-medium">Model</p>
-                          <p className="text-gray-900 font-semibold mt-1">
+                        <div className="bg-slate-50 p-3 rounded-lg">
+                          <p className="text-xs text-slate-600 font-medium">Model</p>
+                          <p className="text-kc-ink font-semibold mt-1">
                             {selectedRegistration.model}
                           </p>
                         </div>
-                        <div className="bg-gray-50 p-3 rounded-lg">
-                          <p className="text-xs text-gray-600 font-medium">Location</p>
-                          <p className="text-gray-900 font-semibold mt-1">
+                        <div className="bg-slate-50 p-3 rounded-lg">
+                          <p className="text-xs text-slate-600 font-medium">Location</p>
+                          <p className="text-kc-ink font-semibold mt-1">
                             {selectedRegistration.location}
                           </p>
                         </div>
-                        <div className="bg-gray-50 p-3 rounded-lg">
-                          <p className="text-xs text-gray-600 font-medium">Students</p>
-                          <p className="text-gray-900 font-semibold mt-1">
+                        <div className="bg-slate-50 p-3 rounded-lg">
+                          <p className="text-xs text-slate-600 font-medium">Students</p>
+                          <p className="text-kc-ink font-semibold mt-1">
                             {selectedRegistration.numberOfStudents}
                           </p>
                         </div>
-                        <div className="bg-gray-50 p-3 rounded-lg">
-                          <p className="text-xs text-gray-600 font-medium">Teachers</p>
-                          <p className="text-gray-900 font-semibold mt-1">
+                        <div className="bg-slate-50 p-3 rounded-lg">
+                          <p className="text-xs text-slate-600 font-medium">Teachers</p>
+                          <p className="text-kc-ink font-semibold mt-1">
                             {selectedRegistration.numberOfTeachers}
                           </p>
                         </div>
                       </div>
+                      <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs text-amber-800">
+                        Approving the person doesn&apos;t approve their school. Approve the school in Manage Schools too, so teachers and parents can find it.
+                      </p>
                     </div>
+                    )}
 
                     {/* School Logo */}
                     {selectedRegistration.schoolLogo && (
                       <div>
-                        <h3 className="text-sm font-semibold text-gray-900 uppercase tracking-wide mb-3">
+                        <h3 className="text-sm font-semibold text-kc-ink uppercase tracking-wide mb-3">
                           🎓 School Logo
                         </h3>
                         <img
                           src={selectedRegistration.schoolLogo}
                           alt="School Logo"
-                          className="w-32 h-32 object-cover rounded-lg border-2 border-gray-200"
+                          className="w-32 h-32 object-cover rounded-lg border-2 border-slate-200"
                         />
                       </div>
                     )}
 
                     {/* Rejection Reason Input */}
                     <div className="border-t pt-6">
-                      <label className="block text-sm font-semibold text-gray-900 mb-2">
+                      <label className="block text-sm font-semibold text-kc-ink mb-2">
                         ⚠️ Rejection Reason (if rejecting)
                       </label>
                       <textarea
                         value={rejectionReason}
                         onChange={(e) => setRejectionReason(e.target.value)}
                         placeholder="Explain why this registration is being rejected..."
-                        className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 text-sm resize-none"
+                        className="w-full px-4 py-3 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 text-sm resize-none"
                         rows={3}
                         disabled={processing}
                       />
-                      <p className="text-xs text-gray-500 mt-1">
+                      <p className="text-xs text-slate-500 mt-1">
                         This reason will be sent to the user via email.
                       </p>
                     </div>
@@ -425,9 +447,9 @@ export default function ManageRegistration() {
                 </div>
               </div>
             ) : (
-              <div className="lg:col-span-2 bg-white rounded-lg shadow p-12 text-center text-gray-600">
+              <div className="lg:col-span-2 bg-white rounded-lg shadow p-12 text-center text-slate-600">
                 <svg
-                  className="w-16 h-16 text-gray-400 mx-auto mb-4"
+                  className="w-16 h-16 text-slate-400 mx-auto mb-4"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"

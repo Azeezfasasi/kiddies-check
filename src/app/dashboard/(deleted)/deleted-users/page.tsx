@@ -4,7 +4,8 @@ import { useAuth } from "@/context/AuthContext";
 import { useRouter } from "next/navigation";
 import { Commet } from "react-loading-indicators";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
-import { withFeature } from '@/utils/roles';
+import { ROLE_LABELS, withFeature } from '@/utils/roles';
+import { inputClass, PageHeader, Pager } from '@/components/dashboard-ui';
 
 const PAGE_SIZE = 10;
 
@@ -244,23 +245,18 @@ export default function DeletedUsersPage() {
 
   return (
     <ProtectedRoute allowedRoles={withFeature(['admin'], 'users')}>
-      <div className="w-[360px] md:w-full md:max-w-7xl p-2 md:p-6 bg-white rounded-xl shadow-lg">
-        <h1 className="text-[20px] md:text-2xl font-bold mb-4">Deleted Users</h1>
+      <div className="mx-auto max-w-7xl">
+        <PageHeader eyebrow="Deleted data" title="Deleted users" subtitle={`${total} deleted account${total === 1 ? "" : "s"}. Re-activate to restore access and school memberships.`} />
 
-        {/* Total deleted users count */}
-        <div className="mb-4 font-bold text-blue-600">
-          Total Deleted Users: <span className="font-semibold text-gray-700">{total}</span>
-        </div>
-
-        <div className="flex flex-wrap gap-4 mb-6">
+        <div className="mb-4 grid gap-3 rounded-2xl border border-slate-200/70 bg-white p-3 shadow-sm sm:p-4 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
           <input
             type="text"
             placeholder="Search by name or email"
             value={search}
             onChange={e => { setSearch(e.target.value); setPage(1); }}
-            className="border px-3 py-2 rounded-lg w-64 outline-none border-gray-400 focus:ring-2 focus:ring-blue-500 text-[14px] md:text-base"
+            className={inputClass}
           />
-          <select value={role} onChange={e => { setRole(e.target.value); setPage(1); }} className="border px-3 py-2 rounded-lg outline-none border-gray-400 focus:ring-2 focus:ring-blue-500 text-[14px] md:text-base">
+          <select value={role} onChange={e => { setRole(e.target.value); setPage(1); }} className={inputClass}>
             <option value="">All Roles</option>
             <option value="admin">Admin</option>
             <option value="parent">Parent</option>
@@ -272,12 +268,12 @@ export default function DeletedUsersPage() {
 
         {/* Bulk Actions Bar */}
         {selectedUsers.size > 0 && (
-          <div className="mb-6 p-4 bg-blue-50 border border-blue-300 rounded-lg flex flex-wrap items-center justify-between gap-4">
-            <span className="text-blue-700 font-semibold">{selectedUsers.size} user(s) selected</span>
+          <div className="mb-6 p-4 bg-kc-sky/60 border border-kc-navy/20 rounded-lg flex flex-wrap items-center justify-between gap-4">
+            <span className="text-kc-navy font-semibold">{selectedUsers.size} user(s) selected</span>
             <div className="flex gap-3 flex-wrap">
               <button
                 onClick={handleBulkReactivate}
-                className="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 text-sm"
+                className="px-4 py-2 bg-emerald-600 text-white rounded-full hover:bg-emerald-600 text-sm font-semibold"
               >
                 Reactivate
               </button>
@@ -297,9 +293,9 @@ export default function DeletedUsersPage() {
           </div>
         )}
 
-        <div className="overflow-x-auto">
-          <table className="min-w-full border border-gray-300 rounded-lg">
-            <thead className="bg-gray-100">
+        <div className="overflow-x-auto rounded-2xl border border-slate-200/70 bg-white shadow-sm">
+          <table className="min-w-full border border-slate-200 rounded-lg">
+            <thead className="bg-slate-100">
               <tr>
                 <th className="px-4 py-2 text-left w-10">
                   <input
@@ -321,22 +317,22 @@ export default function DeletedUsersPage() {
                 Array.from({ length: 5 }).map((_, idx) => (
                   <tr key={idx} className="animate-pulse border-b">
                     <td className="px-4 py-2">
-                      <div className="h-4 bg-gray-200 rounded w-6"></div>
+                      <div className="h-4 bg-slate-200 rounded w-6"></div>
                     </td>
                     <td className="px-4 py-2">
-                      <div className="h-4 bg-gray-200 rounded w-24"></div>
+                      <div className="h-4 bg-slate-200 rounded w-24"></div>
                     </td>
                     <td className="px-4 py-2">
-                      <div className="h-4 bg-gray-200 rounded w-32"></div>
+                      <div className="h-4 bg-slate-200 rounded w-32"></div>
                     </td>
                     <td className="px-4 py-2">
-                      <div className="h-4 bg-gray-200 rounded w-20"></div>
+                      <div className="h-4 bg-slate-200 rounded w-20"></div>
                     </td>
                     <td className="px-4 py-2">
-                      <div className="h-4 bg-gray-200 rounded w-24"></div>
+                      <div className="h-4 bg-slate-200 rounded w-24"></div>
                     </td>
                     <td className="px-4 py-2 flex gap-2">
-                      <div className="h-4 bg-gray-200 rounded w-20"></div>
+                      <div className="h-4 bg-slate-200 rounded w-20"></div>
                     </td>
                   </tr>
                 ))
@@ -344,7 +340,7 @@ export default function DeletedUsersPage() {
                 <tr><td colSpan={6} className="text-center py-6">No deleted users found.</td></tr>
               ) : (
                 users.map(user => (
-                  <tr key={user._id} className="border-b border-gray-300 hover:bg-gray-50">
+                  <tr key={user._id} className="border-b border-slate-200 hover:bg-slate-50">
                     <td className="px-4 py-2 text-center">
                       <input
                         type="checkbox"
@@ -355,12 +351,12 @@ export default function DeletedUsersPage() {
                     </td>
                     <td className="px-4 py-2 text-[14px] md:text-base whitespace-nowrap">{user.firstName} {user.lastName}</td>
                     <td className="px-4 py-2 text-[14px] md:text-base">{user.email}</td>
-                    <td className="px-4 py-2 capitalize text-[14px] md:text-base whitespace-nowrap">{user.role}</td>
+                    <td className="px-4 py-2 text-[14px] md:text-base whitespace-nowrap">{ROLE_LABELS[user.role] || user.role}</td>
                     <td className="px-4 py-2 text-[14px] md:text-base whitespace-nowrap">
                       {user.updatedAt ? new Date(user.updatedAt).toLocaleDateString() : 'N/A'}
                     </td>
                     <td className="px-4 py-2 flex gap-2 text-[14px] md:text-base">
-                      <button onClick={() => handleReactivate(user)} className="px-2 py-1 md:py-2 bg-green-600 text-white rounded hover:bg-green-700 text-xs text-nowrap cursor-pointer">Reactivate</button>
+                      <button onClick={() => handleReactivate(user)} className="px-2 py-1 md:py-2 bg-emerald-600 text-white rounded-full hover:bg-emerald-600 text-xs text-nowrap cursor-pointer font-semibold">Reactivate</button>
                       <button onClick={() => handlePermanentDelete(user)} className="px-2 py-1 md:py-2 bg-red-600 text-white rounded hover:bg-red-700 text-xs text-nowrap cursor-pointer">Permanent Delete</button>
                     </td>
                   </tr>
@@ -370,24 +366,11 @@ export default function DeletedUsersPage() {
           </table>
         </div>
 
-        {/* Pagination */}
-        <div className="flex justify-center md:justify-end items-center gap-2 mt-6">
-          <button
-            onClick={() => setPage(p => Math.max(1, p - 1))}
-            disabled={page === 1}
-            className="px-3 py-1 rounded border bg-gray-100 disabled:opacity-50"
-          >Prev</button>
-          <span className="px-2">Page {page} of {totalPages}</span>
-          <button
-            onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-            disabled={page === totalPages}
-            className="px-3 py-1 rounded border bg-gray-100 disabled:opacity-50"
-          >Next</button>
-        </div>
+        <Pager page={page} pageSize={PAGE_SIZE} total={total} onPage={setPage} noun="deleted users" />
 
         {/* Global Message */}
         {message && (
-          <div className={`mt-4 p-4 rounded ${message.type === "success" ? "bg-green-100 border border-green-400 text-green-700" : "bg-red-100 border border-red-400 text-red-700"}`}>
+          <div className={`mt-4 p-4 rounded ${message.type === "success" ? "bg-emerald-100 border border-green-400 text-emerald-700" : "bg-red-100 border border-red-400 text-red-700"}`}>
             {message.text}
           </div>
         )}
@@ -397,20 +380,20 @@ export default function DeletedUsersPage() {
           <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
             <div className="bg-white rounded-lg shadow-lg max-w-md w-full p-6">
               <h2 className="text-2xl font-bold mb-4">Re-activate User</h2>
-              <p className="text-gray-700 mb-6">
+              <p className="text-slate-700 mb-6">
                 Are you sure you want to re-activate <strong>{reactivateModal.user.firstName} {reactivateModal.user.lastName}</strong>? They will regain access to their account.
               </p>
               <div className="flex gap-3">
                 <button
                   onClick={submitReactivate}
                   disabled={reactivateModal.loading}
-                  className="flex-1 bg-green-600 text-white py-2 rounded-lg hover:bg-green-700 disabled:opacity-50"
+                  className="flex-1 bg-emerald-600 text-white py-2 rounded-full hover:bg-emerald-600 disabled:opacity-50 font-semibold"
                 >
                   {reactivateModal.loading ? "Re-activating..." : "Re-activate"}
                 </button>
                 <button
                   onClick={() => setReactivateModal({ open: false, user: null, loading: false })}
-                  className="flex-1 bg-gray-300 text-gray-700 py-2 rounded-lg hover:bg-gray-400"
+                  className="flex-1 bg-slate-300 text-slate-700 py-2 rounded-lg hover:bg-gray-400"
                 >
                   Cancel
                 </button>
@@ -424,7 +407,7 @@ export default function DeletedUsersPage() {
           <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
             <div className="bg-white rounded-lg shadow-lg max-w-md w-full p-6">
               <h2 className="text-2xl font-bold mb-4 text-red-600">Permanently Delete User</h2>
-              <p className="text-gray-700 mb-6">
+              <p className="text-slate-700 mb-6">
                 Are you sure you want to permanently delete <strong>{permanentDeleteModal.user.firstName} {permanentDeleteModal.user.lastName}</strong>? This action <strong>cannot be undone</strong> - the user will be removed from the database completely.
               </p>
               <div className="flex gap-3">
@@ -437,7 +420,7 @@ export default function DeletedUsersPage() {
                 </button>
                 <button
                   onClick={() => setPermanentDeleteModal({ open: false, user: null, loading: false })}
-                  className="flex-1 bg-gray-300 text-gray-700 py-2 rounded-lg hover:bg-gray-400"
+                  className="flex-1 bg-slate-300 text-slate-700 py-2 rounded-lg hover:bg-gray-400"
                 >
                   Cancel
                 </button>
@@ -451,20 +434,20 @@ export default function DeletedUsersPage() {
           <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
             <div className="bg-white rounded-lg shadow-lg max-w-md w-full p-6">
               <h2 className="text-2xl font-bold mb-4">Reactivate {selectedUsers.size} User(s)</h2>
-              <p className="text-gray-700 mb-6">
+              <p className="text-slate-700 mb-6">
                 Are you sure you want to re-activate {selectedUsers.size} user(s)? They will regain access to their accounts.
               </p>
               <div className="flex gap-3">
                 <button
                   onClick={submitBulkReactivate}
                   disabled={bulkReactivateModal.loading}
-                  className="flex-1 bg-green-600 text-white py-2 rounded-lg hover:bg-green-700 disabled:opacity-50"
+                  className="flex-1 bg-emerald-600 text-white py-2 rounded-full hover:bg-emerald-600 disabled:opacity-50 font-semibold"
                 >
                   {bulkReactivateModal.loading ? "Re-activating..." : "Re-activate"}
                 </button>
                 <button
                   onClick={() => setBulkReactivateModal({ open: false, loading: false })}
-                  className="flex-1 bg-gray-300 text-gray-700 py-2 rounded-lg hover:bg-gray-400"
+                  className="flex-1 bg-slate-300 text-slate-700 py-2 rounded-lg hover:bg-gray-400"
                 >
                   Cancel
                 </button>
@@ -478,7 +461,7 @@ export default function DeletedUsersPage() {
           <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
             <div className="bg-white rounded-lg shadow-lg max-w-md w-full p-6">
               <h2 className="text-2xl font-bold mb-4 text-red-600">Permanently Delete {selectedUsers.size} User(s)</h2>
-              <p className="text-gray-700 mb-6">
+              <p className="text-slate-700 mb-6">
                 Are you sure you want to permanently delete {selectedUsers.size} user(s)? This action <strong>cannot be undone</strong> - all selected users will be removed from the database completely.
               </p>
               <div className="flex gap-3">
@@ -491,7 +474,7 @@ export default function DeletedUsersPage() {
                 </button>
                 <button
                   onClick={() => setBulkDeleteModal({ open: false, loading: false })}
-                  className="flex-1 bg-gray-300 text-gray-700 py-2 rounded-lg hover:bg-gray-400"
+                  className="flex-1 bg-slate-300 text-slate-700 py-2 rounded-lg hover:bg-gray-400"
                 >
                   Cancel
                 </button>
