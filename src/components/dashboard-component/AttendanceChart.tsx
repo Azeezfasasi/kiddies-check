@@ -186,7 +186,7 @@ export default function AttendanceChart({
 
   if (loading) {
     return (
-      <div className="w-full bg-white rounded-xl shadow-lg p-6">
+      <div className="w-full rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm sm:p-6">
         <div className="flex items-center justify-center h-96 gap-3">
           <Loader className="w-6 h-6 text-blue-600 animate-spin" />
           <span className="text-gray-600">Loading attendance data...</span>
@@ -196,10 +196,10 @@ export default function AttendanceChart({
   }
 
   return (
-    <div className="w-full bg-white rounded-xl border border-gray-300 shadow-lg p-6 space-y-6">
+    <div className="w-full rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm sm:p-6 space-y-6">
       {/* Header */}
       <div className="border-b border-gray-200 pb-4">
-        <h2 className="text-2xl font-bold text-gray-800">{title}</h2>
+        <h2 className="font-display text-xl font-semibold text-kc-ink sm:text-2xl">{title}</h2>
         <div className="flex flex-col md:flex-row gap-3 md:gap-0 items-center justify-between mt-3">
           <p className="text-sm text-gray-600">Overall attendance distribution and performance metrics</p>
           <div className="bg-blue-50 border border-blue-200 rounded-full px-3 py-1">

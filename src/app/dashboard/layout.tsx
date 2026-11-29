@@ -1,6 +1,6 @@
 "use client"
 import '@/globals.css';
-import React, { useState, useEffect } from "react"
+import React, { useState, useEffect, useCallback } from "react"
 import dynamic from "next/dynamic"
 import DashboardHeader from "@/components/dashboard-component/DashboardHeader"
 import DashboardMenu from "@/components/dashboard-component/DashboardMenu"
@@ -8,6 +8,7 @@ import { ProtectedRoute } from "@/components/ProtectedRoute"
 import { useAuth } from "@/context/AuthContext"
 import { ALL_ROLES } from "@/utils/roles"
 import { usePathname, useRouter } from "next/navigation"
+import { displayFont } from "@/components/home-component/landing/fonts"
 
 const FloatingAIChat = dynamic(() => import("@/components/FloatingAIChat"), {
   ssr: false,
@@ -31,9 +32,24 @@ export default function DashboardLayout({ children }) {
     if (mustRedirect) router.replace(holdingPage)
   }, [mustRedirect, holdingPage, router])
 
+  // Remember whether the sidebar was collapsed
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("dashboardSidebarCollapsed") === "1") setCollapsed(true)
+    } catch {}
+  }, [])
+  const saveCollapsed = useCallback((value: boolean) => {
+    setCollapsed(value)
+    try {
+      localStorage.setItem("dashboardSidebarCollapsed", value ? "1" : "0")
+    } catch {}
+  }, [])
+
   function toggleSidebar() {
-    setCollapsed(c => !c)
+    saveCollapsed(!collapsed)
   }
+  const closeMobileMenu = useCallback(() => setMobileOpen(false), [])
+  const expandSidebar = useCallback(() => saveCollapsed(false), [saveCollapsed])
 
   function toggleMobileMenu() {
     setMobileOpen(v => !v)
@@ -76,13 +92,13 @@ export default function DashboardLayout({ children }) {
 
   return (
     <ProtectedRoute allowedRoles={ALL_ROLES}>
-      <div className="min-h-screen bg-gray-50 overflow-x-hidden">
-        <DashboardHeader onToggleSidebar={toggleSidebar} onToggleMobileMenu={toggleMobileMenu} />
+      <div className={`${displayFont.variable} flex h-[100dvh] flex-col overflow-hidden bg-gray-50`}>
+        <DashboardHeader onToggleSidebar={toggleSidebar} onToggleMobileMenu={toggleMobileMenu} collapsed={collapsed} />
 
-        <div className="flex">
-          <DashboardMenu collapsed={collapsed} mobileOpen={mobileOpen} onClose={() => setMobileOpen(false)} />
+        <div className="flex min-h-0 flex-1">
+          <DashboardMenu collapsed={collapsed} mobileOpen={mobileOpen} onClose={closeMobileMenu} onExpand={expandSidebar} />
 
-          <main className="flex-1 p-3 md:p-6 h-screen overflow-y-auto pb-16 md:pb-16">{mustRedirect ? null : children}</main>
+          <main className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-3 pb-16 md:p-6 md:pb-16">{mustRedirect ? null : children}</main>
         </div>
 
         {/* Floating AI Chat - appears on all dashboard pages */}
