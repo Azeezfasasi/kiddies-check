@@ -85,13 +85,13 @@ export default function ExamForm({ initialValues, submitLabel, lockStructure = f
     const storedUserId = localStorage.getItem("userId");
     const token = localStorage.getItem("token");
 
-    if (!token || !storedUserId || !storedSchoolId) {
-      router.push("/login");
+    if (!token || !storedSchoolId) {
+      router.push(token ? "/dashboard/exams" : "/login");
       return;
     }
 
     setSchoolId(storedSchoolId);
-    setUserId(storedUserId);
+    setUserId(storedUserId || "");
 
     const loadClasses = async () => {
       try {
@@ -286,17 +286,19 @@ export default function ExamForm({ initialValues, submitLabel, lockStructure = f
   if (loading) {
     return (
       <div className="flex justify-center items-center h-64">
-        <Loader className="w-8 h-8 text-blue-600 animate-spin" />
+        <Loader className="h-8 w-8 animate-spin text-kc-navy" />
       </div>
     );
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
+    <form onSubmit={handleSubmit} className="space-y-5 pb-4">
+      <section className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-5 space-y-4">
+      <h2 className="font-display text-xl font-semibold text-kc-ink">Exam details</h2>
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <label className="mb-2 block text-sm font-medium text-gray-700">Class</label>
-          <select value={classId} onChange={(e) => setClassId(e.target.value)} disabled={lockStructure} className="w-full rounded-lg border border-gray-300 px-3 py-2 disabled:bg-gray-100">
+          <label className="mb-1.5 block text-sm font-medium text-slate-700">Class</label>
+          <select value={classId} onChange={(e) => setClassId(e.target.value)} disabled={lockStructure} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15 disabled:bg-slate-50 disabled:text-slate-500">
             <option value="">Select class</option>
             {classes.map((c) => (
               <option key={c._id} value={c._id}>{c.name}</option>
@@ -304,8 +306,8 @@ export default function ExamForm({ initialValues, submitLabel, lockStructure = f
           </select>
         </div>
         <div>
-          <label className="mb-2 block text-sm font-medium text-gray-700">Subject</label>
-          <select value={subjectId} onChange={(e) => setSubjectId(e.target.value)} disabled={!classId || lockStructure} className="w-full rounded-lg border border-gray-300 px-3 py-2 disabled:bg-gray-100">
+          <label className="mb-1.5 block text-sm font-medium text-slate-700">Subject</label>
+          <select value={subjectId} onChange={(e) => setSubjectId(e.target.value)} disabled={!classId || lockStructure} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15 disabled:bg-slate-50 disabled:text-slate-500">
             <option value="">{classId ? "Select subject" : "Select a class first"}</option>
             {subjects.map((s) => (
               <option key={s._id} value={s._id}>{s.name}</option>
@@ -315,63 +317,69 @@ export default function ExamForm({ initialValues, submitLabel, lockStructure = f
       </div>
 
       <div>
-        <label className="mb-2 block text-sm font-medium text-gray-700">Exam Title</label>
-        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Mathematics Mid-Term CBT" className="w-full rounded-lg border border-gray-300 px-3 py-2" />
+        <label className="mb-1.5 block text-sm font-medium text-slate-700">Exam Title</label>
+        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Mathematics Mid-Term CBT" className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" />
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
         <div>
-          <label className="mb-2 block text-sm font-medium text-gray-700">Term</label>
-          <input value={term} onChange={(e) => setTerm(e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
+          <label className="mb-1.5 block text-sm font-medium text-slate-700">Term</label>
+          <input value={term} onChange={(e) => setTerm(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" />
         </div>
         <div>
-          <label className="mb-2 block text-sm font-medium text-gray-700">Academic Year</label>
-          <input value={academicYear} onChange={(e) => setAcademicYear(e.target.value)} placeholder="2026/2027" className="w-full rounded-lg border border-gray-300 px-3 py-2" />
+          <label className="mb-1.5 block text-sm font-medium text-slate-700">Academic Year</label>
+          <input value={academicYear} onChange={(e) => setAcademicYear(e.target.value)} placeholder="2026/2027" className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" />
         </div>
         <div>
-          <label className="mb-2 block text-sm font-medium text-gray-700">Duration (minutes)</label>
-          <input type="number" min="1" value={durationMinutes} onChange={(e) => setDurationMinutes(e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
+          <label className="mb-1.5 block text-sm font-medium text-slate-700">Duration (minutes)</label>
+          <input type="number" min="1" value={durationMinutes} onChange={(e) => setDurationMinutes(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" />
         </div>
       </div>
 
       <div>
-        <label className="mb-2 block text-sm font-medium text-gray-700">Instructions (optional)</label>
-        <textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={2} placeholder="Shown to students before they start" className="w-full rounded-lg border border-gray-300 px-3 py-2" />
+        <label className="mb-1.5 block text-sm font-medium text-slate-700">Instructions (optional)</label>
+        <textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={2} placeholder="Shown to students before they start" className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" />
       </div>
+      </section>
 
       <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-gray-800">Questions</h2>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="font-display text-xl font-semibold text-kc-ink">Questions</h2>
+            <p className="text-sm text-slate-500">
+              {questions.length} question{questions.length === 1 ? "" : "s"} · {questions.reduce((n, q) => n + (Number(q.marks) || 0), 0)} marks in total. Tick the correct answer for each.
+            </p>
+          </div>
           {!lockStructure && (
-            <button type="button" onClick={addQuestion} className="flex items-center gap-1 rounded-lg bg-blue-50 px-3 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-100">
-              <Plus className="w-4 h-4" /> Add question
+            <button type="button" onClick={addQuestion} className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-kc-navy transition hover:border-kc-navy/30">
+              <Plus className="h-4 w-4" /> Add question
             </button>
           )}
         </div>
 
         {questions.map((q, qIndex) => (
-          <div key={qIndex} className="rounded-xl border border-gray-200 p-4">
+          <div key={qIndex} className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-5">
             <div className="mb-3 flex items-start justify-between gap-3">
-              <span className="mt-2 shrink-0 text-sm font-semibold text-gray-500">Q{qIndex + 1}</span>
+              <span className="mt-1.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-kc-sky text-sm font-bold text-kc-navy">{qIndex + 1}</span>
               <textarea
                 value={q.text}
                 onChange={(e) => updateQuestion(qIndex, { text: e.target.value })}
                 placeholder="Question text"
                 rows={2}
-                className="flex-1 rounded-lg border border-gray-300 px-3 py-2"
+                className="flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15"
               />
               {!lockStructure && (
-                <button type="button" onClick={() => removeQuestion(qIndex)} disabled={questions.length <= 1} className="mt-2 shrink-0 text-red-500 hover:text-red-700 disabled:opacity-30">
+                <button type="button" onClick={() => removeQuestion(qIndex)} disabled={questions.length <= 1} aria-label={`Remove question ${qIndex + 1}`} className="mt-1.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-red-500 transition hover:bg-red-50 disabled:opacity-30">
                   <Trash2 className="w-4 h-4" />
                 </button>
               )}
             </div>
 
-            <div className="mb-3 pl-8">
+            <div className="mb-3 pl-11">
               {q.imageUrl ? (
                 <div className="relative inline-block">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={q.imageUrl} alt={`Diagram for question ${qIndex + 1}`} className="max-h-64 rounded-lg border border-gray-200" />
+                  <img src={q.imageUrl} alt={`Diagram for question ${qIndex + 1}`} className="max-h-64 rounded-xl border border-slate-200" />
                   <button
                     type="button"
                     onClick={() => removeQuestionImage(qIndex)}
@@ -382,7 +390,7 @@ export default function ExamForm({ initialValues, submitLabel, lockStructure = f
                   </button>
                 </div>
               ) : (
-                <label className={`inline-flex cursor-pointer items-center gap-1.5 text-sm font-medium text-blue-600 hover:text-blue-800 ${uploadingIndex !== null ? "pointer-events-none opacity-60" : ""}`}>
+                <label className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-medium text-kc-navy transition hover:bg-kc-sky/60 ${uploadingIndex !== null ? "pointer-events-none opacity-60" : ""}`}>
                   {uploadingIndex === qIndex ? <Loader className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />}
                   {uploadingIndex === qIndex ? "Uploading..." : "Add diagram"}
                   <input
@@ -399,58 +407,79 @@ export default function ExamForm({ initialValues, submitLabel, lockStructure = f
               )}
             </div>
 
-            <div className="mb-3 flex flex-wrap items-center gap-3 pl-8">
-              <label className="flex items-center gap-2 text-sm text-gray-600">
+            <div className="mb-3 flex flex-wrap items-center gap-3 pl-11">
+              <label className="flex items-center gap-2 text-sm text-slate-500">
                 Type
-                <select value={q.type} onChange={(e) => changeQuestionType(qIndex, e.target.value)} disabled={lockStructure} className="rounded-lg border border-gray-300 px-2 py-1 disabled:bg-gray-100">
+                <select value={q.type} onChange={(e) => changeQuestionType(qIndex, e.target.value)} disabled={lockStructure} className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm disabled:bg-slate-50">
                   <option value="single-choice">Single choice</option>
                   <option value="true-false">True / False</option>
                 </select>
               </label>
-              <label className="flex items-center gap-2 text-sm text-gray-600">
+              <label className="flex items-center gap-2 text-sm text-slate-500">
                 Marks
-                <input type="number" min="1" value={q.marks} onChange={(e) => updateQuestion(qIndex, { marks: e.target.value })} className="w-16 rounded-lg border border-gray-300 px-2 py-1" />
+                <input type="number" min="1" value={q.marks} onChange={(e) => updateQuestion(qIndex, { marks: e.target.value })} className="w-16 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm" />
               </label>
             </div>
 
-            <div className="space-y-2 pl-8">
+            <div className="space-y-2 pl-11">
               {q.options.map((option, oIndex) => (
-                <div key={oIndex} className="flex items-center gap-2">
+                <div key={oIndex} className={`flex items-center gap-2 rounded-xl p-1 transition ${option.isCorrect ? "bg-emerald-50 ring-1 ring-emerald-200" : ""}`}>
                   <input
                     type="radio"
                     name={`correct-${qIndex}`}
                     checked={option.isCorrect}
                     onChange={() => setCorrectOption(qIndex, oIndex)}
                     title="Mark as correct answer"
+                    aria-label={`Option ${oIndex + 1} is the correct answer`}
+                    className="ml-1.5 h-4 w-4 shrink-0 accent-emerald-600"
                   />
                   <input
                     value={option.text}
                     onChange={(e) => updateOption(qIndex, oIndex, e.target.value)}
                     disabled={q.type === "true-false"}
                     placeholder={`Option ${oIndex + 1}`}
-                    className="flex-1 rounded-lg border border-gray-300 px-3 py-1.5 disabled:bg-gray-100"
+                    className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm disabled:bg-slate-50"
                   />
                   {q.type === "single-choice" && !lockStructure && (
-                    <button type="button" onClick={() => removeOption(qIndex, oIndex)} disabled={q.options.length <= 2} className="text-red-500 hover:text-red-700 disabled:opacity-30">
+                    <button type="button" onClick={() => removeOption(qIndex, oIndex)} disabled={q.options.length <= 2} aria-label={`Remove option ${oIndex + 1}`} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-red-500 transition hover:bg-red-50 disabled:opacity-30">
                       <Trash2 className="w-4 h-4" />
                     </button>
                   )}
                 </div>
               ))}
               {q.type === "single-choice" && !lockStructure && (
-                <button type="button" onClick={() => addOption(qIndex)} className="text-sm font-medium text-blue-600 hover:text-blue-800">
+                <button type="button" onClick={() => addOption(qIndex)} className="rounded-lg px-2 py-1 text-sm font-medium text-kc-navy hover:bg-kc-sky/60">
                   + Add option
                 </button>
               )}
             </div>
           </div>
         ))}
+        {!lockStructure && (
+          <button
+            type="button"
+            onClick={addQuestion}
+            className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 py-4 text-sm font-semibold text-kc-navy transition hover:border-kc-navy/40 hover:bg-white"
+          >
+            <Plus className="h-4 w-4" /> Add another question
+          </button>
+        )}
       </div>
 
-      <div className="flex justify-end">
-        <button type="submit" disabled={saving || uploadingIndex !== null} className="rounded-lg bg-blue-600 px-5 py-2.5 text-white hover:bg-blue-700 disabled:opacity-60">
-          {saving ? "Saving..." : submitLabel}
-        </button>
+      <div className="sticky bottom-0 z-30 -mx-3 border-t border-slate-200 bg-white/95 px-3 py-3 backdrop-blur md:-mx-6 md:px-6">
+        <div className="flex items-center justify-between gap-3">
+          <p className="hidden text-xs text-slate-500 sm:block">
+            {questions.length} question{questions.length === 1 ? "" : "s"} · {questions.reduce((n, q) => n + (Number(q.marks) || 0), 0)} marks
+          </p>
+          <button
+            type="submit"
+            disabled={saving || uploadingIndex !== null}
+            className="ml-auto inline-flex w-full items-center justify-center gap-2 rounded-full bg-kc-navy px-6 py-2.5 text-sm font-semibold text-white shadow-md shadow-kc-navy/20 transition hover:-translate-y-0.5 hover:bg-kc-ink disabled:opacity-60 sm:w-auto"
+          >
+            {saving ? <Loader className="h-4 w-4 animate-spin" /> : null}
+            {saving ? "Saving…" : submitLabel}
+          </button>
+        </div>
       </div>
     </form>
   );
