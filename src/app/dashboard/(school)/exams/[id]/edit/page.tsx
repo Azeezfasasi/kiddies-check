@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { Loader } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
+import { LoadingBlock, PageHeader } from "@/components/dashboard-ui";
 import toast from "react-hot-toast";
 import ExamForm, { type ExamFormValues } from "../../components/ExamForm";
 
@@ -16,15 +17,14 @@ export default function EditExamPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const userId = localStorage.getItem("userId");
-    if (!userId) {
+    if (!localStorage.getItem("token")) {
       router.push("/login");
       return;
     }
 
     const loadExam = async () => {
       try {
-        const res = await fetch(`/api/exams/${id}`, { headers: { "x-user-id": userId } });
+        const res = await fetch(`/api/exams/${id}`);
         const data = await res.json();
         if (!res.ok || !data.success) throw new Error(data.message || "Failed to load exam");
 
@@ -60,7 +60,7 @@ export default function EditExamPage() {
   const handleUpdate = async (payload, userId) => {
     const response = await fetch(`/api/exams/${id}`, {
       method: "PUT",
-      headers: { "Content-Type": "application/json", "x-user-id": userId },
+      headers: { "Content-Type": "application/json", ...(userId ? { "x-user-id": userId } : {}) },
       body: JSON.stringify(payload),
     });
     const data = await response.json();
@@ -74,19 +74,13 @@ export default function EditExamPage() {
   };
 
   const renderBody = () => {
-    if (error) return <p className="text-sm text-red-600">{error}</p>;
-    if (!initialValues) {
-      return (
-        <div className="flex justify-center items-center h-64">
-          <Loader className="w-8 h-8 text-blue-600 animate-spin" />
-        </div>
-      );
-    }
+    if (error) return <p className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>;
+    if (!initialValues) return <LoadingBlock label="Loading exam…" />;
     const lockStructure = attemptCount > 0;
     return (
       <>
         {lockStructure ? (
-          <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+          <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
             <p className="font-medium">
               {attemptCount} student{attemptCount === 1 ? " has" : "s have"} already attempted this exam, so you can only make corrections.
             </p>
@@ -100,7 +94,7 @@ export default function EditExamPage() {
           </div>
         ) : (
           status !== "draft" && (
-            <div className="mb-6 rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800">
+            <div className="mb-5 rounded-2xl border border-kc-navy/15 bg-kc-sky/60 p-4 text-sm text-kc-navy">
               This exam is <strong>{status}</strong> but no student has started it yet, so you can still edit everything.
             </div>
           )
@@ -111,15 +105,12 @@ export default function EditExamPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 p-0 md:p-6 mx-auto md:mx-0">
-      <div className="mx-auto max-w-4xl rounded-xl border border-gray-200 bg-white shadow-sm sm:rounded-2xl p-2 md:p-4">
-        <div className="mb-6">
-          <h1 className="text-xl font-semibold text-gray-900 sm:text-2xl">Edit CBT Exam</h1>
-          <p className="text-sm text-gray-600">Draft exams are only visible to students once published. Changes to a published exam apply immediately.</p>
-        </div>
-
-        {renderBody()}
-      </div>
+    <div className="mx-auto max-w-4xl">
+      <Link href="/dashboard/exams" className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-kc-navy">
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" /> All exams
+      </Link>
+      <PageHeader eyebrow="CBT exams" title="Edit exam" subtitle="Drafts are hidden from students until published. Changes to a live exam apply straight away." />
+      {renderBody()}
     </div>
   );
 }

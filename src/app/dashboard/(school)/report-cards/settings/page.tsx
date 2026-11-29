@@ -6,6 +6,7 @@ import { Loader, RotateCcw, Save, Eye } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { withFeature } from "@/utils/roles";
+import { btn } from "@/components/dashboard-ui";
 import NurseryReportCard from "@/components/dashboard-components/report-cards/NurseryReportCard";
 import PrimaryReportCard from "@/components/dashboard-components/report-cards/PrimaryReportCard";
 import {
@@ -38,7 +39,7 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: 
       aria-label={label}
       onClick={() => onChange(!checked)}
       className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
-        checked ? "bg-blue-600" : "bg-gray-300"
+        checked ? "bg-kc-leaf" : "bg-slate-300"
       }`}
     >
       <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${checked ? "translate-x-5" : "translate-x-0.5"}`} />
@@ -170,12 +171,13 @@ export default function ReportCardSettingsPage() {
 
   return (
     <ProtectedRoute allowedRoles={withFeature(["admin", "school-leader", "learning-specialist"], "report-cards", "edit")}>
-      <div className="min-h-screen overflow-x-hidden bg-gray-50 px-4 py-4 sm:p-6">
+      <div className="overflow-x-hidden">
         <div className="mx-auto max-w-7xl">
           <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <h1 className="text-xl font-semibold text-gray-900 sm:text-2xl">Report Card Settings</h1>
-              <p className="max-w-2xl text-sm text-gray-600">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-kc-leaf">Report cards</p>
+              <h1 className="mt-1 font-display text-2xl font-semibold tracking-tight text-kc-ink sm:text-3xl">Report card settings</h1>
+              <p className="mt-1 max-w-2xl text-sm text-slate-500">
                 Choose which sections and fields your teachers fill in, for each type of report card. Turned-off items are hidden
                 from the form and the printed card. Report cards that already exist keep the layout they were created with.
               </p>
@@ -186,7 +188,7 @@ export default function ReportCardSettingsPage() {
                   type="button"
                   onClick={() => setDraft(saved)}
                   disabled={!dirty || saving}
-                  className="flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                  className={btn.secondary}
                 >
                   <RotateCcw className="h-4 w-4" /> Discard changes
                 </button>
@@ -194,7 +196,7 @@ export default function ReportCardSettingsPage() {
                   type="button"
                   onClick={save}
                   disabled={!dirty || saving}
-                  className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                  className={btn.primary}
                 >
                   {saving ? <Loader className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                   Save settings
@@ -205,11 +207,11 @@ export default function ReportCardSettingsPage() {
 
           {loading || !draft || !config ? (
             <div className="flex justify-center py-24">
-              <Loader className="h-8 w-8 animate-spin text-blue-600" />
+              <Loader className="h-8 w-8 animate-spin text-kc-navy" />
             </div>
           ) : (
             <>
-              <div className="mb-4 flex gap-2 overflow-x-auto border-b border-gray-200" role="tablist" aria-label="Report card type">
+              <div className="mb-4 flex gap-2 overflow-x-auto border-b border-slate-200" role="tablist" aria-label="Report card type">
                 {CARD_TYPES.map((type) => {
                   const { on, total } = enabledCount(type);
                   const selected = type === activeType;
@@ -221,11 +223,11 @@ export default function ReportCardSettingsPage() {
                       aria-selected={selected}
                       onClick={() => setActiveType(type)}
                       className={`-mb-px whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium ${
-                        selected ? "border-blue-600 text-blue-700" : "border-transparent text-gray-600 hover:text-gray-900"
+                        selected ? "border-kc-navy text-kc-navy" : "border-transparent text-slate-500 hover:text-kc-ink"
                       }`}
                     >
                       {CARD_TYPE_LABELS[type]}
-                      <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600 tabular-nums">
+                      <span className="ml-2 rounded-full bg-kc-sky px-2 py-0.5 text-xs text-kc-navy tabular-nums">
                         {on}/{total}
                       </span>
                     </button>
@@ -238,7 +240,7 @@ export default function ReportCardSettingsPage() {
                   You can view these settings, but only school leaders can change them.
                 </p>
               )}
-              {updatedAt && <p className="mb-4 text-xs text-gray-500">Last saved {new Date(updatedAt).toLocaleString()}</p>}
+              {updatedAt && <p className="mb-4 text-xs text-slate-500">Last saved {new Date(updatedAt).toLocaleString()}</p>}
 
               <div className="grid gap-6 lg:grid-cols-5">
                 {/* Switches */}
@@ -248,14 +250,14 @@ export default function ReportCardSettingsPage() {
                       <button
                         type="button"
                         onClick={() => setAll(true)}
-                        className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                        className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-kc-navy transition hover:border-kc-navy/30"
                       >
                         Turn all on
                       </button>
                       <button
                         type="button"
                         onClick={() => setAll(false)}
-                        className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                        className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-kc-navy transition hover:border-kc-navy/30"
                       >
                         Turn all off
                       </button>
@@ -266,11 +268,11 @@ export default function ReportCardSettingsPage() {
                     const groupConfig = config[group.key];
                     let lastHeading = "";
                     return (
-                      <div key={group.key} className="rounded-xl border border-gray-200 bg-white shadow-sm">
+                      <div key={group.key} className="rounded-2xl border border-slate-200/70 bg-white shadow-sm">
                         <div className="flex items-start justify-between gap-4 p-4">
                           <div>
-                            <h2 className="font-semibold text-gray-900">{group.label}</h2>
-                            {group.description && <p className="text-xs text-gray-500">{group.description}</p>}
+                            <h2 className="font-semibold text-kc-ink">{group.label}</h2>
+                            {group.description && <p className="text-xs text-slate-500">{group.description}</p>}
                           </div>
                           <Switch
                             checked={groupConfig.enabled}
@@ -279,22 +281,22 @@ export default function ReportCardSettingsPage() {
                           />
                         </div>
                         {group.fields.length > 0 && groupConfig.enabled && (
-                          <ul className="space-y-1 border-t border-gray-100 px-4 py-3">
+                          <ul className="space-y-1 border-t border-slate-100 px-4 py-3">
                             {group.fields.map((field) => {
                               const heading = field.heading && field.heading !== lastHeading ? field.heading : null;
                               if (field.heading) lastHeading = field.heading;
                               return (
                                 <li key={field.key}>
                                   {heading && (
-                                    <p className="mb-1 mt-2 text-xs font-semibold uppercase tracking-wide text-gray-500">{heading}</p>
+                                    <p className="mb-1 mt-2 text-xs font-semibold uppercase tracking-wide text-kc-leaf">{heading}</p>
                                   )}
-                                  <label className="flex cursor-pointer items-start gap-3 rounded-md px-1 py-1 text-sm text-gray-700 hover:bg-gray-50">
+                                  <label className="flex cursor-pointer items-start gap-3 rounded-lg px-1.5 py-1 text-sm text-slate-700 hover:bg-kc-cream/60">
                                     <input
                                       type="checkbox"
                                       checked={groupConfig.fields[field.key]}
                                       disabled={!canEdit}
                                       onChange={(e) => setField(group.key, field.key, e.target.checked)}
-                                      className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 text-blue-600"
+                                      className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 accent-[#1e3a8a]"
                                     />
                                     <span>{field.label}</span>
                                   </label>
@@ -310,13 +312,13 @@ export default function ReportCardSettingsPage() {
 
                 {/* Live preview */}
                 <div className="min-w-0 lg:col-span-3">
-                  <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm lg:sticky lg:top-4">
+                  <div className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm lg:sticky lg:top-4">
                     <div className="mb-3 flex items-center gap-2">
-                      <Eye className="h-4 w-4 text-gray-500" aria-hidden="true" />
-                      <h2 className="font-semibold text-gray-900">Preview: {CARD_TYPE_LABELS[activeType]} report card</h2>
+                      <Eye className="h-4 w-4 text-kc-navy" aria-hidden="true" />
+                      <h2 className="font-display text-lg font-semibold text-kc-ink">Preview: {CARD_TYPE_LABELS[activeType]} report card</h2>
                     </div>
-                    <p className="mb-3 text-xs text-gray-500">Sample data, showing only the sections and fields that are switched on.</p>
-                    <div className="max-h-[75vh] overflow-auto rounded-lg border border-gray-100 bg-gray-50">
+                    <p className="mb-3 text-xs text-slate-500">Sample data, showing only the sections and fields that are switched on.</p>
+                    <div className="max-h-[75vh] overflow-auto rounded-xl border border-slate-100 bg-kc-cream/50">
                       <div style={{ zoom: 0.68 }} className="min-w-[850px]">
                         {activeType === "nursery" ? (
                           <NurseryReportCard

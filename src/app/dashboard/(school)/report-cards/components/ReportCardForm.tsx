@@ -8,8 +8,9 @@ import { jsPDF } from "jspdf";
 import NurseryReportCard from "@/components/dashboard-components/report-cards/NurseryReportCard";
 import PrimaryReportCard from "@/components/dashboard-components/report-cards/PrimaryReportCard";
 import ScaledPreview from "@/components/dashboard-components/report-cards/ScaledPreview";
-import { Eye, X } from "lucide-react";
-import { Commet } from "react-loading-indicators";
+import Link from "next/link";
+import { ArrowLeft, Eye, FileCheck2, Loader2, Save, X } from "lucide-react";
+import { btn, LoadingBlock, PageHeader } from "@/components/dashboard-ui";
 import { NURSERY_QUESTIONS, fieldOn, groupOn, resolveTypeConfig, visibleRatingRows, type TypeConfig } from "@/utils/reportCardConfig";
 import type { Loose } from "@/types/loose";
 
@@ -423,10 +424,17 @@ export default function ReportCardForm({ title, description, submitLabel, initia
     }));
   };
 
+  // Which button submitted the form: publish (parents can see it) or keep as a draft
+  const intentRef = useRef<"published" | "draft" | null>(null);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!selectedStudentId || !selectedClassId) {
       toast.error("Please choose a student and class");
+      return;
+    }
+    if (!formData.term || !formData.academicYear) {
+      toast.error("Please choose the term and academic year");
       return;
     }
 
@@ -443,7 +451,7 @@ export default function ReportCardForm({ title, description, submitLabel, initia
         primaryData: cardType === "primary" ? formData : null,
         secondaryData: cardType === "secondary" ? formData : null,
         notes,
-        status: initialCard?.status || "published",
+        status: intentRef.current || initialCard?.status || "published",
       });
     } catch (error) {
       toast.error(error.message);
@@ -482,26 +490,22 @@ export default function ReportCardForm({ title, description, submitLabel, initia
       />
     );
 
-  if (loading) {
-    return (
-      <div className="flex justify-center items-center h-screen py-12">
-        <p className="text-gray-600"><Commet color="#155dfc" size="medium" text="Loading" textColor="#155dfc" /></p>
-      </div>
-    );
-  }
+  if (loading) return <LoadingBlock label="Loading the form…" />;
 
   return (
-    <div className="min-h-screen bg-gray-50 p-0 sm:p-6 overflow-x-hidden">
-      <div className="mx-auto max-w-6xl rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:rounded-2xl sm:p-6">
-        <div className="mb-6">
-          <h1 className="text-xl font-semibold text-gray-900 sm:text-2xl">{title}</h1>
-          <p className="text-sm text-gray-600">{description}</p>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-6">
+    <div className="mx-auto max-w-6xl overflow-x-hidden pb-24">
+      <Link href="/dashboard/report-cards" className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-kc-navy">
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" /> All report cards
+      </Link>
+      <PageHeader eyebrow="Report cards" title={title} subtitle={description} />
+      <div>
+        <form onSubmit={handleSubmit} className="space-y-5">
+          <div className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-5">
+          <h2 className="mb-3 font-display text-xl font-semibold text-kc-ink">Student &amp; term</h2>
+          <div className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
             <div>
-              <label className="mb-2 block text-sm font-medium text-gray-700">Class</label>
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">Class</label>
               <select
                 value={selectedClassId}
                 onChange={(e) => {
@@ -509,7 +513,7 @@ export default function ReportCardForm({ title, description, submitLabel, initia
                   setSelectedStudentId("");
                 }}
                 disabled={isEdit}
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 disabled:cursor-not-allowed disabled:bg-gray-100"
+                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"
               >
                 <option value="">Select class</option>
                 {classes.map((classItem) => (
@@ -518,12 +522,12 @@ export default function ReportCardForm({ title, description, submitLabel, initia
               </select>
             </div>
             <div>
-              <label className="mb-2 block text-sm font-medium text-gray-700">Student</label>
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">Student</label>
               <select
                 value={selectedStudentId}
                 onChange={(e) => setSelectedStudentId(e.target.value)}
                 disabled={isEdit || !selectedClassId || studentsLoading}
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 disabled:cursor-not-allowed disabled:bg-gray-100"
+                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"
               >
                 <option value="">{selectedClassId ? (studentsLoading ? "Loading students..." : "Select student") : "Select a class first"}</option>
                 {students.map((student) => (
@@ -532,8 +536,8 @@ export default function ReportCardForm({ title, description, submitLabel, initia
               </select>
             </div>
             <div className="sm:col-span-2 md:col-span-1">
-              <label className="mb-2 block text-sm font-medium text-gray-700">Card Type</label>
-              <select value={cardType} onChange={(e) => setCardType(e.target.value)} disabled={isEdit} className="w-full rounded-lg border border-gray-300 px-3 py-2 disabled:cursor-not-allowed disabled:bg-gray-100">
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">Card Type</label>
+              <select value={cardType} onChange={(e) => setCardType(e.target.value)} disabled={isEdit} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500">
                 <option value="nursery">Nursery</option>
                 <option value="primary">Primary</option>
                 <option value="secondary">Secondary</option>
@@ -544,16 +548,16 @@ export default function ReportCardForm({ title, description, submitLabel, initia
           {on("details", "teacher") && (
           <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
             <div>
-              <label className="mb-2 block text-sm font-medium text-gray-700">Teacher / Observer</label>
-              <input value={formData.teacher || ""} onChange={(e) => handleChange("teacher", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">Teacher / Observer</label>
+              <input value={formData.teacher || ""} onChange={(e) => handleChange("teacher", e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" />
             </div>
           </div>
           )}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-2 block text-sm font-medium text-gray-700">Term</label>
-              <select value={formData.term || ""} onChange={(e) => handleChange("term", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2">
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">Term</label>
+              <select value={formData.term || ""} onChange={(e) => handleChange("term", e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15">
                 <option value="">Select term</option>
                 {termOptions.map((term) => (
                   <option key={term} value={term}>{term}</option>
@@ -561,8 +565,8 @@ export default function ReportCardForm({ title, description, submitLabel, initia
               </select>
             </div>
             <div>
-              <label className="mb-2 block text-sm font-medium text-gray-700">Academic Year</label>
-              <select value={formData.academicYear || ""} onChange={(e) => handleChange("academicYear", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2">
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">Academic Year</label>
+              <select value={formData.academicYear || ""} onChange={(e) => handleChange("academicYear", e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15">
                 <option value="">Select academic year</option>
                 {academicYearOptions.map((year) => (
                   <option key={year} value={year}>{year}</option>
@@ -572,15 +576,17 @@ export default function ReportCardForm({ title, description, submitLabel, initia
           </div>
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-gray-700">Notes (optional)</label>
-            <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
+            <label className="mb-1.5 block text-sm font-medium text-slate-700">Notes (optional)</label>
+            <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" />
+          </div>
+          </div>
           </div>
 
           {cardType === "nursery" ? (
             <div className="space-y-4">
               {on("ratings") && (
-              <div className="rounded-xl border border-gray-200 p-3 sm:p-4">
-                <h2 className="mb-3 text-lg font-semibold text-gray-800">Ratings</h2>
+              <div className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-5">
+                <h2 className="mb-3 font-display text-xl font-semibold text-kc-ink">Ratings</h2>
                 <div className="space-y-2">
                   {(() => {
                     const visible = new Set(visibleRatingRows(formData.ratingData || [], fieldConfig));
@@ -590,16 +596,16 @@ export default function ReportCardForm({ title, description, submitLabel, initia
                         return (
                           <h3
                             key={`${item.label}-${index}`}
-                            className={`pt-2 text-sm text-gray-800 ${item.type === "section" ? "font-bold uppercase tracking-wide" : "font-semibold italic"}`}
+                            className={`pt-3 text-sm text-kc-navy ${item.type === "section" ? "font-bold uppercase tracking-wide" : "font-semibold italic"}`}
                           >
                             {item.label}
                           </h3>
                         );
                       }
                       return (
-                        <div key={`${item.label}-${index}`} className="flex flex-col gap-2 rounded-lg border border-gray-200 p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-                          <span className="text-sm text-gray-700">{item.label}</span>
-                          <select value={item.rating || 0} onChange={(e) => handleNurseryRatingChange(index, Number(e.target.value))} className="w-full rounded-lg border border-gray-300 px-3 py-2 sm:w-auto">
+                        <div key={`${item.label}-${index}`} className="flex flex-col gap-2 rounded-xl border border-slate-100 bg-slate-50/50 p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                          <span className="text-sm text-slate-700">{item.label}</span>
+                          <select value={item.rating || 0} onChange={(e) => handleNurseryRatingChange(index, Number(e.target.value))} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15 sm:w-auto">
                             <option value={0}>Excellent</option>
                             <option value={1}>Good</option>
                             <option value={2}>Fair</option>
@@ -614,14 +620,14 @@ export default function ReportCardForm({ title, description, submitLabel, initia
               )}
 
               {on("generalComments") && (
-              <div className="rounded-xl border border-gray-200 p-3 sm:p-4">
-                <h2 className="mb-3 text-lg font-semibold text-gray-800">General Comments</h2>
+              <div className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-5">
+                <h2 className="mb-3 font-display text-xl font-semibold text-kc-ink">General Comments</h2>
                 {formData.generalComments?.map((comment, index) => (
                   <textarea key={index} value={comment} onChange={(e) => {
                     const nextComments = [...(formData.generalComments || [])];
                     nextComments[index] = e.target.value;
                     handleChange("generalComments", nextComments);
-                  }} className="mb-3 w-full rounded-lg border border-gray-300 px-3 py-2" rows={2} />
+                  }} className="mb-3 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" rows={2} />
                 ))}
               </div>
               )}
@@ -629,25 +635,25 @@ export default function ReportCardForm({ title, description, submitLabel, initia
           ) : (
             <div className="space-y-4">
               {on("attendance") && (
-              <div className="rounded-xl border border-gray-200 p-3 sm:p-4">
-                <h2 className="mb-3 text-lg font-semibold text-gray-800">Attendance</h2>
+              <div className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-5">
+                <h2 className="mb-3 font-display text-xl font-semibold text-kc-ink">Attendance</h2>
                 {formData.attendance?.map((row, index) => !on("attendance", `row${index}`) ? null : (
-                  <div key={row.label} className="mb-3 grid gap-2 rounded-lg border border-gray-100 p-2 sm:mb-2 sm:grid-cols-2 sm:border-0 sm:p-0 md:grid-cols-4">
+                  <div key={row.label} className="mb-3 grid gap-2 rounded-xl border border-slate-100 p-2 sm:mb-2 sm:grid-cols-2 sm:border-0 sm:p-0 md:grid-cols-4">
                     <div className="sm:col-span-2 md:col-span-1">
-                      <label className="mb-1 block text-xs font-medium text-gray-600">Criteria</label>
-                      <input value={row.label} onChange={(e) => { const next = [...formData.attendance]; next[index].label = e.target.value; handleChange("attendance", next); }} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
+                      <label className="mb-1 block text-xs font-medium text-slate-500">Criteria</label>
+                      <input value={row.label} onChange={(e) => { const next = [...formData.attendance]; next[index].label = e.target.value; handleChange("attendance", next); }} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" />
                     </div>
                     {on("attendance", "school") && <div>
-                      <label className="mb-1 block text-xs font-medium text-gray-600">School</label>
-                      <input value={row.school} onChange={(e) => { const next = [...formData.attendance]; next[index].school = e.target.value; handleChange("attendance", next); }} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
+                      <label className="mb-1 block text-xs font-medium text-slate-500">School</label>
+                      <input value={row.school} onChange={(e) => { const next = [...formData.attendance]; next[index].school = e.target.value; handleChange("attendance", next); }} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" />
                     </div>}
                     {on("attendance", "sports") && <div>
-                      <label className="mb-1 block text-xs font-medium text-gray-600">Sports</label>
-                      <input value={row.sports} onChange={(e) => { const next = [...formData.attendance]; next[index].sports = e.target.value; handleChange("attendance", next); }} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
+                      <label className="mb-1 block text-xs font-medium text-slate-500">Sports</label>
+                      <input value={row.sports} onChange={(e) => { const next = [...formData.attendance]; next[index].sports = e.target.value; handleChange("attendance", next); }} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" />
                     </div>}
                     {on("attendance", "activities") && <div>
-                      <label className="mb-1 block text-xs font-medium text-gray-600">Activities</label>
-                      <input value={row.activities} onChange={(e) => { const next = [...formData.attendance]; next[index].activities = e.target.value; handleChange("attendance", next); }} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
+                      <label className="mb-1 block text-xs font-medium text-slate-500">Activities</label>
+                      <input value={row.activities} onChange={(e) => { const next = [...formData.attendance]; next[index].activities = e.target.value; handleChange("attendance", next); }} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" />
                     </div>}
                   </div>
                 ))}
@@ -655,104 +661,104 @@ export default function ReportCardForm({ title, description, submitLabel, initia
               )}
 
               {on("conduct") && (
-              <div className="rounded-xl border border-gray-200 p-3 sm:p-4">
-                <h2 className="mb-3 text-lg font-semibold text-gray-800">Conduct</h2>
+              <div className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-5">
+                <h2 className="mb-3 font-display text-xl font-semibold text-kc-ink">Conduct</h2>
                 <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
                   {on("conduct", "greenNumber") && <div>
-                    <label className="mb-1 block text-xs font-medium text-gray-600">Green Number</label>
-                    <input value={formData.conduct?.greenNumber || ""} onChange={(e) => handleChange("conduct.greenNumber", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
+                    <label className="mb-1 block text-xs font-medium text-slate-500">Green Number</label>
+                    <input value={formData.conduct?.greenNumber || ""} onChange={(e) => handleChange("conduct.greenNumber", e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" />
                   </div>}
                   {on("conduct", "redNumber") && <div>
-                    <label className="mb-1 block text-xs font-medium text-gray-600">Red Number</label>
-                    <input value={formData.conduct?.redNumber || ""} onChange={(e) => handleChange("conduct.redNumber", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
+                    <label className="mb-1 block text-xs font-medium text-slate-500">Red Number</label>
+                    <input value={formData.conduct?.redNumber || ""} onChange={(e) => handleChange("conduct.redNumber", e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" />
                   </div>}
                   {on("conduct", "greenDeed") && <div>
-                    <label className="mb-1 block text-xs font-medium text-gray-600">Green Deed</label>
-                    <input value={formData.conduct?.greenDeed || ""} onChange={(e) => handleChange("conduct.greenDeed", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
+                    <label className="mb-1 block text-xs font-medium text-slate-500">Green Deed</label>
+                    <input value={formData.conduct?.greenDeed || ""} onChange={(e) => handleChange("conduct.greenDeed", e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" />
                   </div>}
                   {on("conduct", "redDeed") && <div>
-                    <label className="mb-1 block text-xs font-medium text-gray-600">Red Deed</label>
-                    <input value={formData.conduct?.redDeed || ""} onChange={(e) => handleChange("conduct.redDeed", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
+                    <label className="mb-1 block text-xs font-medium text-slate-500">Red Deed</label>
+                    <input value={formData.conduct?.redDeed || ""} onChange={(e) => handleChange("conduct.redDeed", e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" />
                   </div>}
                   {on("conduct", "comments") && <div className="sm:col-span-2">
-                    <label className="mb-1 block text-xs font-medium text-gray-600">Comments</label>
-                    <textarea value={formData.conduct?.comments || ""} onChange={(e) => handleChange("conduct.comments", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" rows={2} />
+                    <label className="mb-1 block text-xs font-medium text-slate-500">Comments</label>
+                    <textarea value={formData.conduct?.comments || ""} onChange={(e) => handleChange("conduct.comments", e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" rows={2} />
                   </div>}
                   {on("conduct", "remarks") && <div className="sm:col-span-2">
-                    <label className="mb-1 block text-xs font-medium text-gray-600">Remarks</label>
-                    <textarea value={formData.conduct?.remarks || ""} onChange={(e) => handleChange("conduct.remarks", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" rows={2} />
+                    <label className="mb-1 block text-xs font-medium text-slate-500">Remarks</label>
+                    <textarea value={formData.conduct?.remarks || ""} onChange={(e) => handleChange("conduct.remarks", e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" rows={2} />
                   </div>}
                 </div>
               </div>
               )}
 
               {on("physical") && (
-              <div className="rounded-xl border border-gray-200 p-3 sm:p-4">
-                <h2 className="mb-3 text-lg font-semibold text-gray-800">Physical Development</h2>
+              <div className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-5">
+                <h2 className="mb-3 font-display text-xl font-semibold text-kc-ink">Physical Development</h2>
                 <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
                   {on("physical", "height") && <div>
-                    <label className="mb-1 block text-xs font-medium text-gray-600">Height (Start of Term)</label>
-                    <input value={formData.physical?.heightStart || ""} onChange={(e) => handleChange("physical.heightStart", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
+                    <label className="mb-1 block text-xs font-medium text-slate-500">Height (Start of Term)</label>
+                    <input value={formData.physical?.heightStart || ""} onChange={(e) => handleChange("physical.heightStart", e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" />
                   </div>}
                   {on("physical", "height") && <div>
-                    <label className="mb-1 block text-xs font-medium text-gray-600">Height (End of Term)</label>
-                    <input value={formData.physical?.heightEnd || ""} onChange={(e) => handleChange("physical.heightEnd", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
+                    <label className="mb-1 block text-xs font-medium text-slate-500">Height (End of Term)</label>
+                    <input value={formData.physical?.heightEnd || ""} onChange={(e) => handleChange("physical.heightEnd", e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" />
                   </div>}
                   {on("physical", "weight") && <div>
-                    <label className="mb-1 block text-xs font-medium text-gray-600">Weight (Start of Term)</label>
-                    <input value={formData.physical?.weightStart || ""} onChange={(e) => handleChange("physical.weightStart", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
+                    <label className="mb-1 block text-xs font-medium text-slate-500">Weight (Start of Term)</label>
+                    <input value={formData.physical?.weightStart || ""} onChange={(e) => handleChange("physical.weightStart", e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" />
                   </div>}
                   {on("physical", "weight") && <div>
-                    <label className="mb-1 block text-xs font-medium text-gray-600">Weight (End of Term)</label>
-                    <input value={formData.physical?.weightEnd || ""} onChange={(e) => handleChange("physical.weightEnd", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
+                    <label className="mb-1 block text-xs font-medium text-slate-500">Weight (End of Term)</label>
+                    <input value={formData.physical?.weightEnd || ""} onChange={(e) => handleChange("physical.weightEnd", e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" />
                   </div>}
                   {on("physical", "illnessDays") && <div>
-                    <label className="mb-1 block text-xs font-medium text-gray-600">Days Absent Due to Illness</label>
-                    <input value={formData.physical?.illnessDays || ""} onChange={(e) => handleChange("physical.illnessDays", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
+                    <label className="mb-1 block text-xs font-medium text-slate-500">Days Absent Due to Illness</label>
+                    <input value={formData.physical?.illnessDays || ""} onChange={(e) => handleChange("physical.illnessDays", e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" />
                   </div>}
                   {on("physical", "illnessNature") && <div>
-                    <label className="mb-1 block text-xs font-medium text-gray-600">Nature of Illness</label>
-                    <input value={formData.physical?.illnessNature || ""} onChange={(e) => handleChange("physical.illnessNature", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
+                    <label className="mb-1 block text-xs font-medium text-slate-500">Nature of Illness</label>
+                    <input value={formData.physical?.illnessNature || ""} onChange={(e) => handleChange("physical.illnessNature", e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" />
                   </div>}
                   {on("physical", "cleanliness") && <div>
-                    <label className="mb-1 block text-xs font-medium text-gray-600">Cleanliness Rating</label>
-                    <input value={formData.physical?.cleanliness || ""} onChange={(e) => handleChange("physical.cleanliness", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
+                    <label className="mb-1 block text-xs font-medium text-slate-500">Cleanliness Rating</label>
+                    <input value={formData.physical?.cleanliness || ""} onChange={(e) => handleChange("physical.cleanliness", e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" />
                   </div>}
                   {on("physical", "cleanlinessRemarks") && <div>
-                    <label className="mb-1 block text-xs font-medium text-gray-600">Cleanliness Remarks</label>
-                    <input value={formData.physical?.cleanlinessRemarks || ""} onChange={(e) => handleChange("physical.cleanlinessRemarks", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
+                    <label className="mb-1 block text-xs font-medium text-slate-500">Cleanliness Remarks</label>
+                    <input value={formData.physical?.cleanlinessRemarks || ""} onChange={(e) => handleChange("physical.cleanlinessRemarks", e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" />
                   </div>}
                 </div>
               </div>
               )}
 
               {on("subjects") && (
-              <div className="rounded-xl border border-gray-200 p-3 sm:p-4">
+              <div className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-5">
                 <div className="mb-3 flex items-center justify-between gap-3">
-                  <h2 className="text-lg font-semibold text-gray-800">Subject Performance</h2>
+                  <h2 className="font-display text-xl font-semibold text-kc-ink">Subject performance</h2>
                   {syncingAssessments && (
-                    <span className="text-xs font-medium text-blue-600">Syncing from assessments…</span>
+                    <span className="flex items-center gap-1 text-xs font-medium text-kc-navy"><Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> Syncing from assessments…</span>
                   )}
                 </div>
-                <p className="mb-3 -mt-2 text-xs text-gray-500">CA (out of 40) and Exam (out of 60) are pre-filled from this student&apos;s recorded assessments for the selected term — feel free to override any value. Total is calculated automatically out of 100.</p>
+                <p className="mb-3 -mt-1 text-xs text-slate-500">CA (out of 40) and Exam (out of 60) are pre-filled from this student&apos;s recorded assessments for the selected term — feel free to override any value. Total is calculated automatically out of 100.</p>
                 <div className="space-y-2">
                   {formData.subjects?.map((subject, index) => (
-                    <div key={`${subject.subject}-${index}`} className="grid gap-2 rounded-lg border border-gray-100 p-2 sm:grid-cols-2 sm:border-0 sm:p-0 md:grid-cols-4">
+                    <div key={`${subject.subject}-${index}`} className="grid gap-2 rounded-xl border border-slate-100 p-2 sm:grid-cols-2 sm:border-0 sm:p-0 md:grid-cols-4">
                       <div className="sm:col-span-2 md:col-span-1">
-                        <label className="mb-1 block text-xs font-medium text-gray-600">Subject</label>
-                        <input value={subject.subject} onChange={(e) => handlePrimarySubjectChange(index, "subject", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
+                        <label className="mb-1 block text-xs font-medium text-slate-500">Subject</label>
+                        <input value={subject.subject} onChange={(e) => handlePrimarySubjectChange(index, "subject", e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" />
                       </div>
                       {on("subjects", "continuousAssess") && <div>
-                        <label className="mb-1 block text-xs font-medium text-gray-600">CA/Test (Max 40)</label>
-                        <input type="number" min={0} max={40} step="0.5" value={subject.continuousAssess} onChange={(e) => handlePrimarySubjectChange(index, "continuousAssess", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
+                        <label className="mb-1 block text-xs font-medium text-slate-500">CA/Test (Max 40)</label>
+                        <input type="number" min={0} max={40} step="0.5" value={subject.continuousAssess} onChange={(e) => handlePrimarySubjectChange(index, "continuousAssess", e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" />
                       </div>}
                       {on("subjects", "testScore") && <div>
-                        <label className="mb-1 block text-xs font-medium text-gray-600">Exam (Max 60)</label>
-                        <input type="number" min={0} max={60} step="0.5" value={subject.testScore} onChange={(e) => handlePrimarySubjectChange(index, "testScore", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" />
+                        <label className="mb-1 block text-xs font-medium text-slate-500">Exam (Max 60)</label>
+                        <input type="number" min={0} max={60} step="0.5" value={subject.testScore} onChange={(e) => handlePrimarySubjectChange(index, "testScore", e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" />
                       </div>}
                       <div>
-                        <label className="mb-1 block text-xs font-medium text-gray-600">Total (Max 100)</label>
-                        <input value={subject.total} readOnly title="Auto-calculated from CA + Exam" className="w-full cursor-not-allowed rounded-lg border border-gray-300 bg-gray-50 px-3 py-2 text-gray-600" />
+                        <label className="mb-1 block text-xs font-medium text-slate-500">Total (Max 100)</label>
+                        <input value={subject.total} readOnly title="Auto-calculated from CA + Exam" className="w-full cursor-not-allowed rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-semibold text-slate-600" />
                       </div>
                     </div>
                   ))}
@@ -761,28 +767,28 @@ export default function ReportCardForm({ title, description, submitLabel, initia
               )}
 
               {(on("sports") || on("clubs")) && (
-              <div className="rounded-xl border border-gray-200 p-3 sm:p-4">
-                <h2 className="mb-3 text-lg font-semibold text-gray-800">{on("sports") && on("clubs") ? "Sports and Clubs" : on("sports") ? "Sports" : "Clubs"}</h2>
+              <div className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-5">
+                <h2 className="mb-3 font-display text-xl font-semibold text-kc-ink">{on("sports") && on("clubs") ? "Sports and Clubs" : on("sports") ? "Sports" : "Clubs"}</h2>
                 <div className={`grid gap-4 ${on("sports") && on("clubs") ? "sm:grid-cols-2" : ""}`}>
                   {on("sports") && <div>
                     {on("sports", "level") && <>
-                    <label className="mb-1 block text-xs font-medium text-gray-600">Sports Level</label>
-                    <input value={formData.sports?.level || ""} onChange={(e) => handleChange("sports.level", e.target.value)} className="mb-3 w-full rounded-lg border border-gray-300 px-3 py-2" />
+                    <label className="mb-1 block text-xs font-medium text-slate-500">Sports Level</label>
+                    <input value={formData.sports?.level || ""} onChange={(e) => handleChange("sports.level", e.target.value)} className="mb-3 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" />
                     </>}
                     {on("sports", "comments") && <>
-                    <label className="mb-1 block text-xs font-medium text-gray-600">Sports Comments</label>
-                    <textarea value={formData.sports?.comments || ""} onChange={(e) => handleChange("sports.comments", e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2" rows={2} />
+                    <label className="mb-1 block text-xs font-medium text-slate-500">Sports Comments</label>
+                    <textarea value={formData.sports?.comments || ""} onChange={(e) => handleChange("sports.comments", e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" rows={2} />
                     </>}
                   </div>}
                   {on("clubs") && <div className="space-y-3">
                     {formData.clubs?.map((club, index) => (
-                      <div key={`${club.organization}-${index}`} className="rounded-lg border border-gray-200 p-3">
-                        <label className="mb-1 block text-xs font-medium text-gray-600">Organization</label>
-                        <input value={club.organization} onChange={(e) => { const next = [...formData.clubs]; next[index].organization = e.target.value; handleChange("clubs", next); }} className="mb-2 w-full rounded-lg border border-gray-300 px-3 py-2" />
-                        <label className="mb-1 block text-xs font-medium text-gray-600">Office Held</label>
-                        <input value={club.office} onChange={(e) => { const next = [...formData.clubs]; next[index].office = e.target.value; handleChange("clubs", next); }} className="mb-2 w-full rounded-lg border border-gray-300 px-3 py-2" />
-                        <label className="mb-1 block text-xs font-medium text-gray-600">Contribution</label>
-                        <textarea value={club.contribution} onChange={(e) => { const next = [...formData.clubs]; next[index].contribution = e.target.value; handleChange("clubs", next); }} className="w-full rounded-lg border border-gray-300 px-3 py-2" rows={2} />
+                      <div key={`${club.organization}-${index}`} className="rounded-xl border border-slate-100 bg-slate-50/50 p-3">
+                        <label className="mb-1 block text-xs font-medium text-slate-500">Organization</label>
+                        <input value={club.organization} onChange={(e) => { const next = [...formData.clubs]; next[index].organization = e.target.value; handleChange("clubs", next); }} className="mb-2 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" />
+                        <label className="mb-1 block text-xs font-medium text-slate-500">Office Held</label>
+                        <input value={club.office} onChange={(e) => { const next = [...formData.clubs]; next[index].office = e.target.value; handleChange("clubs", next); }} className="mb-2 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" />
+                        <label className="mb-1 block text-xs font-medium text-slate-500">Contribution</label>
+                        <textarea value={club.contribution} onChange={(e) => { const next = [...formData.clubs]; next[index].contribution = e.target.value; handleChange("clubs", next); }} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" rows={2} />
                       </div>
                     ))}
                   </div>}
@@ -793,20 +799,34 @@ export default function ReportCardForm({ title, description, submitLabel, initia
           )}
 
           {/* Live preview: shrunk to fit on phones, full size on wide screens */}
-          <div className="rounded-xl border border-gray-200 bg-gray-50 p-3 sm:rounded-2xl sm:p-4">
+          <div className="rounded-2xl border border-slate-200/70 bg-kc-cream/60 p-3 shadow-sm sm:p-5">
             <div className="mb-3">
-              <h2 className="text-lg font-semibold text-gray-800">Printable preview</h2>
-              <p className="text-sm text-gray-600">Updates as you type. This is how the report card will look when it&apos;s saved.</p>
+              <h2 className="font-display text-xl font-semibold text-kc-ink">Printable preview</h2>
+              <p className="text-sm text-slate-500">Updates as you type. This is how the report card will look when it&apos;s saved.</p>
             </div>
-            <div ref={previewRef} className="rounded-xl border border-gray-200 bg-white p-1 sm:p-2">
+            <div ref={previewRef} className="rounded-xl border border-slate-200 bg-white p-1 sm:p-2">
               <ScaledPreview>{previewCard}</ScaledPreview>
             </div>
           </div>
 
-          <div className="flex justify-center sm:justify-end">
-            <button type="submit" disabled={saving} className="w-full rounded-lg bg-blue-600 px-5 py-2.5 text-white hover:bg-blue-700 disabled:opacity-60 sm:w-auto">
-              {saving ? "Saving..." : submitLabel}
-            </button>
+          <div className="sticky bottom-0 z-30 -mx-3 border-t border-slate-200 bg-white/95 px-3 py-3 backdrop-blur md:-mx-6 md:px-6">
+            <div className="flex flex-col-reverse items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs text-slate-500">
+                {initialCard?.status === "published" ? "This card is published: parents see changes as soon as you save." : "Drafts are only visible to staff. Publish when it's ready for parents."}
+              </p>
+              <div className="flex gap-2">
+                {initialCard?.status !== "published" && (
+                  <button type="submit" disabled={saving} onClick={() => (intentRef.current = "draft")} className={`${btn.secondary} flex-1 sm:flex-none`}>
+                    {saving && intentRef.current === "draft" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
+                    Save as draft
+                  </button>
+                )}
+                <button type="submit" disabled={saving} onClick={() => (intentRef.current = "published")} className={`${btn.primary} flex-1 sm:flex-none`}>
+                  {saving && intentRef.current === "published" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <FileCheck2 className="h-4 w-4" aria-hidden="true" />}
+                  {initialCard?.status === "published" ? submitLabel : "Publish"}
+                </button>
+              </div>
+            </div>
           </div>
         </form>
       </div>
@@ -815,22 +835,22 @@ export default function ReportCardForm({ title, description, submitLabel, initia
       <button
         type="button"
         onClick={() => setPreviewOpen(true)}
-        className="fixed bottom-5 left-4 z-40 flex items-center gap-2 rounded-full bg-blue-600 px-4 py-3 text-sm font-semibold text-white shadow-lg hover:bg-blue-700 lg:hidden"
+        className="fixed bottom-24 left-4 z-40 flex items-center gap-2 rounded-full bg-kc-navy px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-kc-navy/30 hover:bg-kc-ink lg:hidden"
       >
         <Eye className="h-4 w-4" aria-hidden="true" /> Preview
       </button>
 
       {previewOpen && (
-        <div className="fixed inset-0 z-50 flex flex-col bg-gray-100 lg:hidden" role="dialog" aria-modal="true" aria-label="Report card preview">
-          <div className="flex items-center justify-between gap-3 border-b border-gray-200 bg-white px-4 py-3">
+        <div className="fixed inset-0 z-50 flex flex-col bg-kc-cream lg:hidden" role="dialog" aria-modal="true" aria-label="Report card preview">
+          <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3">
             <div className="min-w-0">
-              <p className="font-semibold text-gray-900">Report card preview</p>
-              <p className="truncate text-xs text-gray-500">Updates as you fill in the form</p>
+              <p className="font-display text-lg font-semibold text-kc-ink">Report card preview</p>
+              <p className="truncate text-xs text-slate-500">Updates as you fill in the form</p>
             </div>
             <button
               type="button"
               onClick={() => setPreviewOpen(false)}
-              className="flex shrink-0 items-center gap-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              className={`${btn.secondary} shrink-0 !px-3 !py-2`}
             >
               <X className="h-4 w-4" aria-hidden="true" /> Back to form
             </button>

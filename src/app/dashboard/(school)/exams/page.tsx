@@ -1,26 +1,31 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Loader, Copy, CheckCircle2, XCircle, BarChart3, Trash2, Eye, Search, ExternalLink, Info, Pencil, ChevronLeft, ChevronRight } from "lucide-react";
-import { pageNumbers } from "@/utils/pagination";
+import { BarChart3, CheckCircle2, Clock, Copy, ExternalLink, Eye, FileQuestion, Loader2, MonitorCheck, Pencil, Plus, School, Trash2, XCircle } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuth } from "@/context/AuthContext";
 import { can } from "@/utils/roles";
+import { btn, ConfirmDialog, EmptyState, inputClass, LoadingBlock, PageHeader, Pager, SearchInput, StatTile } from "@/components/dashboard-ui";
 
-const statusStyles = {
-  draft: "bg-gray-100 text-gray-700",
-  published: "bg-green-100 text-green-700",
-  closed: "bg-amber-100 text-amber-700",
+const STATUS_STYLE: Record<string, string> = {
+  draft: "bg-slate-100 text-slate-600",
+  published: "bg-emerald-50 text-emerald-700",
+  closed: "bg-amber-50 text-amber-700",
 };
-
-const STUDENT_EXAM_URL = "https://kiddiescheck.org/cbt";
+const STATUS_LABEL: Record<string, string> = { draft: "Draft", published: "Live", closed: "Closed" };
+const PAGE_SIZE = 10;
 
 export default function ExamsPage() {
   const router = useRouter();
+  const { user, isAdmin, isSchoolLeader, isLearningSpecialist, isTeacher } = useAuth();
+  // Teachers create CBT exams too; closing a published exam stays with school leadership
+  const canEdit = isAdmin || isSchoolLeader || isLearningSpecialist || isTeacher || can(user?.role, "cbt", "edit");
+  const canClose = isAdmin || isSchoolLeader || isLearningSpecialist;
+
   const [schoolId, setSchoolId] = useState("");
-  const [userId, setUserId] = useState("");
+  const [noSchool, setNoSchool] = useState(false);
   const [exams, setExams] = useState([]);
   const [classes, setClasses] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -28,22 +33,17 @@ export default function ExamsPage() {
   const [classFilter, setClassFilter] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [busyId, setBusyId] = useState("");
-  const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(10);
-  const { user, isAdmin, isSchoolLeader, isLearningSpecialist, isTeacher } = useAuth();
-  // Teachers create CBT exams too; closing a published exam stays with school leadership
-  const canCreateExams = isAdmin || isSchoolLeader || isLearningSpecialist || isTeacher || can(user?.role, "cbt", "edit");
+  const [page, setPage] = useState(1);
+  const [confirm, setConfirm] = useState<{ kind: "close" | "delete"; exam: any } | null>(null);
+  const [studentUrl, setStudentUrl] = useState("/cbt");
 
-  const loadExams = useCallback(async (school, user, status, classId, search) => {
+  const loadExams = useCallback(async (school: string) => {
     setLoading(true);
     try {
-      const params = new URLSearchParams({ schoolId: school });
-      if (status) params.set("status", status);
-      if (classId) params.set("classId", classId);
-      if (search) params.set("search", search);
-      const res = await fetch(`/api/exams?${params.toString()}`, { headers: { "x-user-id": user } });
+      const res = await fetch(`/api/exams?${new URLSearchParams({ schoolId: school })}`);
       const data = await res.json();
-      if (data.success) setExams(data.exams || []);
+      if (!res.ok || !data.success) throw new Error(data.message || "Failed to load exams");
+      setExams(data.exams || []);
     } catch (error) {
       console.error(error);
       toast.error("Failed to load exams");
@@ -53,283 +53,274 @@ export default function ExamsPage() {
   }, []);
 
   useEffect(() => {
-    const storedSchoolId = localStorage.getItem("activeSchoolId") || localStorage.getItem("schoolId");
-    const storedUserId = localStorage.getItem("userId");
-    const token = localStorage.getItem("token");
-
-    if (!token || !storedUserId || !storedSchoolId) {
+    // Students sit exams on this same site, so build the link from wherever we're running
+    setStudentUrl(`${window.location.origin}/cbt`);
+    if (!localStorage.getItem("token")) {
       router.push("/login");
       return;
     }
-
-    setSchoolId(storedSchoolId);
-    setUserId(storedUserId);
-
-    fetch(`/api/teacher/classes?schoolId=${storedSchoolId}`, { headers: { "x-user-id": storedUserId } })
+    const stored = localStorage.getItem("activeSchoolId") || localStorage.getItem("schoolId");
+    if (!stored) {
+      setNoSchool(true);
+      setLoading(false);
+      return;
+    }
+    setSchoolId(stored);
+    loadExams(stored);
+    fetch(`/api/teacher/classes?schoolId=${stored}`)
       .then((res) => res.json())
       .then((data) => setClasses(data.classes || []))
-      .catch((error) => console.error(error));
-  }, [router]);
+      .catch(() => {});
+  }, [router, loadExams]);
 
-  useEffect(() => {
-    if (!schoolId || !userId) return;
-    loadExams(schoolId, userId, statusFilter, classFilter, searchQuery);
-  }, [schoolId, userId, statusFilter, classFilter, searchQuery, loadExams]);
+  useEffect(() => setPage(1), [statusFilter, classFilter, searchQuery]);
 
-  // Reset to page 1 whenever the visible set of exams changes shape
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [statusFilter, classFilter, searchQuery]);
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return exams.filter(
+      (e) =>
+        (!statusFilter || e.status === statusFilter) &&
+        (!classFilter || (e.class?._id || e.class) === classFilter) &&
+        (!q || [e.title, e.subject?.name, e.class?.name, e.accessCode].filter(Boolean).some((v) => String(v).toLowerCase().includes(q)))
+    );
+  }, [exams, statusFilter, classFilter, searchQuery]);
 
-  const handlePublish = async (exam) => {
+  const totals = useMemo(
+    () => ({
+      all: exams.length,
+      live: exams.filter((e) => e.status === "published").length,
+      drafts: exams.filter((e) => e.status === "draft").length,
+    }),
+    [exams]
+  );
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const visible = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  const act = async (exam, url: string, method: string, okMessage: (data: any) => string, body?: object) => {
     setBusyId(exam._id);
     try {
-      const res = await fetch(`/api/exams/${exam._id}/publish`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json", "x-user-id": userId },
-        body: JSON.stringify({}),
-      });
+      const res = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
       const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.message || "Unable to publish exam");
-      toast.success(`Published — access code ${data.exam.accessCode}`);
-      loadExams(schoolId, userId, statusFilter, classFilter, searchQuery);
+      if (!res.ok || !data.success) throw new Error(data.message || "Something went wrong");
+      toast.success(okMessage(data));
+      await loadExams(schoolId);
+      return true;
     } catch (error) {
-      toast.error(error.message);
+      toast.error(error instanceof Error ? error.message : "Something went wrong");
+      return false;
     } finally {
       setBusyId("");
     }
   };
 
-  const handleClose = async (exam) => {
-    if (!window.confirm("Close this exam? Students will no longer be able to join.")) return;
-    setBusyId(exam._id);
+  const publish = (exam) => act(exam, `/api/exams/${exam._id}/publish`, "PUT", (d) => `Exam is live. Access code ${d.exam?.accessCode}`, {});
+
+  const runConfirm = async () => {
+    if (!confirm) return;
+    const { kind, exam } = confirm;
+    const ok =
+      kind === "close"
+        ? await act(exam, `/api/exams/${exam._id}/close`, "PUT", () => "Exam closed")
+        : await act(exam, `/api/exams/${exam._id}`, "DELETE", () => "Exam deleted");
+    if (ok) setConfirm(null);
+  };
+
+  const copy = async (text: string, message: string) => {
     try {
-      const res = await fetch(`/api/exams/${exam._id}/close`, { method: "PUT", headers: { "x-user-id": userId } });
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.message || "Unable to close exam");
-      toast.success("Exam closed");
-      loadExams(schoolId, userId, statusFilter, classFilter, searchQuery);
-    } catch (error) {
-      toast.error(error.message);
-    } finally {
-      setBusyId("");
+      await navigator.clipboard.writeText(text);
+      toast.success(message);
+    } catch {
+      toast.error("Couldn't copy. Please copy it manually.");
     }
   };
 
-  const handleDelete = async (exam) => {
-    if (!window.confirm("Delete this draft exam?")) return;
-    setBusyId(exam._id);
-    try {
-      const res = await fetch(`/api/exams/${exam._id}`, { method: "DELETE", headers: { "x-user-id": userId } });
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.message || "Unable to delete exam");
-      toast.success("Exam deleted");
-      loadExams(schoolId, userId, statusFilter, classFilter, searchQuery);
-    } catch (error) {
-      toast.error(error.message);
-    } finally {
-      setBusyId("");
-    }
-  };
-
-  const copyCode = (code) => {
-    navigator.clipboard.writeText(code);
-    toast.success("Access code copied");
-  };
-
-  const copyStudentLink = () => {
-    navigator.clipboard.writeText(STUDENT_EXAM_URL);
-    toast.success("Exam link copied");
-  };
-
-  const totalPages = Math.max(1, Math.ceil(exams.length / itemsPerPage));
-  const startIndex = (currentPage - 1) * itemsPerPage;
-  const paginatedExams = exams.slice(startIndex, startIndex + itemsPerPage);
+  if (loading) return <LoadingBlock label="Loading exams…" />;
 
   return (
-    <div className="min-h-screen bg-gray-50 p-4 sm:p-6">
-      <div className="mx-auto max-w-6xl">
-        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-xl font-semibold text-gray-900 sm:text-2xl">CBT Exams</h1>
-            <p className="text-sm text-gray-600">Create, publish and track objective exams.</p>
-          </div>
-          {canCreateExams && (
-            <Link href="/dashboard/exams/create" className="inline-block w-full rounded bg-blue-600 px-4 py-2 text-center text-sm font-medium text-white hover:bg-blue-700 sm:w-auto">
-              Create Exam
+    <div className="mx-auto max-w-6xl">
+      <PageHeader
+        eyebrow="Teaching & learning"
+        title="CBT exams"
+        subtitle="Create computer-based tests, share the access code, and see results as students finish"
+        actions={
+          canEdit && !noSchool ? (
+            <Link href="/dashboard/exams/create" className={btn.primary}>
+              <Plus className="h-4 w-4" aria-hidden="true" /> Create exam
             </Link>
-          )}
-        </div>
+          ) : null
+        }
+      />
 
-        <div className="mb-4 flex flex-col gap-3 rounded-xl border border-blue-100 bg-blue-50 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-2">
-            <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
-            <p className="text-sm text-blue-900">
-              Students take their exam at <span className="font-semibold">kiddiescheck.org/cbt</span> using the exam&apos;s access code. Share this link with students, then give them the access code once the exam is published.
-            </p>
-          </div>
-          <div className="flex shrink-0 gap-2">
-            <button onClick={copyStudentLink} className="flex items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-100">
-              <Copy className="h-4 w-4" /> Copy link
-            </button>
-            <a href={STUDENT_EXAM_URL} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700">
-              <ExternalLink className="h-4 w-4" /> Open
-            </a>
-          </div>
-        </div>
-
-        <div className="mb-4 grid gap-3 rounded-xl border border-gray-200 bg-white p-4 sm:grid-cols-3">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-            <input
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by exam title"
-              className="w-full rounded-lg border border-gray-300 py-2 pl-9 pr-3 text-sm"
-            />
-          </div>
-          <select value={classFilter} onChange={(e) => setClassFilter(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
-            <option value="">All classes</option>
-            {classes.map((c) => (
-              <option key={c._id} value={c._id}>{c.name}</option>
-            ))}
-          </select>
-          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
-            <option value="">All statuses</option>
-            <option value="draft">Draft</option>
-            <option value="published">Published</option>
-            <option value="closed">Closed</option>
-          </select>
-        </div>
-
-        {loading ? (
-          <div className="flex justify-center py-16">
-            <Loader className="w-8 h-8 text-blue-600 animate-spin" />
-          </div>
-        ) : exams.length === 0 ? (
-          <div className="rounded-xl border border-gray-200 bg-white p-8 text-center text-gray-600">
-            {statusFilter || classFilter || searchQuery ? "No exams match your filters." : "No exams yet."}
-          </div>
-        ) : (
-          <>
-            <div className="space-y-3">
-              {paginatedExams.map((exam) => (
-                <div key={exam._id} className="rounded-xl border border-gray-200 bg-white p-4">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h3 className="font-semibold text-gray-900">{exam.title}</h3>
-                        <span className={`rounded-full px-2 py-0.5 text-xs font-medium capitalize ${statusStyles[exam.status]}`}>{exam.status}</span>
-                      </div>
-                      <p className="mt-1 text-sm text-gray-500">
-                        {exam.class?.name} · {exam.subject?.name} · {exam.term} {exam.academicYear} · {exam.durationMinutes} min · {exam.totalMarks} marks
-                      </p>
-                      {exam.status === "published" && exam.accessCode && (
-                        <button onClick={() => copyCode(exam.accessCode)} className="mt-2 flex items-center gap-2 rounded-lg bg-blue-50 px-3 py-1.5 text-sm font-semibold text-blue-700 hover:bg-blue-100">
-                          Access code: <span className="tracking-widest">{exam.accessCode}</span> <Copy className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="flex flex-wrap gap-2">
-                      <Link href={`/dashboard/exams/${exam._id}/preview`} className="flex items-center gap-1 rounded-lg bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-200">
-                        <Eye className="w-4 h-4" /> View
-                      </Link>
-                      <Link href={`/dashboard/exams/${exam._id}/edit`} className="flex items-center gap-1 rounded-lg bg-blue-50 px-3 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-100">
-                        <Pencil className="w-4 h-4" /> Edit
-                      </Link>
-                      {exam.status === "draft" && (
-                        <>
-                          <button onClick={() => handlePublish(exam)} disabled={busyId === exam._id} className="flex items-center gap-1 rounded-lg bg-green-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-60">
-                            <CheckCircle2 className="w-4 h-4" /> Publish
-                          </button>
-                          <button onClick={() => handleDelete(exam)} disabled={busyId === exam._id} className="flex items-center gap-1 rounded-lg bg-red-50 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100 disabled:opacity-60">
-                            <Trash2 className="w-4 h-4" /> Delete
-                          </button>
-                        </>
-                      )}
-                      {exam.status === "published" && (isAdmin || isSchoolLeader || isLearningSpecialist) && (
-                        <button onClick={() => handleClose(exam)} disabled={busyId === exam._id} className="flex items-center gap-1 rounded-lg bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-700 hover:bg-amber-100 disabled:opacity-60">
-                          <XCircle className="w-4 h-4" /> Close
-                        </button>
-                      )}
-                      {exam.status !== "draft" && (
-                        <Link href={`/dashboard/exams/${exam._id}/results`} className="flex items-center gap-1 rounded-lg bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-200">
-                          <BarChart3 className="w-4 h-4" /> Results
-                        </Link>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ))}
+      {noSchool ? (
+        <EmptyState icon={School} title="Choose a school first" text="Pick a school with the school switcher at the top of the page to see its exams." />
+      ) : (
+        <>
+          {/* How students join */}
+          <div className="mb-5 flex flex-col gap-3 rounded-2xl bg-gradient-to-r from-kc-ink to-kc-navy p-4 text-white shadow-md sm:flex-row sm:items-center sm:justify-between sm:p-5">
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15">
+                <MonitorCheck className="h-5 w-5 text-kc-sun" aria-hidden="true" />
+              </span>
+              <p className="text-sm text-blue-50">
+                Students open <span className="font-semibold text-white">{studentUrl.replace(/^https?:\/\//, "")}</span> and enter the exam&apos;s access code. Codes appear here once an exam is live.
+              </p>
             </div>
+            <div className="flex shrink-0 gap-2">
+              <button type="button" onClick={() => copy(studentUrl, "Exam link copied")} className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-4 py-2 text-sm font-semibold transition hover:bg-white/25">
+                <Copy className="h-4 w-4" aria-hidden="true" /> Copy link
+              </button>
+              <a href={studentUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-full bg-kc-sun px-4 py-2 text-sm font-semibold text-kc-ink transition hover:bg-amber-300">
+                <ExternalLink className="h-4 w-4" aria-hidden="true" /> Open
+              </a>
+            </div>
+          </div>
 
-            {exams.length > 0 && (
-              <div className="mt-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm text-gray-600">Items per page:</span>
-                  <select
-                    value={itemsPerPage}
-                    onChange={(e) => {
-                      setItemsPerPage(Number(e.target.value));
-                      setCurrentPage(1);
-                    }}
-                    className="rounded-lg border border-gray-300 px-3 py-1 text-sm"
-                  >
-                    <option value={5}>5</option>
-                    <option value={10}>10</option>
-                    <option value={20}>20</option>
-                    <option value={50}>50</option>
-                  </select>
-                </div>
-
-                {totalPages > 1 && (
-                  <nav aria-label="Pagination" className="flex min-w-0 flex-wrap items-center justify-center gap-1.5 sm:gap-2">
-                    <button
-                      onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
-                      disabled={currentPage === 1}
-                      aria-label="Previous page"
-                      className="flex items-center gap-1 rounded-lg bg-gray-200 px-2.5 py-1.5 text-sm font-medium text-gray-800 transition-colors hover:bg-gray-300 disabled:cursor-not-allowed disabled:opacity-50 sm:px-3"
-                    >
-                      <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-                      <span className="hidden sm:inline">Previous</span>
-                    </button>
-                    {pageNumbers(currentPage, totalPages).map((page, i) =>
-                      page === "…" ? (
-                        <span key={`gap-${i}`} className="px-1 text-sm text-gray-500" aria-hidden="true">…</span>
-                      ) : (
-                        <button
-                          key={page}
-                          onClick={() => setCurrentPage(page)}
-                          aria-current={currentPage === page ? "page" : undefined}
-                          className={`min-w-[2.25rem] rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors ${
-                            currentPage === page ? "bg-blue-600 text-white" : "bg-gray-200 text-gray-800 hover:bg-gray-300"
-                          }`}
-                        >
-                          {page}
-                        </button>
-                      )
-                    )}
-                    <button
-                      onClick={() => setCurrentPage((prev) => Math.min(prev + 1, totalPages))}
-                      disabled={currentPage === totalPages}
-                      aria-label="Next page"
-                      className="flex items-center gap-1 rounded-lg bg-gray-200 px-2.5 py-1.5 text-sm font-medium text-gray-800 transition-colors hover:bg-gray-300 disabled:cursor-not-allowed disabled:opacity-50 sm:px-3"
-                    >
-                      <span className="hidden sm:inline">Next</span>
-                      <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  </nav>
-                )}
-
-                <div className="text-center text-sm text-gray-600 md:text-right">
-                  Showing {startIndex + 1} to {Math.min(startIndex + itemsPerPage, exams.length)} of {exams.length} exams
-                </div>
+          {exams.length === 0 ? (
+            <EmptyState
+              icon={FileQuestion}
+              title="No exams yet"
+              text="Create an objective test with multiple-choice questions. Diagrams are supported, and marking is automatic."
+              action={
+                canEdit ? (
+                  <Link href="/dashboard/exams/create" className={btn.primary}>
+                    <Plus className="h-4 w-4" aria-hidden="true" /> Create exam
+                  </Link>
+                ) : null
+              }
+            />
+          ) : (
+            <>
+              <div className="mb-5 grid grid-cols-3 gap-3 sm:gap-4">
+                <StatTile icon={FileQuestion} label="Exams" value={totals.all} tone="navy" index={0} />
+                <StatTile icon={CheckCircle2} label="Live now" value={totals.live} tone="leaf" index={1} />
+                <StatTile icon={Pencil} label="Drafts" value={totals.drafts} tone={totals.drafts ? "sun" : "slate"} index={2} />
               </div>
-            )}
-          </>
-        )}
-      </div>
+
+              <div className="mb-4 grid gap-3 rounded-2xl border border-slate-200/70 bg-white p-3 shadow-sm sm:p-4 md:grid-cols-[minmax(0,1.5fr)_repeat(2,minmax(0,1fr))]">
+                <SearchInput value={searchQuery} onChange={setSearchQuery} placeholder="Search title, subject or access code" label="Search exams" />
+                <select aria-label="Filter by class" value={classFilter} onChange={(e) => setClassFilter(e.target.value)} className={inputClass}>
+                  <option value="">All classes</option>
+                  {classes.map((c) => (
+                    <option key={c._id} value={c._id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                <select aria-label="Filter by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={inputClass}>
+                  <option value="">Any status</option>
+                  <option value="draft">Draft</option>
+                  <option value="published">Live</option>
+                  <option value="closed">Closed</option>
+                </select>
+              </div>
+
+              {filtered.length === 0 ? (
+                <EmptyState icon={FileQuestion} title="No exams match" text="Try a different search, class or status." />
+              ) : (
+                <>
+                  <ul className="space-y-3">
+                    {visible.map((exam, i) => {
+                      const busy = busyId === exam._id;
+                      return (
+                        <li
+                          key={exam._id}
+                          className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm transition hover:shadow-md motion-safe:animate-kc-fade-up sm:p-5"
+                          style={{ animationDelay: `${Math.min(i, 8) * 40}ms` }}
+                        >
+                          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <h2 className="font-semibold text-kc-ink">{exam.title}</h2>
+                                <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLE[exam.status] || STATUS_STYLE.draft}`}>
+                                  {exam.status === "published" && <span className="mr-1 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500 align-middle" aria-hidden="true" />}
+                                  {STATUS_LABEL[exam.status] || exam.status}
+                                </span>
+                              </div>
+                              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-500">
+                                {[exam.class?.name, exam.subject?.name, [exam.term, exam.academicYear].filter(Boolean).join(" ")].filter(Boolean).join(" · ")}
+                                <span className="inline-flex items-center gap-1">
+                                  · <Clock className="h-3.5 w-3.5" aria-hidden="true" /> {exam.durationMinutes} min
+                                </span>
+                                <span>· {exam.totalMarks} marks</span>
+                              </p>
+                              {exam.status === "published" && exam.accessCode && (
+                                <button
+                                  type="button"
+                                  onClick={() => copy(exam.accessCode, "Access code copied")}
+                                  className="mt-2 inline-flex items-center gap-2 rounded-xl border border-dashed border-kc-navy/30 bg-kc-sky/50 px-3 py-1.5 text-sm text-kc-navy transition hover:bg-kc-sky"
+                                  aria-label={`Copy access code ${exam.accessCode}`}
+                                >
+                                  Access code
+                                  <span className="font-mono text-base font-bold tracking-[0.25em]">{exam.accessCode}</span>
+                                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                                </button>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Link href={`/dashboard/exams/${exam._id}/preview`} className={btn.ghost}>
+                                <Eye className="h-4 w-4" aria-hidden="true" /> View
+                              </Link>
+                              {canEdit && (
+                                <Link href={`/dashboard/exams/${exam._id}/edit`} className={btn.ghost}>
+                                  <Pencil className="h-4 w-4" aria-hidden="true" /> Edit
+                                </Link>
+                              )}
+                              {exam.status !== "draft" && (
+                                <Link href={`/dashboard/exams/${exam._id}/results`} className={btn.ghost}>
+                                  <BarChart3 className="h-4 w-4" aria-hidden="true" /> Results
+                                </Link>
+                              )}
+                              {canEdit && exam.status === "draft" && (
+                                <>
+                                  <button type="button" onClick={() => setConfirm({ kind: "delete", exam })} disabled={busy} className={btn.danger}>
+                                    <Trash2 className="h-4 w-4" aria-hidden="true" /> Delete
+                                  </button>
+                                  <button type="button" onClick={() => publish(exam)} disabled={busy} className={`${btn.primary} !px-4 !py-2`}>
+                                    {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
+                                    Publish
+                                  </button>
+                                </>
+                              )}
+                              {canClose && exam.status === "published" && (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirm({ kind: "close", exam })}
+                                  disabled={busy}
+                                  className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-amber-700 transition hover:bg-amber-50 disabled:opacity-50"
+                                >
+                                  <XCircle className="h-4 w-4" aria-hidden="true" /> Close
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <Pager page={currentPage} pageSize={PAGE_SIZE} total={filtered.length} onPage={setPage} noun="exams" />
+                </>
+              )}
+            </>
+          )}
+        </>
+      )}
+
+      {confirm && (
+        <ConfirmDialog
+          title={confirm.kind === "close" ? `Close “${confirm.exam.title}”?` : `Delete “${confirm.exam.title}”?`}
+          message={
+            confirm.kind === "close"
+              ? "Students will no longer be able to start or continue this exam. Results already submitted are kept."
+              : "This draft exam and its questions will be permanently deleted."
+          }
+          confirmLabel={confirm.kind === "close" ? "Close exam" : "Delete"}
+          busy={busyId === confirm.exam._id}
+          onConfirm={runConfirm}
+          onCancel={() => setConfirm(null)}
+        />
+      )}
     </div>
   );
 }

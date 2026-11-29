@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "react-hot-toast";
-import { Commet } from "react-loading-indicators";
+import { AlertCircle } from "lucide-react";
+import Link from "next/link";
+import { btn, LoadingBlock } from "@/components/dashboard-ui";
 import { useAuth } from "@/context/AuthContext";
 import type { Loose } from "@/types/loose";
 import ReportCardForm, { type ReportCardPayload } from "../../components/ReportCardForm";
@@ -46,25 +48,28 @@ export default function EditReportCardPage() {
 
     const data = await response.json();
     if (!response.ok || !data.success) throw new Error(data.message || "Failed to update report card");
-    toast.success(card?.status === "published" ? "Report card updated. Parents will see the changes." : "Report card updated");
+    toast.success(
+      payload.status === "draft" ? "Draft saved" : card?.status === "published" ? "Report card updated. Parents will see the changes." : "Report card published. Parents can see it now."
+    );
     router.push("/dashboard/report-cards");
   };
 
   if (error) {
     return (
-      <div className="min-h-screen bg-gray-50 p-4 sm:p-6">
-        <p className="mx-auto max-w-6xl rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>
+      <div className="mx-auto max-w-xl py-16 text-center">
+        <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
+          <AlertCircle className="h-7 w-7" aria-hidden="true" />
+        </span>
+        <h1 className="mt-4 font-display text-2xl font-semibold text-kc-ink">We couldn&apos;t open this report card</h1>
+        <p className="mt-1 text-sm text-slate-500">{error}</p>
+        <Link href="/dashboard/report-cards" className={`${btn.secondary} mt-6`}>
+          Back to report cards
+        </Link>
       </div>
     );
   }
 
-  if (!card) {
-    return (
-      <div className="flex justify-center items-center h-screen py-12">
-        <Commet color="#155dfc" size="medium" text="Loading" textColor="#155dfc" />
-      </div>
-    );
-  }
+  if (!card) return <LoadingBlock label="Loading report card…" />;
 
   const studentName = card.student ? `${card.student.firstName || ""} ${card.student.lastName || ""}`.trim() : "this student";
 
