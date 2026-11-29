@@ -140,7 +140,7 @@ export default function PaymentHistoryPage() {
     >
       {loading && bills.length === 0 ? (
         <div className="flex items-center justify-center py-20">
-          <Loader className="w-8 h-8 text-blue-600 animate-spin" />
+          <Loader className="w-8 h-8 text-kc-navy animate-spin" />
         </div>
       ) : payments.length === 0 ? (
         <EmptyState icon={ReceiptText} inline title="No payments yet" message="Payments recorded on the Student Bills page will appear here." />
@@ -161,7 +161,7 @@ export default function PaymentHistoryPage() {
                     key={m}
                     onClick={() => setMethod(method === m ? "all" : m)}
                     className={`text-xs font-semibold rounded-full border px-3 py-1 transition ${
-                      method === m ? "bg-blue-600 border-blue-600 text-white" : "bg-white border-gray-200 text-gray-700 hover:border-blue-300"
+                      method === m ? "bg-kc-navy border-kc-navy text-white" : "bg-white border-slate-200 text-slate-700 hover:border-kc-navy/20"
                     }`}
                   >
                     {methodLabel(m)} · {formatCurrency(amount)}
@@ -170,18 +170,18 @@ export default function PaymentHistoryPage() {
             </div>
           )}
 
-          <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 mb-4">
+          <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-4 mb-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-center">
               <div className="relative lg:col-span-2">
-                <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Student, receipt or reference"
-                  className="w-full border border-gray-300 rounded-lg pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full border border-slate-200 rounded-lg pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-kc-navy/20"
                 />
               </div>
-              <select value={classFilter} onChange={(e) => setClassFilter(e.target.value)} className="border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white">
+              <select value={classFilter} onChange={(e) => setClassFilter(e.target.value)} className="border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white">
                 <option value="all">All classes</option>
                 {classes.map(([id, name]) => (
                   <option key={id} value={id}>
@@ -189,7 +189,7 @@ export default function PaymentHistoryPage() {
                   </option>
                 ))}
               </select>
-              <select value={method} onChange={(e) => setMethod(e.target.value)} className="border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white">
+              <select value={method} onChange={(e) => setMethod(e.target.value)} className="border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white">
                 <option value="all">All methods</option>
                 {PAYMENT_METHODS.map((m) => (
                   <option key={m.value} value={m.value}>
@@ -197,19 +197,19 @@ export default function PaymentHistoryPage() {
                   </option>
                 ))}
               </select>
-              <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="border border-gray-300 rounded-lg px-3 py-2 text-sm" aria-label="From date" />
-              <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="border border-gray-300 rounded-lg px-3 py-2 text-sm" aria-label="To date" />
+              <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="border border-slate-200 rounded-lg px-3 py-2 text-sm" aria-label="From date" />
+              <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="border border-slate-200 rounded-lg px-3 py-2 text-sm" aria-label="To date" />
             </div>
-            <label className="inline-flex items-center gap-2 mt-3 text-sm text-gray-600 cursor-pointer">
-              <input type="checkbox" checked={showVoided} onChange={(e) => setShowVoided(e.target.checked)} className="w-4 h-4 rounded border-gray-300" />
+            <label className="inline-flex items-center gap-2 mt-3 text-sm text-slate-600 cursor-pointer">
+              <input type="checkbox" checked={showVoided} onChange={(e) => setShowVoided(e.target.checked)} className="w-4 h-4 rounded border-slate-200" />
               Show voided payments
             </label>
           </div>
 
-          <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+          <div className="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="bg-gray-50 border-b text-left text-xs uppercase text-gray-500">
+                <thead className="bg-slate-50 border-b text-left text-xs uppercase text-slate-500">
                   <tr>
                     <th className="px-4 py-3">Date</th>
                     <th className="px-4 py-3">Receipt</th>
@@ -221,29 +221,29 @@ export default function PaymentHistoryPage() {
                     <th className="px-4 py-3" />
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
+                <tbody className="divide-y divide-slate-100">
                   {pageRows.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="px-4 py-12 text-center text-gray-500">
+                      <td colSpan={8} className="px-4 py-12 text-center text-slate-500">
                         No payments match these filters.
                       </td>
                     </tr>
                   ) : (
                     pageRows.map(({ payment, bill }) => (
-                      <tr key={payment._id} className={payment.voided ? "bg-red-50/40 text-gray-400" : "hover:bg-gray-50"}>
+                      <tr key={payment._id} className={payment.voided ? "bg-red-50/40 text-slate-400" : "hover:bg-slate-50"}>
                         <td className="px-4 py-3 whitespace-nowrap">{formatDate(payment.paidAt)}</td>
                         <td className="px-4 py-3 whitespace-nowrap">
-                          <span className={payment.voided ? "line-through" : "font-mono text-xs text-gray-700"}>{payment.receiptNo}</span>
+                          <span className={payment.voided ? "line-through" : "font-mono text-xs text-slate-700"}>{payment.receiptNo}</span>
                           {payment.voided && <div className="text-xs text-red-500">Voided</div>}
-                          {payment.reference && <div className="text-xs text-gray-400">Ref: {payment.reference}</div>}
+                          {payment.reference && <div className="text-xs text-slate-400">Ref: {payment.reference}</div>}
                         </td>
                         <td className="px-4 py-3">
-                          <div className="font-medium text-gray-800">{studentName(bill.student)}</div>
-                          <div className="text-xs text-gray-500">{bill.student?.enrollmentNo || "—"}</div>
+                          <div className="font-medium text-kc-ink">{studentName(bill.student)}</div>
+                          <div className="text-xs text-slate-500">{bill.student?.enrollmentNo || "—"}</div>
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap">{bill.class?.name || "—"}</td>
                         <td className="px-4 py-3 whitespace-nowrap">{methodLabel(payment.method)}</td>
-                        <td className={`px-4 py-3 text-right font-semibold whitespace-nowrap ${payment.voided ? "line-through" : "text-green-700"}`}>
+                        <td className={`px-4 py-3 text-right font-semibold whitespace-nowrap ${payment.voided ? "line-through" : "text-emerald-700"}`}>
                           {formatCurrency(payment.amount)}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap">{personName(payment.recordedBy)}</td>
@@ -254,7 +254,7 @@ export default function PaymentHistoryPage() {
                               printReceipt({ schoolName: scope.schoolName, bill, payment, balanceAfter: balanceAfterPayment(bill, payment) }) ||
                               toast.error("Allow pop-ups to print the receipt")
                             }
-                            className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100 hover:text-blue-600"
+                            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-kc-navy"
                           >
                             <Printer className="w-4 h-4" />
                           </button>
@@ -266,7 +266,7 @@ export default function PaymentHistoryPage() {
               </table>
             </div>
             {totalPages > 1 && (
-              <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-gray-100 text-sm text-gray-600">
+              <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-slate-100 text-sm text-slate-600">
                 <button className={secondaryButton + " !px-2 !py-1"} disabled={page <= 1} onClick={() => setPage((p) => p - 1)} aria-label="Previous page">
                   <ChevronLeft className="w-4 h-4" />
                 </button>

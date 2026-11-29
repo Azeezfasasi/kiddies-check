@@ -73,18 +73,18 @@ export default function RecordPaymentModal({ token, bill, schoolName, onClose, o
       >
         <div className="text-center py-4">
           <CheckCircle className="w-14 h-14 text-green-500 mx-auto" />
-          <p className="text-2xl font-bold text-gray-800 mt-3">{formatCurrency(result.payment.amount)}</p>
-          <p className="text-sm text-gray-500 mt-1">Receipt {result.payment.receiptNo}</p>
+          <p className="text-2xl font-bold text-kc-ink mt-3">{formatCurrency(result.payment.amount)}</p>
+          <p className="text-sm text-slate-500 mt-1">Receipt {result.payment.receiptNo}</p>
           <p className="text-sm mt-4">
             Outstanding balance:{" "}
-            <span className={`font-semibold ${result.bill.balance > 0 ? "text-red-600" : "text-green-600"}`}>
+            <span className={`font-semibold ${result.bill.balance > 0 ? "text-red-600" : "text-emerald-600"}`}>
               {formatCurrency(Math.max(result.bill.balance, 0))}
             </span>
           </p>
           {result.email && (
             <p
               className={`inline-flex items-center gap-1.5 text-xs mt-4 px-3 py-1.5 rounded-full ${
-                result.email.emailedTo.length ? "bg-green-50 text-green-700" : "bg-amber-50 text-amber-700"
+                result.email.emailedTo.length ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"
               }`}
             >
               <Mail className="w-3.5 h-3.5" />
@@ -116,16 +116,16 @@ export default function RecordPaymentModal({ token, bill, schoolName, onClose, o
       }
     >
       <div className="grid grid-cols-3 gap-3 mb-5 text-center">
-        <div className="bg-gray-50 rounded-lg p-3">
-          <p className="text-xs text-gray-500">Total Fees</p>
-          <p className="font-bold text-gray-800">{formatCurrency(bill.netAmount)}</p>
+        <div className="bg-slate-50 rounded-lg p-3">
+          <p className="text-xs text-slate-500">Total Fees</p>
+          <p className="font-bold text-kc-ink">{formatCurrency(bill.netAmount)}</p>
         </div>
-        <div className="bg-green-50 rounded-lg p-3">
-          <p className="text-xs text-gray-500">Paid</p>
-          <p className="font-bold text-green-700">{formatCurrency(bill.amountPaid)}</p>
+        <div className="bg-emerald-50 rounded-lg p-3">
+          <p className="text-xs text-slate-500">Paid</p>
+          <p className="font-bold text-emerald-700">{formatCurrency(bill.amountPaid)}</p>
         </div>
         <div className="bg-red-50 rounded-lg p-3">
-          <p className="text-xs text-gray-500">Balance</p>
+          <p className="text-xs text-slate-500">Balance</p>
           <p className="font-bold text-red-700">{formatCurrency(bill.balance)}</p>
         </div>
       </div>
@@ -134,7 +134,7 @@ export default function RecordPaymentModal({ token, bill, schoolName, onClose, o
         <div>
           <div className="flex items-center justify-between mb-1">
             <label className={labelClass.replace(" mb-1", "")}>Amount received (₦)</label>
-            <button type="button" className="text-xs font-semibold text-blue-600 hover:text-blue-800" onClick={() => setAmount(String(bill.balance))}>
+            <button type="button" className="text-xs font-semibold text-kc-navy hover:text-kc-navy" onClick={() => setAmount(String(bill.balance))}>
               Pay full balance
             </button>
           </div>
@@ -150,7 +150,7 @@ export default function RecordPaymentModal({ token, bill, schoolName, onClose, o
           {numericAmount > bill.balance ? (
             <p className="text-xs text-red-600 mt-1">Amount cannot exceed the outstanding balance.</p>
           ) : (
-            !invalid && <p className="text-xs text-gray-500 mt-1">Balance after this payment: {formatCurrency(remaining)}</p>
+            !invalid && <p className="text-xs text-slate-500 mt-1">Balance after this payment: {formatCurrency(remaining)}</p>
           )}
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -177,12 +177,12 @@ export default function RecordPaymentModal({ token, bill, schoolName, onClose, o
           <label className={labelClass}>Note (optional)</label>
           <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} className={inputClass} placeholder="e.g. Paid by father at the bursary" />
         </div>
-        <label className="flex items-start gap-3 text-sm text-gray-700 cursor-pointer">
+        <label className="flex items-start gap-3 text-sm text-slate-700 cursor-pointer">
           <input
             type="checkbox"
             checked={notifyParent}
             onChange={(e) => setNotifyParent(e.target.checked)}
-            className="w-4 h-4 mt-0.5 rounded border-gray-300"
+            className="w-4 h-4 mt-0.5 rounded border-slate-200"
           />
           <span>
             Email receipt to parent/guardian

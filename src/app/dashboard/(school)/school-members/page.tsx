@@ -1,383 +1,224 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { Users, UserCheck, Clock, AlertCircle, Download } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { Clock, Download, School, UserCheck, UserPlus, Users } from 'lucide-react';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { withFeature } from '@/utils/roles';
-import type { Loose } from "@/types/loose";
+import type { Loose } from '@/types/loose';
+import { btn, EmptyState, LoadingBlock, PageHeader, SearchInput, StatTile } from '@/components/dashboard-ui';
 
 const SCHOOL_ACCOUNT_ROLES = ['school-leader', 'learning-specialist', 'teacher', 'parent'];
 
-const ROLE_LABELS = {
-  'school-leader': 'School Leaders',
-  'learning-specialist': 'Learning Specialists',
+const ROLE_LABELS: Record<string, string> = {
+  'school-leader': 'School leaders',
+  'learning-specialist': 'Learning specialists',
   teacher: 'Teachers',
   parent: 'Parents',
-  staff: 'Staff',
+  staff: 'Other staff',
+};
+const ROLE_TINT: Record<string, string> = {
+  'school-leader': 'bg-kc-sky text-kc-navy',
+  'learning-specialist': 'bg-teal-50 text-teal-700',
+  teacher: 'bg-violet-50 text-violet-700',
+  parent: 'bg-rose-50 text-rose-700',
+  staff: 'bg-slate-100 text-slate-700',
+};
+const STATUS_STYLE: Record<string, string> = {
+  active: 'bg-emerald-50 text-emerald-700',
+  invited: 'bg-amber-50 text-amber-700',
 };
 
 const ROLE_ORDER = Object.keys(ROLE_LABELS);
-const roleOrder = (role) => (ROLE_ORDER.includes(role) ? ROLE_ORDER.indexOf(role) : ROLE_ORDER.length);
+const roleOrder = (role: string) => (ROLE_ORDER.includes(role) ? ROLE_ORDER.indexOf(role) : ROLE_ORDER.length);
+const fullName = (u?: { firstName?: string; lastName?: string } | null) => [u?.firstName, u?.lastName].filter(Boolean).join(' ') || 'Unnamed';
+const initials = (u?: { firstName?: string; lastName?: string } | null) => `${u?.firstName?.[0] || ''}${u?.lastName?.[0] || ''}`.toUpperCase() || '?';
+// The account role decides what someone can access; fall back to the membership role (e.g. staff)
+const roleOf = (m: Loose) => (SCHOOL_ACCOUNT_ROLES.includes(m.user?.role) ? m.user.role : m.role);
+const fmtDate = (d?: string) => (d ? new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 
 export default function SchoolMembersPage() {
   const [schoolId, setSchoolId] = useState('');
-  const [stats, setStats] = useState({
-    activeMembers: 0,
-    invitedMembers: 0,
-    totalMembers: 0,
-  });
-  const [membersByRole, setMembersByRole] = useState<Record<string, Loose[]>>({});
+  const [noSchool, setNoSchool] = useState(false);
+  const [members, setMembers] = useState<Loose[]>([]);
   const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState('');
+  const [roleFilter, setRoleFilter] = useState('all');
 
   useEffect(() => {
-    const getSchoolId = async () => {
-      try {
-        // First check localStorage for stored schoolId
-        const storedSchoolId = localStorage.getItem('schoolId');
-        if (storedSchoolId) {
-          setSchoolId(storedSchoolId);
-          return;
-        }
-
-        // Get auth token from localStorage
-        const token = localStorage.getItem('token') || localStorage.getItem('authToken');
-        
-        // Try /api/auth/me with token if available
-        if (token) {
-          const response = await fetch('/api/auth/me', {
-            headers: {
-              'Authorization': `Bearer ${token}`,
-              'Content-Type': 'application/json',
-            },
-          });
-
-          if (response.ok) {
-            const data = await response.json();
-            if (data.data?.schoolId) {
-              setSchoolId(data.data.schoolId);
-              localStorage.setItem('schoolId', data.data.schoolId);
-            }
-          }
-        }
-      } catch (err) {
-        console.error('Error fetching user data:', err);
-      }
-    };
-    getSchoolId();
+    // Admins who switched schools use activeSchoolId
+    const stored = localStorage.getItem('activeSchoolId') || localStorage.getItem('schoolId');
+    if (stored) setSchoolId(stored);
+    else {
+      setNoSchool(true);
+      setLoading(false);
+    }
   }, []);
 
-  useEffect(() => {
+  const load = useCallback(async () => {
     if (!schoolId) return;
-    fetchStatistics();
-  }, [schoolId]);
-
-  const fetchStatistics = async () => {
+    setLoading(true);
     try {
-      setLoading(true);
-      const response = await fetch(`/api/school/invite-member?schoolId=${schoolId}&status=active&limit=1000`);
-      if (response.ok) {
-        const { data } = await response.json();
-        // Memberships whose user account was deleted can't be shown, so don't count them either
-        const members = data.members.filter((member) => member.user);
-
-        // Group by the account role, which decides what the person can access. Fall back to
-        // the membership role for roles without an account role (e.g. staff) or non-school roles.
-        const roleGroups: Record<string, Loose[]> = {};
-        members.forEach((member) => {
-          const role = SCHOOL_ACCOUNT_ROLES.includes(member.user.role) ? member.user.role : member.role;
-          if (!roleGroups[role]) {
-            roleGroups[role] = [];
-          }
-          roleGroups[role].push(member);
-        });
-
-        const ordered = Object.fromEntries(
-          Object.entries(roleGroups).sort(([a], [b]) => roleOrder(a) - roleOrder(b))
-        );
-        setMembersByRole(ordered);
-
-        setStats({
-          totalMembers: members.length,
-          activeMembers: members.filter((m) => m.status === 'active').length,
-          invitedMembers: members.filter((m) => m.status === 'invited').length,
-        });
-      }
+      // Active members and pending invitations come from separate queries
+      const results = await Promise.all(
+        ['active', 'invited'].map((status) =>
+          fetch(`/api/school/invite-member?schoolId=${schoolId}&status=${status}&limit=1000`).then((r) => (r.ok ? r.json() : { data: { members: [] } }))
+        )
+      );
+      // Memberships whose user account was deleted can't be shown, so don't count them either
+      setMembers(results.flatMap((r) => r?.data?.members || []).filter((m) => m.user));
     } catch (err) {
-      console.error('Error fetching statistics:', err);
+      console.error('Error fetching members:', err);
     } finally {
       setLoading(false);
     }
-  };
+  }, [schoolId]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const stats = useMemo(
+    () => ({
+      total: members.length,
+      active: members.filter((m) => m.status === 'active').length,
+      invited: members.filter((m) => m.status === 'invited').length,
+    }),
+    [members]
+  );
+
+  const roles = useMemo(() => Array.from(new Set(members.map(roleOf))).sort((a, b) => roleOrder(a) - roleOrder(b)), [members]);
+
+  const groups = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const byRole: Record<string, Loose[]> = {};
+    members
+      .filter((m) => roleFilter === 'all' || roleOf(m) === roleFilter)
+      .filter((m) => !q || `${fullName(m.user)} ${m.user.email || ''}`.toLowerCase().includes(q))
+      .forEach((m) => {
+        (byRole[roleOf(m)] ||= []).push(m);
+      });
+    Object.values(byRole).forEach((list) => list.sort((a, b) => fullName(a.user).localeCompare(fullName(b.user))));
+    return Object.entries(byRole).sort(([a], [b]) => roleOrder(a) - roleOrder(b));
+  }, [members, query, roleFilter]);
 
   const exportMembers = () => {
-    const data = [];
-    Object.entries(membersByRole).forEach(([role, members]) => {
-      members.forEach((member) => {
-        // Skip members without user references
-        if (!member.user) return;
-        data.push({
-          Name: `${member.user.firstName} ${member.user.lastName}`,
-          Email: member.user.email,
-          Role: role,
-          Status: member.status,
-          'Joined Date': new Date(member.createdAt).toLocaleDateString(),
-        });
-      });
-    });
-
-    const csv = [
-      Object.keys(data[0] || {}).join(','),
-      ...data.map((row) => Object.values(row).map((v) => `"${v}"`).join(',')),
-    ].join('\n');
-
-    const blob = new Blob([csv], { type: 'text/csv' });
-    const url = window.URL.createObjectURL(blob);
+    const rows = [['Name', 'Email', 'Role', 'Status', 'Joined', 'Last active']];
+    members.forEach((m) =>
+      rows.push([fullName(m.user), m.user.email || '', ROLE_LABELS[roleOf(m)] || roleOf(m), m.status, fmtDate(m.createdAt), m.user.lastLogin ? fmtDate(m.user.lastLogin) : 'Never'])
+    );
+    const csv = rows.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a');
     a.href = url;
     a.download = `school-members-${new Date().toISOString().split('T')[0]}.csv`;
     a.click();
+    URL.revokeObjectURL(url);
   };
-
 
   return (
     <ProtectedRoute allowedRoles={withFeature(['admin', 'school-leader', 'learning-specialist'], 'school-manager')}>
-      <div className="min-h-screen bg-gray-50 py-4 sm:py-6 md:py-8">
-        <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-6">
-          {/* Header */}
-          <div className="mb-6 sm:mb-8">
-            <div className="flex flex-col gap-3 sm:gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-gray-900 flex items-center gap-2">
-                  <Users className="w-6 h-6 sm:w-8 sm:h-8" />
-                  School Members
-                </h1>
-              </div>
-              <button
-                onClick={exportMembers}
-                className="flex items-center justify-center gap-2 px-4 py-2 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 text-sm sm:text-base"
-              >
-                <Download className="w-4 h-4" />
-                Export CSV
-              </button>
-            </div>
-            <p className="text-gray-600 mt-2 text-sm sm:text-base">
-              View and manage all members of your school
-            </p>
-          </div>
+      <div className="mx-auto max-w-7xl">
+        <PageHeader
+          eyebrow="School"
+          title="School members"
+          subtitle="Everyone who belongs to your school, grouped by role"
+          actions={
+            noSchool ? null : (
+              <>
+                <button type="button" onClick={exportMembers} disabled={members.length === 0} className={btn.secondary}>
+                  <Download className="h-4 w-4" aria-hidden="true" /> Export CSV
+                </button>
+                <Link href="/dashboard/invite-member" className={btn.primary}>
+                  <UserPlus className="h-4 w-4" aria-hidden="true" /> Invite members
+                </Link>
+              </>
+            )
+          }
+        />
 
-          {/* Statistics Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 mb-6 sm:mb-8">
-            <div className="bg-white rounded-lg shadow-md p-4 sm:p-6">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                <div>
-                  <p className="text-gray-600 text-xs sm:text-sm font-medium">Total Members</p>
-                  <p className="text-2xl sm:text-3xl font-bold text-gray-900 mt-1">
-                    {stats.totalMembers}
-                  </p>
-                </div>
-                <Users className="w-10 h-10 sm:w-12 sm:h-12 text-blue-500 opacity-20 hidden sm:block" />
-              </div>
+        {noSchool ? (
+          <EmptyState icon={School} title="Choose a school first" text="Pick a school with the school switcher at the top of the page to see its members." />
+        ) : loading ? (
+          <LoadingBlock label="Loading members…" />
+        ) : (
+          <>
+            <div className="mb-6 grid grid-cols-3 gap-3 sm:gap-4">
+              <StatTile icon={Users} label="Members" value={stats.total} tone="navy" index={0} />
+              <StatTile icon={UserCheck} label="Active" value={stats.active} tone="leaf" index={1} />
+              <StatTile icon={Clock} label="Invitations pending" value={stats.invited} tone={stats.invited ? 'sun' : 'slate'} index={2} />
             </div>
 
-            <div className="bg-white rounded-lg shadow-md p-4 sm:p-6">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                <div>
-                  <p className="text-gray-600 text-xs sm:text-sm font-medium">Active Members</p>
-                  <p className="text-2xl sm:text-3xl font-bold text-green-600 mt-1">
-                    {stats.activeMembers}
-                  </p>
-                </div>
-                <UserCheck className="w-10 h-10 sm:w-12 sm:h-12 text-green-500 opacity-20 hidden sm:block" />
-              </div>
-            </div>
-
-            <div className="bg-white rounded-lg shadow-md p-4 sm:p-6 col-span-2 sm:col-span-1">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                <div>
-                  <p className="text-gray-600 text-xs sm:text-sm font-medium">Pending Invitations</p>
-                  <p className="text-2xl sm:text-3xl font-bold text-yellow-600 mt-1">
-                    {stats.invitedMembers}
-                  </p>
-                </div>
-                <Clock className="w-10 h-10 sm:w-12 sm:h-12 text-yellow-500 opacity-20 hidden sm:block" />
-              </div>
-            </div>
-          </div>
-
-          {/* Members by Role */}
-          {loading ? (
-            <div className="text-center py-12">
-              <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
-            </div>
-          ) : (
-            <div className="space-y-4 sm:space-y-6">
-              {Object.entries(membersByRole).length === 0 ? (
-                <div className="bg-white rounded-lg shadow-md p-8 sm:p-12 text-center">
-                  <AlertCircle className="w-10 h-10 sm:w-12 sm:h-12 text-gray-400 mx-auto mb-3 sm:mb-4" />
-                  <p className="text-sm sm:text-base text-gray-600">
-                    No members yet. Go to{' '}
-                    <a href="/dashboard/invite-member" className="text-blue-600 hover:underline">
-                      Invite Member
-                    </a>{' '}
-                    to add members.
-                  </p>
-                </div>
-              ) : (
-                Object.entries(membersByRole).map(([role, members]) => (
-                  <div key={role} className="bg-white rounded-lg shadow-md overflow-hidden">
-                    {/* Role Header */}
-                    <div className="bg-gradient-to-r from-blue-50 to-purple-50 px-4 sm:px-6 py-3 sm:py-4 border-b border-gray-200">
-                      <h2 className="text-base sm:text-lg font-semibold text-gray-900">
-                        {ROLE_LABELS[role] || role} ({members.length})
-                      </h2>
-                    </div>
-
-                    {/* Desktop Table View */}
-                    <div className="hidden md:block overflow-x-auto">
-                      <table className="w-full">
-                        <thead className="bg-gray-50 border-b border-gray-200">
-                          <tr>
-                            <th className="px-4 sm:px-6 py-3 text-left text-xs sm:text-sm font-semibold text-gray-900">
-                              Name
-                            </th>
-                            <th className="px-4 sm:px-6 py-3 text-left text-xs sm:text-sm font-semibold text-gray-900">
-                              Email
-                            </th>
-                            <th className="px-4 sm:px-6 py-3 text-left text-xs sm:text-sm font-semibold text-gray-900">
-                              Status
-                            </th>
-                            <th className="px-4 sm:px-6 py-3 text-left text-xs sm:text-sm font-semibold text-gray-900">
-                              Joined
-                            </th>
-                            <th className="px-4 sm:px-6 py-3 text-left text-xs sm:text-sm font-semibold text-gray-900">
-                              Last Active
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-200">
-                          {members.map((member) => {
-                            if (!member.user) return null;
-                            return (
-                            <tr key={member._id} className="hover:bg-gray-50">
-                              <td className="px-4 sm:px-6 py-4">
-                                <div className="flex items-center gap-3">
-                                  <div className="w-8 h-8 sm:w-10 sm:h-10 bg-blue-100 rounded-full flex items-center justify-center flex-shrink-0">
-                                    <span className="text-xs sm:text-sm font-semibold text-blue-600">
-                                      {member.user.firstName.charAt(0)}
-                                      {member.user.lastName.charAt(0)}
-                                    </span>
-                                  </div>
-                                  <div>
-                                    <p className="font-medium text-xs sm:text-sm text-gray-900">
-                                      {member.user.firstName} {member.user.lastName}
-                                    </p>
-                                  </div>
-                                </div>
-                              </td>
-                              <td className="px-4 sm:px-6 py-4 text-xs sm:text-sm text-gray-600 break-all">
-                                {member.user.email}
-                              </td>
-                              <td className="px-4 sm:px-6 py-4">
-                                <span
-                                  className={`px-2 sm:px-3 py-1 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap ${
-                                    member.status === 'active'
-                                      ? 'bg-green-100 text-green-800'
-                                      : member.status === 'invited'
-                                      ? 'bg-yellow-100 text-yellow-800'
-                                      : member.status === 'inactive'
-                                      ? 'bg-gray-100 text-gray-800'
-                                      : 'bg-red-100 text-red-800'
-                                  }`}
-                                >
-                                  {member.status.charAt(0).toUpperCase() +
-                                    member.status.slice(1)}
-                                </span>
-                              </td>
-                              <td className="px-4 sm:px-6 py-4 text-xs sm:text-sm text-gray-600">
-                                {new Date(member.createdAt).toLocaleDateString()}
-                              </td>
-                              <td className="px-4 sm:px-6 py-4 text-xs sm:text-sm text-gray-600">
-                                {member.user.lastLogin
-                                  ? new Date(member.user.lastLogin).toLocaleDateString()
-                                  : 'Never'}
-                              </td>
-                            </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-
-                    {/* Mobile Card View */}
-                    <div className="md:hidden divide-y divide-gray-200">
-                      {members.map((member) => {
-                        if (!member.user) return null;
-                        return (
-                        <div key={member._id} className="p-4 sm:p-6 space-y-3 hover:bg-gray-50">
-                          {/* Name and Avatar */}
-                          <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center flex-shrink-0">
-                              <span className="text-sm font-semibold text-blue-600">
-                                {member.user.firstName.charAt(0)}
-                                {member.user.lastName.charAt(0)}
-                              </span>
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <p className="font-medium text-gray-900 text-sm sm:text-base">
-                                {member.user.firstName} {member.user.lastName}
-                              </p>
-                              <p className="text-xs sm:text-sm text-gray-600 break-all">
-                                {member.user.email}
-                              </p>
-                            </div>
-                          </div>
-
-                          {/* Status and Dates */}
-                          <div className="grid grid-cols-2 gap-3 text-xs sm:text-sm">
-                            <div>
-                              <p className="text-gray-500 font-medium mb-1">Status</p>
-                              <span
-                                className={`px-2 py-1 rounded-full text-xs font-medium inline-block ${
-                                  member.status === 'active'
-                                    ? 'bg-green-100 text-green-800'
-                                    : member.status === 'invited'
-                                    ? 'bg-yellow-100 text-yellow-800'
-                                    : member.status === 'inactive'
-                                    ? 'bg-gray-100 text-gray-800'
-                                    : 'bg-red-100 text-red-800'
-                                }`}
-                              >
-                                {member.status.charAt(0).toUpperCase() +
-                                  member.status.slice(1)}
-                              </span>
-                            </div>
-                            <div>
-                              <p className="text-gray-500 font-medium mb-1">Joined</p>
-                              <p className="text-gray-700">
-                                {new Date(member.createdAt).toLocaleDateString()}
-                              </p>
-                            </div>
-                          </div>
-
-                          {/* Last Active */}
-                          <div>
-                            <p className="text-gray-500 font-medium mb-1 text-xs sm:text-sm">Last Active</p>
-                            <p className="text-gray-700 text-xs sm:text-sm">
-                              {member.user.lastLogin
-                                ? new Date(member.user.lastLogin).toLocaleDateString()
-                                : 'Never'}
-                            </p>
-                          </div>
-                        </div>
-                        );
-                      })}
-                    </div>
+            {members.length === 0 ? (
+              <EmptyState
+                icon={Users}
+                title="No members yet"
+                text="Invite your teachers, learning specialists and parents to join your school."
+                action={
+                  <Link href="/dashboard/invite-member" className={btn.primary}>
+                    <UserPlus className="h-4 w-4" aria-hidden="true" /> Invite members
+                  </Link>
+                }
+              />
+            ) : (
+              <>
+                <div className="mb-5 flex flex-col gap-3 lg:flex-row">
+                  <SearchInput value={query} onChange={setQuery} placeholder="Search by name or email" label="Search members" />
+                  <div className="flex gap-1 overflow-x-auto rounded-xl bg-white p-1 ring-1 ring-slate-200" role="group" aria-label="Filter by role">
+                    {['all', ...roles].map((r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        onClick={() => setRoleFilter(r)}
+                        aria-pressed={roleFilter === r}
+                        className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition ${roleFilter === r ? 'bg-kc-navy text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+                      >
+                        {r === 'all' ? 'Everyone' : ROLE_LABELS[r] || r}
+                      </button>
+                    ))}
                   </div>
-                ))
-              )}
-            </div>
-          )}
-        </div>
+                </div>
+
+                {groups.length === 0 ? (
+                  <EmptyState icon={Users} title="No members match" text="Try a different name, email or role." />
+                ) : (
+                  <div className="space-y-5">
+                    {groups.map(([role, list]) => (
+                      <section key={role} className="overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-sm">
+                        <h2 className="flex items-center justify-between border-b border-slate-100 bg-slate-50/70 px-5 py-3 font-display text-lg font-semibold text-kc-ink">
+                          {ROLE_LABELS[role] || role}
+                          <span className={`rounded-full px-2.5 py-0.5 font-sans text-xs font-semibold ${ROLE_TINT[role] || ROLE_TINT.staff}`}>{list.length}</span>
+                        </h2>
+                        <ul className="divide-y divide-slate-100">
+                          {list.map((m) => (
+                            <li key={m._id} className="flex flex-wrap items-center gap-3 px-5 py-3 sm:flex-nowrap">
+                              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${ROLE_TINT[role] || ROLE_TINT.staff}`}>{initials(m.user)}</span>
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate font-medium text-kc-ink">{fullName(m.user)}</span>
+                                <span className="block truncate text-xs text-slate-500">{m.user.email}</span>
+                              </span>
+                              <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${STATUS_STYLE[m.status] || 'bg-slate-100 text-slate-600'}`}>
+                                {m.status === 'invited' ? 'Invited' : m.status}
+                              </span>
+                              <span className="hidden w-28 text-right text-xs text-slate-500 md:block">
+                                Joined
+                                <span className="block text-slate-700">{fmtDate(m.createdAt)}</span>
+                              </span>
+                              <span className="hidden w-28 text-right text-xs text-slate-500 md:block">
+                                Last active
+                                <span className="block text-slate-700">{m.user.lastLogin ? fmtDate(m.user.lastLogin) : 'Never'}</span>
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </>
+        )}
       </div>
     </ProtectedRoute>
   );

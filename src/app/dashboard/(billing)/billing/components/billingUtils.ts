@@ -35,12 +35,12 @@ export const FEE_ITEM_PRESETS = [
 ];
 
 export const STATUS_META = {
-  paid: { label: "Paid", className: "bg-green-100 text-green-700 border-green-200" },
-  partial: { label: "Part Paid", className: "bg-amber-100 text-amber-700 border-amber-200" },
-  unpaid: { label: "Unpaid", className: "bg-red-100 text-red-700 border-red-200" },
-  overpaid: { label: "In Credit", className: "bg-sky-100 text-sky-700 border-sky-200" },
-  waived: { label: "Waived", className: "bg-gray-100 text-gray-600 border-gray-200" },
-  "carried-forward": { label: "Carried Forward", className: "bg-violet-100 text-violet-700 border-violet-200" },
+  paid: { label: "Paid", className: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+  partial: { label: "Part Paid", className: "bg-amber-50 text-amber-700 border-amber-200" },
+  unpaid: { label: "Unpaid", className: "bg-rose-50 text-rose-700 border-rose-200" },
+  overpaid: { label: "In Credit", className: "bg-kc-sky text-kc-navy border-kc-navy/20" },
+  waived: { label: "Waived", className: "bg-slate-100 text-slate-600 border-slate-200" },
+  "carried-forward": { label: "Carried Forward", className: "bg-violet-50 text-violet-700 border-violet-200" },
   overdue: { label: "Overdue", className: "bg-red-600 text-white border-red-600" },
 };
 

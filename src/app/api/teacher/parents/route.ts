@@ -94,6 +94,7 @@ export async function GET(req: NextRequest) {
       return {
         ...u,
         childrenCount: childCountByParent.get(String(u._id)) ?? 0,
+        memberId: membership?._id ?? null,
         memberStatus: membership?.status ?? null,
         invitedAt: membership?.invitedAt ?? null,
         acceptedAt: membership?.acceptedAt ?? null,

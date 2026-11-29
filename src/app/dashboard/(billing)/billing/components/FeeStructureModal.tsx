@@ -108,7 +108,7 @@ export default function FeeStructureModal({ token, schoolId, academicSession, te
                   <button
                     onClick={() => removeItem(idx)}
                     disabled={items.length === 1}
-                    className="p-2 rounded-lg text-gray-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
+                    className="p-2 rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
                     aria-label="Remove item"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -116,7 +116,7 @@ export default function FeeStructureModal({ token, schoolId, academicSession, te
                 </div>
               ))}
             </div>
-            <button onClick={() => addItem()} className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-blue-600 hover:text-blue-800">
+            <button onClick={() => addItem()} className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-kc-navy hover:text-kc-navy">
               <Plus className="w-4 h-4" /> Add item
             </button>
             {unusedPresets.length > 0 && (
@@ -125,7 +125,7 @@ export default function FeeStructureModal({ token, schoolId, academicSession, te
                   <button
                     key={p}
                     onClick={() => addItem(p)}
-                    className="text-xs px-2 py-1 rounded-full border border-gray-200 text-gray-600 hover:border-blue-300 hover:text-blue-700"
+                    className="text-xs px-2 py-1 rounded-full border border-slate-200 text-slate-600 hover:border-kc-navy/20 hover:text-kc-navy"
                   >
                     + {p}
                   </button>
@@ -134,9 +134,9 @@ export default function FeeStructureModal({ token, schoolId, academicSession, te
             )}
           </div>
 
-          <div className="flex items-center justify-between bg-blue-50 border border-blue-100 rounded-lg px-4 py-3">
-            <span className="text-sm font-medium text-gray-700">Total per student</span>
-            <span className="text-lg font-bold text-blue-800">{formatCurrency(total)}</span>
+          <div className="flex items-center justify-between bg-kc-sky/60 border border-kc-navy/20 rounded-lg px-4 py-3">
+            <span className="text-sm font-medium text-slate-700">Total per student</span>
+            <span className="text-lg font-bold text-kc-navy">{formatCurrency(total)}</span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -155,22 +155,22 @@ export default function FeeStructureModal({ token, schoolId, academicSession, te
           <div className="flex items-center justify-between mb-1">
             <label className={labelClass.replace(" mb-1", "")}>Apply to classes</label>
             <button
-              className="text-xs font-semibold text-blue-600"
+              className="text-xs font-semibold text-kc-navy"
               onClick={() => setClassIds(classIds.size === rows.length ? new Set() : new Set(rows.map((r) => r.class._id)))}
             >
               {classIds.size === rows.length ? "Clear" : "Select all"}
             </button>
           </div>
-          <div className="border border-gray-200 rounded-lg max-h-72 overflow-y-auto divide-y divide-gray-100">
+          <div className="border border-slate-200 rounded-lg max-h-72 overflow-y-auto divide-y divide-slate-100">
             {rows.map((r) => (
-              <label key={r.class._id} className="flex items-center gap-3 px-3 py-2 text-sm cursor-pointer hover:bg-gray-50">
-                <input type="checkbox" checked={classIds.has(r.class._id)} onChange={() => toggleClass(r.class._id)} className="w-4 h-4 rounded border-gray-300" />
-                <span className="flex-1 text-gray-800">{r.class.name}</span>
-                <span className="text-xs text-gray-400">{r.studentCount} pupils</span>
+              <label key={r.class._id} className="flex items-center gap-3 px-3 py-2 text-sm cursor-pointer hover:bg-slate-50">
+                <input type="checkbox" checked={classIds.has(r.class._id)} onChange={() => toggleClass(r.class._id)} className="w-4 h-4 rounded border-slate-200" />
+                <span className="flex-1 text-kc-ink">{r.class.name}</span>
+                <span className="text-xs text-slate-400">{r.studentCount} pupils</span>
               </label>
             ))}
           </div>
-          <p className="text-xs text-gray-500 mt-2">
+          <p className="text-xs text-slate-500 mt-2">
             {studentCount} student{studentCount === 1 ? "" : "s"} · expected {formatCurrency(total * studentCount)}
           </p>
           {replacing.length > 0 && (

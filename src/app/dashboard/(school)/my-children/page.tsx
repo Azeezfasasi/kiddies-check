@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { Loader, Users, MessageSquare, TrendingUp, Clock, FileText, GraduationCap, Wallet, ChevronRight, Hash, Mail, School } from "lucide-react";
+import { Users, MessageSquare, TrendingUp, Clock, FileText, GraduationCap, Wallet, ChevronRight, Hash, Mail, School } from "lucide-react";
 import toast from "react-hot-toast";
 import StudentDetailsModal from "@/app/components/StudentDetailsModal";
 import StudentFeedbackPanel from "@/app/components/StudentFeedbackPanel";
@@ -10,6 +10,7 @@ import StudentNotebookGallery from "@/app/components/StudentNotebookGallery";
 import StudentReportCardsPanel from "@/app/components/StudentReportCardsPanel";
 import StudentExamResultsPanel from "@/app/components/StudentExamResultsPanel";
 import StudentFeesPanel from "@/app/components/StudentFeesPanel";
+import { LoadingBlock, PageHeader } from "@/components/dashboard-ui";
 
 export default function MyChildrenPage() {
   const router = useRouter();
@@ -37,20 +38,21 @@ export default function MyChildrenPage() {
     const token = localStorage.getItem("token");
     const userRole = localStorage.getItem("userRole");
 
-    // Redirect if not a parent or not logged in
-    if (!token || !userId || !schoolId || schoolId === "null" || schoolId === "undefined") {
+    if (!token) {
       router.push("/login");
       return;
     }
-
-    if (userRole !== "parent") {
-      router.push("/login");
+    // This page is for parents; anyone else goes back to their dashboard
+    if (userRole && userRole !== "parent") {
+      router.push("/dashboard");
       return;
     }
 
-    setActiveSchoolId(schoolId);
-    setUserId(userId);
-    fetchMyChildren(schoolId, userId);
+    // The children list doesn't depend on a school: a parent's children can attend several
+    const usableSchoolId = schoolId && schoolId !== "null" && schoolId !== "undefined" ? schoolId : "";
+    setActiveSchoolId(usableSchoolId);
+    setUserId(userId || "");
+    fetchMyChildren(usableSchoolId, userId || "");
   }, []);
 
   const fetchMyChildren = useCallback(async (schoolId, userId) => {
@@ -61,8 +63,7 @@ export default function MyChildrenPage() {
         `/api/parent/students`,
         {
           headers: { 
-            "x-user-id": userId,
-            "Authorization": `Bearer ${localStorage.getItem("token")}`,
+            ...(userId ? { "x-user-id": userId } : {}),
           },
         }
       );
@@ -122,42 +123,29 @@ export default function MyChildrenPage() {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="flex flex-col items-center gap-4">
-          <Loader className="w-8 h-8 text-blue-600 animate-spin" />
-          <p className="text-gray-600">Loading your children...</p>
-        </div>
-      </div>
-    );
-  }
+  if (loading) return <LoadingBlock label="Loading your children…" />;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-0 sm:p-4 md:p-6">
+    <div>
       <div className="max-w-6xl mx-auto">
-        {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-3xl md:text-4xl font-bold text-gray-800">My Children</h1>
-          <p className="text-gray-600 mt-2">Monitor progress and stay connected with your child&apos;s school journey</p>
-        </div>
+        <PageHeader eyebrow="Your family" title="My children" subtitle="Follow each child's progress and stay in touch with their school" />
 
         {/* Students */}
         {students.length === 0 ? (
-          <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-12 text-center">
-            <Users className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-            <h2 className="text-xl font-semibold text-gray-700 mb-2">No children assigned yet</h2>
-            <p className="text-gray-600">Your account is not yet linked to any students. Please contact your school.</p>
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-12 text-center">
+            <Users className="w-16 h-16 text-slate-300 mx-auto mb-4" />
+            <h2 className="text-xl font-semibold text-slate-700 mb-2">No children assigned yet</h2>
+            <p className="text-slate-600">Your account is not yet linked to any students. Please contact your school.</p>
           </div>
         ) : (
           (() => {
             const child = students.find((s) => s._id === currentChildId) || students[0];
             const initials = `${child.firstName?.charAt(0) || ""}${child.lastName?.charAt(0) || ""}`;
             const actions = [
-              { label: "Progress details", description: "Attendance, scores and subjects", Icon: TrendingUp, tone: "bg-blue-50 text-blue-700", onClick: () => handleViewStudent(child) },
-              { label: "Feedback", description: "Notes from school and your replies", Icon: MessageSquare, tone: "bg-green-50 text-green-700", onClick: () => handleViewFeedback(child) },
-              { label: "Report cards", description: "View and download report cards", Icon: FileText, tone: "bg-purple-50 text-purple-700", onClick: () => handleViewReportCards(child) },
-              { label: "Exam results", description: "CBT exam scores", Icon: GraduationCap, tone: "bg-indigo-50 text-indigo-700", onClick: () => handleViewExamResults(child) },
+              { label: "Progress details", description: "Attendance, scores and subjects", Icon: TrendingUp, tone: "bg-kc-sky/60 text-kc-navy", onClick: () => handleViewStudent(child) },
+              { label: "Feedback", description: "Notes from school and your replies", Icon: MessageSquare, tone: "bg-emerald-50 text-emerald-700", onClick: () => handleViewFeedback(child) },
+              { label: "Report cards", description: "View and download report cards", Icon: FileText, tone: "bg-kc-sky/60 text-kc-navy", onClick: () => handleViewReportCards(child) },
+              { label: "Exam results", description: "CBT exam scores", Icon: GraduationCap, tone: "bg-kc-sky/60 text-kc-navy", onClick: () => handleViewExamResults(child) },
               {
                 label: "School fees",
                 description: "Bills and payments",
@@ -185,20 +173,20 @@ export default function MyChildrenPage() {
                           aria-selected={selected}
                           onClick={() => setCurrentChildId(s._id)}
                           className={`flex shrink-0 items-center gap-3 rounded-xl border px-4 py-3 text-left transition ${
-                            selected ? "border-blue-600 bg-blue-50 shadow-sm" : "border-gray-200 bg-white hover:border-blue-300"
+                            selected ? "border-kc-navy bg-kc-sky/60 shadow-sm" : "border-slate-200 bg-white hover:border-kc-navy/20"
                           }`}
                         >
                           {s.picture ? (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img src={s.picture} alt="" className="h-10 w-10 rounded-full object-cover" />
                           ) : (
-                            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 text-sm font-semibold text-blue-700">
+                            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-kc-sky text-sm font-semibold text-kc-navy">
                               {s.firstName?.charAt(0)}{s.lastName?.charAt(0)}
                             </span>
                           )}
                           <span>
-                            <span className="block text-sm font-semibold text-gray-900">{s.firstName} {s.lastName}</span>
-                            <span className="block text-xs text-gray-500">
+                            <span className="block text-sm font-semibold text-kc-ink">{s.firstName} {s.lastName}</span>
+                            <span className="block text-xs text-slate-500">
                               {s.class?.name || "No class"}
                               {hasSeveralSchools && s.school?.name ? ` · ${s.school.name}` : ""}
                             </span>
@@ -212,54 +200,54 @@ export default function MyChildrenPage() {
                 <div className="grid gap-6 lg:grid-cols-5">
                   {/* Profile + actions */}
                   <div className="space-y-6 lg:col-span-3">
-                    <div className="rounded-xl border border-gray-100 bg-white p-6 shadow-sm">
+                    <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
                       <div className="flex items-center gap-4">
                         {child.picture ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img src={child.picture} alt="" className="h-16 w-16 rounded-full object-cover" />
                         ) : (
-                          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-blue-700 text-xl font-bold text-white">
+                          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-kc-navy to-[#2a78d6] font-display text-xl font-semibold text-white">
                             {initials}
                           </span>
                         )}
                         <div className="min-w-0">
-                          <h2 className="text-xl font-bold text-gray-900">{child.firstName} {child.lastName}</h2>
-                          <p className="text-sm text-gray-600">
+                          <h2 className="font-display text-2xl font-semibold text-kc-ink">{child.firstName} {child.lastName}</h2>
+                          <p className="text-sm text-slate-600">
                             {child.class?.name || "No class"}
                             {child.school?.name ? ` · ${child.school.name}` : ""}
                           </p>
                         </div>
                       </div>
 
-                      <dl className="mt-5 grid gap-4 border-t border-gray-100 pt-5 text-sm sm:grid-cols-2">
+                      <dl className="mt-5 grid gap-4 border-t border-slate-100 pt-5 text-sm sm:grid-cols-2">
                         <div className="flex items-start gap-2">
-                          <Hash className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" aria-hidden="true" />
+                          <Hash className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
                           <div>
-                            <dt className="text-gray-500">Enrollment no.</dt>
-                            <dd className="font-medium text-gray-900">{child.enrollmentNo || "—"}</dd>
+                            <dt className="text-slate-500">Enrollment no.</dt>
+                            <dd className="font-medium text-kc-ink">{child.enrollmentNo || "—"}</dd>
                           </div>
                         </div>
                         <div className="flex items-start gap-2">
-                          <Clock className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" aria-hidden="true" />
+                          <Clock className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
                           <div>
-                            <dt className="text-gray-500">Admitted</dt>
-                            <dd className="font-medium text-gray-900">
+                            <dt className="text-slate-500">Admitted</dt>
+                            <dd className="font-medium text-kc-ink">
                               {child.admissionDate ? new Date(child.admissionDate).toLocaleDateString() : "—"}
                             </dd>
                           </div>
                         </div>
                         <div className="flex items-start gap-2">
-                          <School className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" aria-hidden="true" />
+                          <School className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
                           <div>
-                            <dt className="text-gray-500">Gender</dt>
-                            <dd className="font-medium capitalize text-gray-900">{child.gender || "—"}</dd>
+                            <dt className="text-slate-500">Gender</dt>
+                            <dd className="font-medium capitalize text-kc-ink">{child.gender || "—"}</dd>
                           </div>
                         </div>
                         <div className="flex min-w-0 items-start gap-2">
-                          <Mail className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" aria-hidden="true" />
+                          <Mail className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
                           <div className="min-w-0">
-                            <dt className="text-gray-500">Email</dt>
-                            <dd className="truncate font-medium text-gray-900">{child.email || "Not provided"}</dd>
+                            <dt className="text-slate-500">Email</dt>
+                            <dd className="truncate font-medium text-kc-ink">{child.email || "Not provided"}</dd>
                           </div>
                         </div>
                       </dl>
@@ -271,23 +259,23 @@ export default function MyChildrenPage() {
                           key={label}
                           type="button"
                           onClick={onClick}
-                          className="group flex items-center gap-3 rounded-xl border border-gray-100 bg-white p-4 text-left shadow-sm transition hover:border-blue-200 hover:shadow-md"
+                          className="group flex items-center gap-3 rounded-2xl border border-slate-100 bg-white p-4 text-left shadow-sm transition hover:border-kc-navy/20 hover:shadow-md"
                         >
                           <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${tone}`}>
                             <Icon className="h-5 w-5" aria-hidden="true" />
                           </span>
                           <span className="min-w-0 flex-1">
-                            <span className="block text-sm font-semibold text-gray-900">{label}</span>
-                            <span className="block text-xs text-gray-500">{description}</span>
+                            <span className="block text-sm font-semibold text-kc-ink">{label}</span>
+                            <span className="block text-xs text-slate-500">{description}</span>
                           </span>
-                          <ChevronRight className="h-4 w-4 shrink-0 text-gray-300 transition group-hover:text-blue-600" aria-hidden="true" />
+                          <ChevronRight className="h-4 w-4 shrink-0 text-slate-300 transition group-hover:text-kc-navy" aria-hidden="true" />
                         </button>
                       ))}
                     </div>
                   </div>
 
                   {/* Notebook */}
-                  <div className="rounded-xl border border-gray-100 bg-white p-6 shadow-sm lg:col-span-2">
+                  <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm lg:col-span-2">
                     <StudentNotebookGallery
                       key={child._id}
                       studentId={child._id}

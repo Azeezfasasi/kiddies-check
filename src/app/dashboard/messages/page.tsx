@@ -80,19 +80,19 @@ export default function InboxPage() {
   const unread = items.filter((m) => !m.readAt).length;
 
   return (
-    <div className="min-h-screen bg-gray-50 px-4 py-4 sm:p-6">
+    <div>
       <div className="mx-auto max-w-6xl">
         <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="text-xl font-semibold text-gray-900 sm:text-2xl">Messages</h1>
-            <p className="text-sm text-gray-600">
+            <h1 className="font-display text-2xl font-semibold tracking-tight text-kc-ink sm:text-3xl">Messages</h1>
+            <p className="text-sm text-slate-600">
               Announcements from your school{unread > 0 ? ` · ${unread} unread` : ""}
             </p>
           </div>
           {canSend && (
             <Link
               href="/dashboard/messages/compose"
-              className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+              className="flex items-center gap-2 rounded-full bg-kc-navy px-4 py-2 text-sm font-medium text-white hover:bg-kc-navy"
             >
               <PenSquare className="h-4 w-4" aria-hidden="true" /> New message
             </Link>
@@ -101,19 +101,19 @@ export default function InboxPage() {
 
         {loading ? (
           <div className="flex justify-center py-24">
-            <Loader className="h-8 w-8 animate-spin text-blue-600" />
+            <Loader className="h-8 w-8 animate-spin text-kc-navy" />
           </div>
         ) : items.length === 0 ? (
-          <div className="rounded-xl border border-gray-200 bg-white p-12 text-center shadow-sm">
-            <Inbox className="mx-auto mb-3 h-12 w-12 text-gray-300" aria-hidden="true" />
-            <p className="font-medium text-gray-800">No messages yet</p>
-            <p className="mt-1 text-sm text-gray-500">Announcements from your school will appear here, and you&apos;ll get a copy by email.</p>
+          <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center shadow-sm">
+            <Inbox className="mx-auto mb-3 h-12 w-12 text-slate-300" aria-hidden="true" />
+            <p className="font-medium text-kc-ink">No messages yet</p>
+            <p className="mt-1 text-sm text-slate-500">Announcements from your school will appear here, and you&apos;ll get a copy by email.</p>
           </div>
         ) : (
           <div className="grid gap-4 lg:grid-cols-5">
             {/* List (hidden on phones while a message is open) */}
             <ul
-              className={`min-w-0 divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm lg:col-span-2 ${
+              className={`min-w-0 divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:col-span-2 ${
                 openId ? "hidden lg:block" : ""
               }`}
             >
@@ -125,21 +125,21 @@ export default function InboxPage() {
                     <button
                       type="button"
                       onClick={() => openMessage(m._id)}
-                      className={`flex w-full gap-3 px-4 py-3 text-left transition ${isOpen ? "bg-blue-50" : "hover:bg-gray-50"}`}
+                      className={`flex w-full gap-3 px-4 py-3 text-left transition ${isOpen ? "bg-kc-sky/60" : "hover:bg-slate-50"}`}
                     >
-                      <span className={`mt-2 h-2 w-2 shrink-0 rounded-full ${isUnread ? "bg-blue-600" : "bg-transparent"}`} aria-hidden="true" />
+                      <span className={`mt-2 h-2 w-2 shrink-0 rounded-full ${isUnread ? "bg-kc-navy" : "bg-transparent"}`} aria-hidden="true" />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-baseline justify-between gap-2">
-                          <span className={`truncate text-sm ${isUnread ? "font-semibold text-gray-900" : "text-gray-700"}`}>{m.senderName}</span>
-                          <span className="shrink-0 text-xs text-gray-500">{shortDate(m.sentAt)}</span>
+                          <span className={`truncate text-sm ${isUnread ? "font-semibold text-kc-ink" : "text-slate-700"}`}>{m.senderName}</span>
+                          <span className="shrink-0 text-xs text-slate-500">{shortDate(m.sentAt)}</span>
                         </span>
-                        <span className={`block truncate text-sm ${isUnread ? "font-semibold text-gray-900" : "text-gray-800"}`}>
+                        <span className={`block truncate text-sm ${isUnread ? "font-semibold text-kc-ink" : "text-kc-ink"}`}>
                           {isUnread && <span className="sr-only">Unread: </span>}
                           {m.subject}
                         </span>
-                        <span className="block truncate text-xs text-gray-500">{m.preview}</span>
+                        <span className="block truncate text-xs text-slate-500">{m.preview}</span>
                         {(m.event?.date || m.attachmentCount > 0) && (
-                          <span className="mt-1 flex items-center gap-3 text-xs text-gray-500">
+                          <span className="mt-1 flex items-center gap-3 text-xs text-slate-500">
                             {m.event?.date && (
                               <span className="flex items-center gap-1">
                                 <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
@@ -163,21 +163,21 @@ export default function InboxPage() {
 
             {/* Open message */}
             <div className={`min-w-0 lg:col-span-3 ${openId ? "" : "hidden lg:block"}`}>
-              <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm sm:p-6">
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
                 {openId && (
                   <button
                     type="button"
                     onClick={() => setOpenId(null)}
-                    className="mb-4 flex items-center gap-1 text-sm font-medium text-gray-600 hover:text-gray-900 lg:hidden"
+                    className="mb-4 flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-kc-ink lg:hidden"
                   >
                     <ArrowLeft className="h-4 w-4" aria-hidden="true" /> All messages
                   </button>
                 )}
                 {!openId ? (
-                  <p className="py-16 text-center text-sm text-gray-500">Select a message to read it.</p>
+                  <p className="py-16 text-center text-sm text-slate-500">Select a message to read it.</p>
                 ) : openLoading || !opened ? (
                   <div className="flex justify-center py-16">
-                    <Loader className="h-6 w-6 animate-spin text-blue-600" />
+                    <Loader className="h-6 w-6 animate-spin text-kc-navy" />
                   </div>
                 ) : (
                   <MessageView
