@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import SchoolMember from '@/app/server/models/SchoolMember';
 import { connectDB } from '@/app/server/db/connect';
 import type { PopulatedUser } from "@/types/populated";
+import { explainMissingInvitation } from "@/app/server/lib/invitationStatus";
 
 /**
  * GET /api/school/invitation/details?invitationToken=XXX&schoolId=YYY
@@ -37,9 +38,14 @@ export async function GET(request: NextRequest) {
     }).populate<{ user: PopulatedUser }>('user', 'email firstName lastName');
 
     if (!schoolMember) {
+      const problem = await explainMissingInvitation(schoolId, searchParams.get('email'));
+      return NextResponse.json({ success: false, ...problem }, { status: 404 });
+    }
+
+    if (schoolMember.status !== 'invited') {
       return NextResponse.json(
-        { success: false, error: 'Invalid or expired invitation' },
-        { status: 404 }
+        { success: false, code: 'accepted', error: "This invitation has already been used. Sign in with your email and password." },
+        { status: 409 }
       );
     }
 

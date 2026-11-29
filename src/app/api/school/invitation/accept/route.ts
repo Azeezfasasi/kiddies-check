@@ -9,6 +9,7 @@ import { subscribeToNewsletter } from '@/app/server/controllers/newsletterContro
 import jwt from 'jsonwebtoken';
 import { verifiedUserId } from '@/app/server/lib/requireAccess';
 import { syncAccountRoleWithMembership } from '@/app/server/lib/schoolMembers';
+import { explainMissingInvitation } from '@/app/server/lib/invitationStatus';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key';
 const JWT_EXPIRE = process.env.JWT_EXPIRE || '7d';
@@ -141,15 +142,13 @@ async function postHandler(request: NextRequest) {
     }).populate('school').populate<{ user: UserDocument | null }>('user');
 
     if (!schoolMember) {
-      return NextResponse.json(
-        { success: false, error: 'Invalid or expired invitation' },
-        { status: 404 }
-      );
+      const problem = await explainMissingInvitation(schoolId, email);
+      return NextResponse.json({ success: false, ...problem }, { status: 404 });
     }
 
     if (schoolMember.status !== 'invited') {
       return NextResponse.json(
-        { success: false, error: 'This invitation has already been accepted' },
+        { success: false, code: 'accepted', error: 'This invitation has already been used. Sign in with your email and password.' },
         { status: 409 }
       );
     }

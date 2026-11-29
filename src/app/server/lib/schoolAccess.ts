@@ -1,4 +1,4 @@
-import { can, type AccessLevel } from "@/utils/roles";
+import { can, isAcademicAdmin, type AccessLevel } from "@/utils/roles";
 import SchoolMember from "@/app/server/models/SchoolMember";
 // Shared school-scoped access check, matching the pattern used across
 // /api/teacher/assessments and /api/report-cards.
@@ -29,4 +29,23 @@ export async function canAccessSchool(
     return false;
   }
   return false;
+}
+
+/** Staff whose access is limited to their own school. */
+const SCHOOL_STAFF_ROLES = ["school-leader", "learning-specialist", "teacher"];
+
+/**
+ * Students, classes and subjects: admins and platform roles with academics access work across
+ * schools; school leaders, learning specialists and teachers only in their own school. Everyone
+ * else (parents included) is refused, even when their account is linked to the school.
+ */
+export async function canUseAcademics(
+  user: SchoolScopedUser | null | undefined,
+  schoolId: string | null | undefined,
+  level: AccessLevel = "edit"
+): Promise<boolean> {
+  if (!user || !schoolId) return false;
+  if (isAcademicAdmin(user.role, level)) return true;
+  if (!SCHOOL_STAFF_ROLES.includes(user.role)) return false;
+  return canAccessSchool(user, String(schoolId), level);
 }

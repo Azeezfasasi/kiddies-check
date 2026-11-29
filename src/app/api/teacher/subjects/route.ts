@@ -6,7 +6,7 @@ import Class from "@/app/server/models/Class";
 import User from "@/app/server/models/User";
 import { connectDB } from "@/utils/db";
 import { Types } from "mongoose";
-import { isAcademicAdmin } from "@/utils/roles";
+import { canUseAcademics } from "@/app/server/lib/schoolAccess";
 
 async function postHandler(req: NextRequest) {
   try {
@@ -26,23 +26,10 @@ async function postHandler(req: NextRequest) {
     // Connect to database FIRST, before any queries
     await connectDB();
 
-    // Verify user has access to this school
+    // Staff of this school only (admins and academics platform roles: any school)
     const user = await User.findById(userId);
-    
-    if (!user) {
+    if (!(await canUseAcademics(user, schoolId))) {
       return Response.json({ error: "Access denied" }, { status: 403 });
-    }
-    
-    // Allow admins and platform academic roles full access to any school
-    // Teachers are allowed only if they match the requested school (handled by hasAccess below)
-    if (!(user.role === "teacher" || isAcademicAdmin(user.role))) {
-      const hasSchoolAccess = 
-        (user?.schoolId && user.schoolId.toString() === schoolId) || 
-        (user?.managedSchools && user.managedSchools.some(id => id.toString() === schoolId));
-      
-      if (!hasSchoolAccess) {
-        return Response.json({ error: "Access denied" }, { status: 403 });
-      }
     }
 
     // Check if subject already exists
@@ -94,22 +81,10 @@ export async function GET(req: NextRequest) {
     // Connect to database FIRST, before any queries
     await connectDB();
 
-    // Verify user has access to this school
+    // Staff of this school only (admins and academics platform roles: any school)
     const user = await User.findById(userId);
-    
-    if (!user) {
+    if (!(await canUseAcademics(user, schoolId, "view"))) {
       return Response.json({ error: "Access denied" }, { status: 403 });
-    }
-    
-    // Allow admins and platform academic roles full access to any school
-    if (!isAcademicAdmin(user.role, "view")) {
-      const hasAccess = 
-        (user.schoolId && user.schoolId.toString() === schoolId) || 
-        (user.managedSchools && user.managedSchools.some(id => id.toString() === schoolId));
-      
-      if (!hasAccess) {
-        return Response.json({ error: "Access denied" }, { status: 403 });
-      }
     }
 
     await connectDB();
