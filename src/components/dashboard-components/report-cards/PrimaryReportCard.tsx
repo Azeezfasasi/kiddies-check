@@ -1,7 +1,10 @@
 "use client";
 
+import type { ReactNode } from "react";
 import type { Loose } from "@/types/loose";
 import { fieldOn, groupOn, type TypeConfig } from "@/utils/reportCardConfig";
+import type { ReportCardSignoff } from "@/utils/reportCardSignoff";
+import { possessive, ReturnNote, SignatureBlock } from "./HeadTeacherSignoff";
 
 const defaultAttendanceData = [
   { label: "No. of Times School Opened/Activities Held", school: 120, sports: 18, activities: 6 },
@@ -58,6 +61,25 @@ const defaultClubData = [
   { organization: "Science Club", office: "Assistant Prefect", contribution: "Supported group experiments and helped tidy the lab after practicals." },
 ];
 
+/**
+ * A column heading turned on its side, reading bottom to top from the bottom of its cell.
+ * The text is rotated with a transform (html2canvas keeps those in the PDF; it doesn't
+ * support writing-mode), so it takes no layout space: the header row is sized to the
+ * longest label instead. Labels too long even for the tallest row are shortened in code;
+ * CSS clipping (overflow/ellipsis) is avoided because html2canvas clips rotated text wrongly.
+ */
+function VerticalLabel({ children, maxLength, className = "" }: { children: ReactNode; maxLength: number; className?: string }) {
+  const maxChars = Math.floor(maxLength / 5.4);
+  const label = typeof children === "string" && children.length > maxChars ? `${children.slice(0, maxChars - 1).trimEnd()}…` : children;
+  return (
+    <div className="absolute bottom-2 left-1/2 h-0 w-0">
+      <span className={`absolute bottom-0 left-0 block origin-bottom-left translate-x-[0.6em] -rotate-90 whitespace-nowrap text-left leading-tight tracking-tight ${className}`}>
+        {label}
+      </span>
+    </div>
+  );
+}
+
 function toNumber(value) {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : 0;
@@ -76,9 +98,11 @@ interface PrimaryReportCardProps {
   schoolLogo?: string;
   /** Which sections/fields to show (the card's fieldConfig, or the school's settings). Everything when omitted. */
   config?: TypeConfig | null;
+  /** The head teacher's printed sign-off. Without it the card keeps blank lines to sign by hand. */
+  signoff?: ReportCardSignoff | null;
 }
 
-export default function PrimaryReportCard({ data = {}, studentName = "", className = "", teacher = "", term = "", academicYear = "", date = "", schoolName = "", logo = "", schoolLogo = "", config = null }: PrimaryReportCardProps) {
+export default function PrimaryReportCard({ data = {}, studentName = "", className = "", teacher = "", term = "", academicYear = "", date = "", schoolName = "", logo = "", schoolLogo = "", config = null, signoff = null }: PrimaryReportCardProps) {
   const on = (group: string, field?: string) => (field ? fieldOn(config, group, field) : groupOn(config, group));
 
   const childInfo = {
@@ -135,6 +159,9 @@ export default function PrimaryReportCard({ data = {}, studentName = "", classNa
 
   const subjectPerformance = Array.isArray(data.subjects) && data.subjects.length ? data.subjects : defaultSubjectPerformance;
   const subjectsCount = subjectPerformance.length || 1;
+  // Tall enough for the longest subject name on its side (about 5.4px per character at 10px)
+  const longestSubject = Math.max(14, ...subjectPerformance.map((s) => String(s.subject || "").length));
+  const headerHeight = Math.min(280, Math.max(140, Math.round(longestSubject * 5.4 + 28)));
 
   const averagePercent = (key, max) => {
     const sum = subjectPerformance.reduce((s, item) => s + toNumber(item[key]), 0);
@@ -370,22 +397,24 @@ export default function PrimaryReportCard({ data = {}, studentName = "", classNa
           </div>
           <table className="w-full border-collapse border-2 border-black text-center font-semibold">
             <thead>
-              <tr className="h-44 border-b-2 border-black">
+              <tr className="border-b-2 border-black" style={{ height: headerHeight }}>
                 <th className="w-32 border-r-2 border-black"></th>
-                <th className="border-r border-black px-1 text-center">
-                  <div className="inline-block w-6 -rotate-90 transform whitespace-nowrap text-center font-bold tracking-tight">
+                <th className="relative w-8 min-w-[2rem] border-r border-black">
+                  <VerticalLabel maxLength={headerHeight - 16} className="text-[13px] font-bold">
                     Max Obtainable
-                  </div>
+                  </VerticalLabel>
                 </th>
                 {subjectPerformance.map((subject, idx) => (
-                  <th key={`${subject.subject || "subject"}-${idx}`} className="border-r border-black px-0.5 text-center align-middle">
-                    <div className="mt-8 inline-block max-h-36 w-4 -rotate-90 transform pr-2 text-left text-[10px] font-medium tracking-tight whitespace-nowrap">
+                  <th key={`${subject.subject || "subject"}-${idx}`} className="relative min-w-[1.4rem] border-r border-black" title={subject.subject}>
+                    <VerticalLabel maxLength={headerHeight - 16} className="text-[10px] font-medium">
                       {subject.subject}
-                    </div>
+                    </VerticalLabel>
                   </th>
                 ))}
-                <th className="w-10 text-center font-bold">
-                  <div className="inline-block w-4 -rotate-90 transform whitespace-nowrap">Total</div>
+                <th className="relative w-10 min-w-[2.5rem]">
+                  <VerticalLabel maxLength={headerHeight - 16} className="text-[13px] font-bold">
+                    Total
+                  </VerticalLabel>
                 </th>
               </tr>
             </thead>
@@ -496,15 +525,32 @@ export default function PrimaryReportCard({ data = {}, studentName = "", classNa
             </div>
           )}
 
-          {on("signatures", "headTeacher") && (
-            <div>
-              <p>Headmasters Comments................................................................................................................................................</p>
-              <div className="mt-3.5 w-full border-b border-dotted border-black"></div>
-              <div className="mt-2 flex justify-end">
-                <span>Signature & Date/School Stamp........................................................</span>
+          {on("signatures", "headTeacher") &&
+            (signoff ? (
+              <div>
+                {signoff.comment ? (
+                  <p>
+                    {possessive(signoff.title)} Comments: <span className="font-medium italic">{signoff.comment}</span>
+                  </p>
+                ) : (
+                  <>
+                    <p>{possessive(signoff.title)} Comments................................................................................................................................................</p>
+                    <div className="mt-3.5 w-full border-b border-dotted border-black"></div>
+                  </>
+                )}
+                <div className="mt-3 flex justify-end">
+                  <SignatureBlock signoff={signoff} />
+                </div>
               </div>
-            </div>
-          )}
+            ) : (
+              <div>
+                <p>Headmasters Comments................................................................................................................................................</p>
+                <div className="mt-3.5 w-full border-b border-dotted border-black"></div>
+                <div className="mt-2 flex justify-end">
+                  <span>Signature & Date/School Stamp........................................................</span>
+                </div>
+              </div>
+            ))}
 
           {on("signatures", "parent") && (
             <div className="flex items-end justify-between pt-2">
@@ -515,7 +561,11 @@ export default function PrimaryReportCard({ data = {}, studentName = "", classNa
             </div>
           )}
 
-          {on("signatures", "returnNote") && (
+          {on("signatures", "returnNote") && signoff?.nextTermBegins ? (
+            <div className="pt-1">
+              <ReturnNote signoff={signoff} />
+            </div>
+          ) : on("signatures", "returnNote") && (
             <div className="space-y-1 pt-1 text-[11px] font-medium italic">
               <p>Please return this card to the school on..........................................................................................................................</p>
               <p className="text-right">.........................................................................................................when next term begins</p>

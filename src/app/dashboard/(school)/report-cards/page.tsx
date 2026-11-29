@@ -10,6 +10,7 @@ import { useAuth } from "@/context/AuthContext";
 import NurseryReportCard from "@/components/dashboard-components/report-cards/NurseryReportCard";
 import PrimaryReportCard from "@/components/dashboard-components/report-cards/PrimaryReportCard";
 import { resolveTypeConfig } from "@/utils/reportCardConfig";
+import { signoffForCard } from "@/utils/reportCardSignoff";
 import { can } from "@/utils/roles";
 import { btn, ConfirmDialog, EmptyState, inputClass, LoadingBlock, PageHeader, Pager, SearchInput, StatTile } from "@/components/dashboard-ui";
 
@@ -40,6 +41,7 @@ export default function ReportCardsPage() {
   const [reportCards, setReportCards] = useState([]);
   const [loading, setLoading] = useState(true);
   const [school, setSchool] = useState(null);
+  const [schoolSignoff, setSchoolSignoff] = useState(null);
   const [query, setQuery] = useState("");
   const [classFilter, setClassFilter] = useState("");
   const [cardType, setCardType] = useState("");
@@ -66,6 +68,7 @@ export default function ReportCardsPage() {
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.message || "Failed to load report cards");
       setReportCards(data.reportCards || []);
+      setSchoolSignoff(data.signoff || null);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to load report cards");
     } finally {
@@ -372,6 +375,7 @@ export default function ReportCardsPage() {
               schoolName={schoolName}
               schoolLogo={schoolLogo}
               config={cardFieldConfig(downloadCard)}
+              signoff={signoffForCard(downloadCard, schoolSignoff)}
             />
           ) : (
             <PrimaryReportCard
@@ -384,6 +388,7 @@ export default function ReportCardsPage() {
               schoolName={schoolName}
               schoolLogo={schoolLogo}
               config={cardFieldConfig(downloadCard)}
+              signoff={signoffForCard(downloadCard, schoolSignoff)}
             />
           )}
         </div>

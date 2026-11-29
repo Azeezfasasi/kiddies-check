@@ -71,6 +71,12 @@ const reportCardSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.Mixed,
       default: null,
     },
+    // The head teacher's sign-off as it was when the card was published, so changing it next
+    // term doesn't alter cards already sent home. Null for drafts and older cards.
+    signoff: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
+    },
   },
   { timestamps: true }
 );

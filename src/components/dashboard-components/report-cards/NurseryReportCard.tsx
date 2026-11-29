@@ -4,6 +4,8 @@
 import React from "react";
 import type { Loose } from "@/types/loose";
 import { groupOn, fieldOn, visibleRatingRows, type TypeConfig } from "@/utils/reportCardConfig";
+import type { ReportCardSignoff } from "@/utils/reportCardSignoff";
+import { possessive, ReturnNote, SignatureBlock } from "./HeadTeacherSignoff";
 
 const RATING_LABELS = ["Excellent", "Good", "Fair", "Poor"];
 
@@ -127,9 +129,11 @@ interface NurseryReportCardProps {
   schoolLogo?: string;
   /** Which sections/fields to show (the card's fieldConfig, or the school's settings). Everything when omitted. */
   config?: TypeConfig | null;
+  /** The head teacher's printed sign-off. The nursery card has no signature lines without it. */
+  signoff?: ReportCardSignoff | null;
 }
 
-export default function NurseryReportCard({ data = {}, studentName = "", className = "", teacher = "", term = "", academicYear = "", schoolName = "", logo = "", schoolLogo = "", config = null }: NurseryReportCardProps) {
+export default function NurseryReportCard({ data = {}, studentName = "", className = "", teacher = "", term = "", academicYear = "", schoolName = "", logo = "", schoolLogo = "", config = null, signoff = null }: NurseryReportCardProps) {
   const childInfo = {
     name: data.childName || studentName || "",
     className: data.className || className || "",
@@ -144,6 +148,8 @@ export default function NurseryReportCard({ data = {}, studentName = "", classNa
   const showTeacher = fieldOn(config, "details", "teacher");
   const showComments = groupOn(config, "generalComments");
   const generalComments = data.generalComments?.length ? data.generalComments : defaultComments;
+  const showSignoff = !!signoff && fieldOn(config, "signatures", "headTeacher");
+  const showReturn = !!signoff?.nextTermBegins && fieldOn(config, "signatures", "returnNote");
 
   return (
     <div className="mx-auto my-4 max-w-[850px] border border-gray-300 bg-white p-8 font-sans text-[13px] text-blue-900 shadow-lg print:my-0 print:p-4 print:shadow-none">
@@ -251,6 +257,23 @@ export default function NurseryReportCard({ data = {}, studentName = "", classNa
           </div>
         ))}
       </div>
+      )}
+
+      {(showSignoff || showReturn) && (
+        <div className="mt-8 space-y-4 text-blue-950">
+          {showSignoff && signoff.comment && (
+            <p className="text-sm">
+              <span className="font-bold">{possessive(signoff.title)} comments: </span>
+              <span className="italic">{signoff.comment}</span>
+            </p>
+          )}
+          {showSignoff && (
+            <div className="flex justify-end">
+              <SignatureBlock signoff={signoff} />
+            </div>
+          )}
+          {showReturn && <ReturnNote signoff={signoff} />}
+        </div>
       )}
     </div>
   );

@@ -8,6 +8,7 @@ import { jsPDF } from "jspdf";
 import NurseryReportCard from "@/components/dashboard-components/report-cards/NurseryReportCard";
 import PrimaryReportCard from "@/components/dashboard-components/report-cards/PrimaryReportCard";
 import { resolveTypeConfig } from "@/utils/reportCardConfig";
+import { signoffForCard } from "@/utils/reportCardSignoff";
 
 // The setup the card was created with; older cards (no snapshot) show every section
 const cardFieldConfig = (card) => (card?.fieldConfig ? resolveTypeConfig(card.cardType, card.fieldConfig) : null);
@@ -151,6 +152,7 @@ export default function StudentReportCardsPanel({
                       schoolName={schoolName}
                       schoolLogo={schoolLogo}
                       config={cardFieldConfig(selectedCard)}
+                      signoff={signoffForCard(selectedCard, null)}
                     />
                   ) : (
                     <PrimaryReportCard
@@ -163,6 +165,7 @@ export default function StudentReportCardsPanel({
                       schoolName={schoolName}
                       schoolLogo={schoolLogo}
                       config={cardFieldConfig(selectedCard)}
+                      signoff={signoffForCard(selectedCard, null)}
                     />
                   )}
                 </div>

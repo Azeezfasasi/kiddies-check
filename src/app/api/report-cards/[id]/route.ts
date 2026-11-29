@@ -3,6 +3,8 @@ import { verifiedUserId } from "@/app/server/lib/requireAccess";
 import { type NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/utils/db";
 import ReportCard from "@/app/server/models/ReportCard";
+import ReportCardSettings from "@/app/server/models/ReportCardSettings";
+import { signoffSnapshot } from "@/utils/reportCardSignoff";
 import Student from "@/app/server/models/Student";
 import Class from "@/app/server/models/Class";
 import User from "@/app/server/models/User";
@@ -110,12 +112,22 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
       }
     }
 
+    const status = body.status === "published" || body.status === "draft" ? body.status : existing.status;
     const payload: Record<string, unknown> = {
       term,
       academicYear,
-      status: body.status || existing.status,
+      status,
       notes: body.notes ?? existing.notes,
     };
+
+    // Publishing copies the head teacher's sign-off onto the card; going back to draft clears it,
+    // so it's signed again (with the then-current sign-off) when republished
+    if (status === "published" && (existing.status !== "published" || !existing.signoff)) {
+      const settings = await ReportCardSettings.findOne({ school: existing.school }).select("signoff").lean();
+      payload.signoff = signoffSnapshot(settings?.signoff);
+    } else if (status === "draft") {
+      payload.signoff = null;
+    }
 
     if (existing.cardType === "nursery") {
       payload.nurseryData = body.nurseryData || existing.nurseryData;

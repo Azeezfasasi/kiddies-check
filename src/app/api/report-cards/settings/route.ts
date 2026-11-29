@@ -6,6 +6,8 @@ import { connectDB } from "@/utils/db";
 import ReportCardSettings from "@/app/server/models/ReportCardSettings";
 import { can } from "@/utils/roles";
 import { CARD_TYPES, resolveSchoolSettings, resolveTypeConfig } from "@/utils/reportCardConfig";
+import ReportCard from "@/app/server/models/ReportCard";
+import { cleanSignoff, signoffProblems, signoffSnapshot } from "@/utils/reportCardSignoff";
 
 // School leadership decides which report card fields teachers use
 const canManageSettings = (role: string) =>
@@ -29,12 +31,18 @@ export async function GET(req: NextRequest) {
     }
 
     const saved = await ReportCardSettings.findOne({ school: schoolId }).lean();
+    const canEdit = canManageSettings(user.role);
     return NextResponse.json(
       {
         success: true,
         settings: resolveSchoolSettings(saved),
+        signoff: cleanSignoff(saved?.signoff),
+        // Published cards that went out before the sign-off was set (they show blank lines)
+        publishedWithoutSignoff: canEdit
+          ? await ReportCard.countDocuments({ school: schoolId, status: "published", signoff: null })
+          : 0,
         updatedAt: saved?.updatedAt ?? null,
-        canEdit: canManageSettings(user.role),
+        canEdit,
       },
       { status: 200 }
     );
@@ -44,7 +52,9 @@ export async function GET(req: NextRequest) {
   }
 }
 
-// PUT /api/report-cards/settings — save { schoolId, settings: { nursery?, primary?, secondary? } }
+// PUT /api/report-cards/settings — save { schoolId, settings?: { nursery?, primary?, secondary? },
+//   signoff?, applyToPublished? }. applyToPublished adds the sign-off to published cards that
+//   don't have one yet.
 async function putHandler(req: NextRequest) {
   try {
     const auth = await authenticateRequest(req);
@@ -55,8 +65,9 @@ async function putHandler(req: NextRequest) {
       return NextResponse.json({ success: false, message: "Only school leaders can change report card settings" }, { status: 403 });
     }
 
-    const { schoolId, settings } = await req.json();
-    if (!schoolId || !settings || typeof settings !== "object") {
+    const { schoolId, settings, signoff, applyToPublished } = await req.json();
+    const hasSettings = settings && typeof settings === "object";
+    if (!schoolId || (!hasSettings && signoff === undefined && !applyToPublished)) {
       return NextResponse.json({ success: false, message: "schoolId and settings are required" }, { status: 400 });
     }
 
@@ -67,8 +78,18 @@ async function putHandler(req: NextRequest) {
 
     // Keep only known groups and fields, with everything else defaulting to on
     const update: Record<string, unknown> = { updatedBy: user._id };
-    for (const type of CARD_TYPES) {
-      if (settings[type]) update[type] = resolveTypeConfig(type, settings[type]);
+    if (hasSettings) {
+      for (const type of CARD_TYPES) {
+        if (settings[type]) update[type] = resolveTypeConfig(type, settings[type]);
+      }
+    }
+    if (signoff !== undefined) {
+      const clean = cleanSignoff(signoff);
+      const problems = signoffProblems(clean);
+      if (problems.length) {
+        return NextResponse.json({ success: false, message: `To print the sign-off on report cards, add ${problems.join(" and ")}.` }, { status: 400 });
+      }
+      update.signoff = clean;
     }
 
     const saved = await ReportCardSettings.findOneAndUpdate(
@@ -77,8 +98,27 @@ async function putHandler(req: NextRequest) {
       { new: true, upsert: true }
     ).lean();
 
+    // Optionally sign the cards that were published before the sign-off existed
+    let signedCards = 0;
+    if (applyToPublished) {
+      const snapshot = signoffSnapshot(saved?.signoff);
+      if (!snapshot) {
+        return NextResponse.json({ success: false, message: "Turn on the sign-off and add a signature first" }, { status: 400 });
+      }
+      const result = await ReportCard.updateMany({ school: schoolId, status: "published", signoff: null }, { $set: { signoff: snapshot } });
+      signedCards = result.modifiedCount;
+    }
+
     return NextResponse.json(
-      { success: true, message: "Report card settings saved", settings: resolveSchoolSettings(saved), updatedAt: saved?.updatedAt },
+      {
+        success: true,
+        message: "Report card settings saved",
+        settings: resolveSchoolSettings(saved),
+        signoff: cleanSignoff(saved?.signoff),
+        signedCards,
+        publishedWithoutSignoff: await ReportCard.countDocuments({ school: schoolId, status: "published", signoff: null }),
+        updatedAt: saved?.updatedAt,
+      },
       { status: 200 }
     );
   } catch (error) {
