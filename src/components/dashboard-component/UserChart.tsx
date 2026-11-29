@@ -92,7 +92,7 @@ export default function UserChart({ schoolId = null }) {
 
   if (loading) {
     return (
-      <div className="bg-white rounded-lg shadow-md p-6 h-96 flex items-center justify-center">
+      <div className="rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm sm:p-6 h-96 flex items-center justify-center">
         <div className="text-center">
           <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-900"></div>
           <p className="mt-2 text-gray-600">Loading user data...</p>
@@ -103,7 +103,7 @@ export default function UserChart({ schoolId = null }) {
 
   if (error) {
     return (
-      <div className="bg-white rounded-lg shadow-md p-6 h-96 flex items-center justify-center">
+      <div className="rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm sm:p-6 h-96 flex items-center justify-center">
         <div className="text-center text-red-600">
           <p className="text-lg font-semibold">{error}</p>
         </div>
@@ -113,7 +113,7 @@ export default function UserChart({ schoolId = null }) {
 
   if (data.length === 0) {
     return (
-      <div className="bg-white rounded-lg shadow-md p-6 h-96 flex items-center justify-center">
+      <div className="rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm sm:p-6 h-96 flex items-center justify-center">
         <div className="text-center text-gray-500">
           <p className="text-lg font-semibold">No user data available</p>
         </div>
@@ -122,8 +122,8 @@ export default function UserChart({ schoolId = null }) {
   }
 
   return (
-    <div className="bg-white rounded-lg shadow-md p-6 border border-gray-300 w-full">
-      <h2 className="text-2xl font-bold text-gray-800 mb-6">User Roles Distribution</h2>
+    <div className="w-full rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm sm:p-6">
+      <h2 className="mb-6 font-display text-xl font-semibold text-kc-ink sm:text-2xl">User roles</h2>
       
       <ResponsiveContainer width="100%" height={400}>
         <PieChart margin={{ top: 20, right: 30, left: 0, bottom: 20 }}>

@@ -1,9 +1,26 @@
 "use client"
 import React, { useEffect, useState } from 'react'
 import { useAuth } from "@/context/AuthContext";
-import { Briefcase, NotepadText } from 'lucide-react';
+import { BadgeCheck, CalendarCheck2, ClipboardList, FileText, LineChart, Megaphone, MessageSquare, NotepadText, School, UserPlus, Users, Baby } from 'lucide-react';
 import Link from 'next/link';
-import { can, isPlatformRole, roleLabel } from '@/utils/roles';
+import { ALL_ROLES, roleLabel, withFeature } from '@/utils/roles';
+
+const STAFF = ['school-leader', 'learning-specialist', 'teacher'];
+
+// Shortcuts on the welcome banner, in priority order; each role sees its first four
+const QUICK_ACTIONS = [
+  { href: '/dashboard/manage-registration', label: 'Review registrations', Icon: ClipboardList, roles: withFeature(['admin'], 'registrations') },
+  { href: '/dashboard/my-children', label: 'My children', Icon: Baby, roles: ['parent'] },
+  { href: '/dashboard/mark-attendance', label: 'Mark attendance', Icon: CalendarCheck2, roles: withFeature(['admin', ...STAFF], 'academics', 'edit') },
+  { href: '/dashboard/student-assessments', label: 'Learning data', Icon: LineChart, roles: withFeature(['admin', ...STAFF], 'academics') },
+  { href: '/dashboard/manage-schools', label: 'Manage schools', Icon: School, roles: withFeature(['admin'], 'schools') },
+  { href: '/dashboard/report-cards/create', label: 'New report card', Icon: FileText, roles: withFeature(['admin', ...STAFF], 'report-cards', 'edit') },
+  { href: '/dashboard/invite-member', label: 'Invite members', Icon: UserPlus, roles: withFeature(['school-leader', 'learning-specialist'], 'school-manager', 'edit') },
+  { href: '/dashboard/all-users', label: 'All users', Icon: Users, roles: withFeature(['admin'], 'users') },
+  { href: '/dashboard/messages/compose', label: 'New message', Icon: Megaphone, roles: withFeature(['admin', ...STAFF], 'school-manager', 'edit') },
+  { href: '/dashboard/add-blog', label: 'Write a blog post', Icon: NotepadText, roles: withFeature(['admin'], 'blog') },
+  { href: '/dashboard/messages', label: 'Messages', Icon: MessageSquare, roles: ALL_ROLES },
+];
 
 // Roles that work within a school and see its name in the welcome card
 const SCHOOL_NAME_ROLES = ['teacher', 'school-leader', 'learning-specialist', 'parent'];
@@ -66,92 +83,56 @@ export default function DashboardWelcome() {
     loadSchoolName();
   }, [user?.role]);
 
-  if (loading) {
-    return (
-      <section className="bg-white rounded-lg shadow-sm p-5 md:p-6 lg:p-8 text-center">
-        <div className="text-gray-500 font-semibold">Loading...</div>
-      </section>
-    );
-  }
-  if (!user) {
-    return (
-      <section className="bg-white rounded-lg shadow-sm p-5 md:p-6 lg:p-8 text-center">
-        <div className="text-red-600 font-semibold">You are not authorized. Please log in.</div>
-      </section>
-    );
+  if (loading || !user) {
+    return <section className="h-40 animate-pulse rounded-3xl bg-kc-navy/10" aria-busy="true" />;
   }
 
-  // Get first name and role from user object
-  const firstName = user?.firstName || (user?.name ? user.name.split(" ")[0] : "Admin");
-  const role = user?.role || "";
-  const atSchool = schoolName ? <> at <span className="not-italic font-bold">{schoolName}</span></> : null;
+  const firstName = user?.firstName || (user?.name ? user.name.split(" ")[0] : "there");
+  const actions = QUICK_ACTIONS.filter((a) => a.roles.includes(user.role)).slice(0, 4);
 
   return (
-    <section className="bg-white rounded-lg shadow-sm p-5 md:p-6 lg:p-8">
-      <div className="flex flex-col lg:flex-row md:items-center md:justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="flex items-center justify-center w-14 h-14 rounded-lg bg-gradient-to-br from-blue-800 to-blue-900 text-white text-xl font-bold">
-            {firstName.charAt(0).toUpperCase()}
-          </div>
+    <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-kc-ink via-kc-navy to-[#2a4fa8] p-6 text-white shadow-lg shadow-kc-navy/20 sm:p-8 motion-safe:animate-kc-fade-up">
+      {/* Decorations */}
+      <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-white/10 blur-2xl" />
+      <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 right-1/4 h-56 w-56 rounded-full bg-kc-leaf/20 blur-2xl" />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute right-6 top-6 hidden h-20 w-32 opacity-30 sm:block"
+        style={{ backgroundImage: "radial-gradient(#f5b83d 1.2px, transparent 1.2px)", backgroundSize: "12px 12px" }}
+      />
 
-          <div>
-            <h1 className="text-lg md:text-2xl font-semibold text-gray-900">
-              {greeting}, <span className="text-blue-900">{firstName}</span>
-            </h1>
-            <p className="mt-1 text-sm text-gray-500">{dateStr} • {timeStr}</p>
-            {/* add role-specific content here */}
-            {user?.role === 'admin' && (
-              <p className="text-xs text-blue-800 font-semibold italic">
-                You have administrative privileges.
-              </p>
-            )}
-            {user?.role === 'learning-specialist' && (
-              <p className="text-xs text-blue-800 font-semibold italic">
-                You are a learning specialist{atSchool}.
-              </p>
-            )}
-
-            {user?.role === 'school-leader' && (
-              <p className="text-xs text-blue-800 font-semibold italic">
-                You are a school leader{atSchool}.
-              </p>
-            )}
-            {user?.role === 'student' && (
-              <p className="text-xs text-blue-800 font-semibold italic">
-                You are a student.
-              </p>
-            )}
-            {user?.role === 'teacher' && (
-              <p className="text-xs text-blue-800 font-semibold italic">
-                You are a teacher{atSchool}.
-              </p>
-            )}
-            {isPlatformRole(user?.role) && (
-              <p className="text-xs text-blue-800 font-semibold italic">
-                You are signed in as {roleLabel(user.role)}.
-              </p>
-            )}
-            {user?.role === 'parent' && (
-              <p className="text-xs text-blue-800 font-semibold italic">
-                You are a parent{atSchool}.
-              </p>
-            )}
-          </div>
+      <div className="relative">
+        <p className="text-sm text-blue-100">{dateStr}{timeStr ? ` · ${timeStr}` : ""}</p>
+        <h1 className="mt-1 font-display text-3xl font-semibold tracking-tight sm:text-4xl">
+          {greeting}, <span className="text-kc-sun">{firstName}</span>
+        </h1>
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 font-medium backdrop-blur">
+            <BadgeCheck className="h-4 w-4 text-kc-sun" aria-hidden="true" /> {roleLabel(user.role)}
+          </span>
+          {schoolName && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 font-medium backdrop-blur">
+              <School className="h-4 w-4 text-kc-sun" aria-hidden="true" /> {schoolName}
+            </span>
+          )}
         </div>
 
-        {user?.role === 'admin' || (can(user?.role, 'registrations') && can(user?.role, 'blog')) ? (
-        <div className="flex flex-col lg:flex-row md:items-center gap-3">
-          <Link href="/dashboard/manage-registration" className="inline-flex justify-center items-center gap-2 px-3 py-1 md:py-2 bg-blue-900 text-white rounded-md text-sm hover:bg-blue-800 cursor-pointer">
-            <Briefcase />
-            Manage Registrations
-          </Link>
-
-          <Link href="/dashboard/add-blog" className="inline-flex justify-center items-center gap-2 px-3 py-1 md:py-2 border bg-gray-100 border-gray-200 rounded-md text-sm text-gray-700 hover:bg-gray-50 cursor-pointer">
-            <NotepadText />
-            Publish Blog Posts
-          </Link>
-        </div>
-        ) : null}
+        {actions.length > 0 && (
+          <div className="mt-6 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-3">
+            {actions.map(({ href, label, Icon }, i) => (
+              <Link
+                key={href}
+                href={href}
+                className={`group inline-flex items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold transition hover:-translate-y-0.5 sm:justify-start ${
+                  i === 0 ? "bg-kc-sun text-kc-ink shadow-md hover:bg-amber-300" : "bg-white/10 text-white ring-1 ring-white/25 hover:bg-white/20"
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="truncate">{label}</span>
+              </Link>
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );

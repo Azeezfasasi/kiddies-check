@@ -28,19 +28,8 @@ export function SchoolSwitcher({ currentSchoolId, onSchoolSwitch, isAdmin = fals
       try {
         setLoading(true);
         setError(null);
-        const userId = localStorage.getItem('userId');
-        
-        if (!userId) {
-          setError('User ID not found');
-          setLoading(false);
-          return;
-        }
-
-        const response = await fetch('/api/school/switch', {
-          headers: {
-            'x-user-id': userId,
-          },
-        });
+        // The signed-in user comes from the auth token (added by the global fetch wrapper)
+        const response = await fetch('/api/school/switch');
 
         if (!isMounted) return;
 
@@ -92,13 +81,10 @@ export function SchoolSwitcher({ currentSchoolId, onSchoolSwitch, isAdmin = fals
 
   const handleSwitchSchool = async (schoolId) => {
     try {
-      const userId = localStorage.getItem('userId');
-      
       const response = await fetch('/api/school/switch', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-user-id': userId,
         },
         body: JSON.stringify({ schoolId }),
       });
@@ -138,24 +124,11 @@ export function SchoolSwitcher({ currentSchoolId, onSchoolSwitch, isAdmin = fals
     try {
       setLoading(true);
       setError(null);
-      const userId = localStorage.getItem('userId');
-      
-      if (!userId) {
-        setError('User ID not found');
-        setLoading(false);
-        return;
-      }
-
-      const response = await fetch(`/api/school/switch?t=${Date.now()}`, {
-        headers: {
-          'x-user-id': userId,
-        },
-      });
+      const response = await fetch(`/api/school/switch?t=${Date.now()}`);
 
       if (response.ok) {
         const data = await response.json();
         const fetchedSchools = data.data.schools || [];
-        console.log('Fetched schools:', fetchedSchools);
         setSchools(fetchedSchools);
         
         // Find and set current school from fetched list

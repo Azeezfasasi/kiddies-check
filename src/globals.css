@@ -102,3 +102,7 @@ body.hide-message-ticker .message-ticker {
   .kc-anim-fade { animation: kc-fade 0.25s ease-out both; }
   .kc-anim-drop { animation: kc-drop 0.18s ease-out both; }
 }
+@keyframes kc-slide-in-left { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+@media (prefers-reduced-motion: no-preference) {
+  .kc-anim-slide-in-left { animation: kc-slide-in-left 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+}

@@ -150,7 +150,7 @@ export default function TeacherAttendanceActivityChart({
 
   if (loading) {
     return (
-      <div className="w-full bg-white rounded-xl shadow-lg p-6 mt-6">
+      <div className="w-full rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm sm:p-6">
         <div className="flex items-center justify-center h-64 gap-3">
           <Loader className="w-6 h-6 text-blue-600 animate-spin" />
           <span className="text-gray-600">Loading attendance activity...</span>
@@ -160,10 +160,10 @@ export default function TeacherAttendanceActivityChart({
   }
 
   return (
-    <div className="w-full bg-white rounded-xl border border-gray-300 shadow-lg p-6 space-y-6 mt-6">
+    <div className="w-full rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm sm:p-6 space-y-6">
       {/* Header */}
       <div className="border-b border-gray-200 pb-4">
-        <h2 className="text-2xl font-bold text-gray-800">{title}</h2>
+        <h2 className="font-display text-xl font-semibold text-kc-ink sm:text-2xl">{title}</h2>
         <p className="text-sm text-gray-600 mt-1">
           Track which classes marked attendance each day and the teacher who marked it
         </p>

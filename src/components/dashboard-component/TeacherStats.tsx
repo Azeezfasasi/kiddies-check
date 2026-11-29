@@ -12,69 +12,9 @@ import {
   Zap,
   GraduationCap,
 } from "lucide-react";
+import { Panel, SectionHeader, StatTile } from "@/components/dashboard-ui";
 
-function AnimatedCount({ value = 0, duration = 800 }) {
-  const [display, setDisplay] = useState(0);
 
-  useEffect(() => {
-    let frame;
-    const start = performance.now();
-    const from = display;
-    const to = Number(value) || 0;
-
-    function step(now) {
-      const t = Math.min(1, (now - start) / duration);
-      const eased = t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
-      const current = Math.round(from + (to - from) * eased);
-      setDisplay(current);
-      if (t < 1) frame = requestAnimationFrame(step);
-    }
-
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
-  }, [value]);
-
-  return <span className="text-3xl md:text-4xl font-bold text-white">{display.toLocaleString()}</span>;
-}
-
-function StatCard({ icon: Icon, label, value, color, loading, subtext }) {
-  return (
-    <div
-      className={`rounded-lg p-6 text-white shadow-lg transform transition-all duration-200 hover:scale-105 ${
-        color === "blue"
-          ? "bg-gradient-to-br from-blue-500 to-blue-600"
-          : color === "purple"
-          ? "bg-gradient-to-br from-purple-500 to-purple-600"
-          : color === "green"
-          ? "bg-gradient-to-br from-green-500 to-green-600"
-          : color === "red"
-          ? "bg-gradient-to-br from-red-500 to-red-600"
-          : color === "amber"
-          ? "bg-gradient-to-br from-amber-500 to-amber-600"
-          : "bg-gradient-to-br from-cyan-500 to-cyan-600"
-      } ${loading ? "opacity-70" : ""}`}
-    >
-      <div className="flex items-end justify-between">
-        <div className="flex-1">
-          <div className="text-sm font-medium opacity-90 mb-2">{label}</div>
-          <div className="flex items-center gap-2">
-            {loading ? (
-              <Loader2 className="w-8 h-8 animate-spin" />
-            ) : (
-              <>
-                <AnimatedCount value={value} />
-                {typeof subtext === "string" && (
-                  <span className="text-xs opacity-75 ml-2">{subtext}</span>
-                )}
-              </>
-            )}
-          </div>
-        </div>
-        <Icon className="w-10 h-10 opacity-80 shrink-0" />
-      </div>
-    </div>
-  );
-}
 
 export default function TeacherStats() {
   const { user, token } = useAuth();
@@ -185,113 +125,73 @@ export default function TeacherStats() {
   }
 
   const cardData = [
-    {
-      icon: Users,
-      label: "My Students",
-      value: stats?.totalStudents || 0,
-      color: "blue",
-      subtext: "across all classes",
-    },
-    {
-      icon: BookOpen,
-      label: "Classes Teaching",
-      value: stats?.classesTeaching || 0,
-      color: "purple",
-      subtext: "active classes",
-    },
-    {
-      icon: BarChart3,
-      label: "Subjects",
-      value: stats?.subjectsTeaching || 0,
-      color: "green",
-      subtext: "handled subjects",
-    },
-    {
-      icon: Zap,
-      label: "Assessments Created",
-      value: stats?.assessmentsCreated || 0,
-      color: "red",
-      subtext: "total assessments",
-    },
-    {
-      icon: Clock,
-      label: "Avg Assessment Rate",
-      value: stats?.assessmentRate ? parseFloat(stats.assessmentRate).toFixed(1) : 0,
-      color: "amber",
-      subtext: "%",
-    },
-  ];
+    { icon: Users, label: "My students", value: stats?.totalStudents || 0, tone: "navy", note: "across all classes" },
+    { icon: BookOpen, label: "Classes", value: stats?.classesTeaching || 0, tone: "violet", note: "that you teach" },
+    { icon: BarChart3, label: "Subjects", value: stats?.subjectsTeaching || 0, tone: "leaf", note: "that you handle" },
+    { icon: Zap, label: "Assessments", value: stats?.assessmentsCreated || 0, tone: "coral", note: "recorded so far" },
+    { icon: Clock, label: "Assessment rate", value: stats?.assessmentRate ? parseFloat(stats.assessmentRate) : 0, tone: "sun", suffix: "%", decimals: 1, note: "of expected entries" },
+  ] as const;
 
   return (
-    <section className="mt-8">
-      <div className="mb-6">
-        <h2 className="text-2xl md:text-3xl font-bold text-gray-900 mb-2">
-          My Teaching Summary
-        </h2>
-        <p className="text-gray-600">
-          Overview of your teaching activities and student data
-        </p>
+    <section className="mt-8 space-y-6">
+      <div>
+        <SectionHeader title="Your teaching at a glance" subtitle="Your classes, students and learning data" />
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
+          {cardData.map((card, index) => (
+            <StatTile
+              key={card.label}
+              index={index}
+              icon={card.icon}
+              label={card.label}
+              value={card.value}
+              tone={card.tone}
+              note={card.note}
+              suffix={"suffix" in card ? card.suffix : undefined}
+              decimals={"decimals" in card ? card.decimals : 0}
+              loading={loading}
+            />
+          ))}
+        </div>
       </div>
 
-      {/* My Classes */}
-      <div className="mt-8 bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-        <div className="flex items-center gap-2 mb-4">
-          <GraduationCap className="w-5 h-5 text-purple-600" />
-          <h3 className="text-lg font-semibold text-gray-900">My Classes</h3>
-        </div>
-
+      <Panel>
+        <SectionHeader icon={GraduationCap} title="My classes" subtitle="Classes you teach or are class teacher for" />
         {loading ? (
-          <div className="flex items-center gap-2 text-gray-500 text-sm py-4">
-            <Loader2 className="w-4 h-4 animate-spin" /> Loading your classes...
-          </div>
-        ) : classes.length === 0 ? (
-          <p className="text-gray-500 text-sm py-2">
-            You haven&apos;t been assigned to any classes yet.
-          </p>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {classes.map((cls) => (
-              <div
-                key={cls._id}
-                className="rounded-lg border border-gray-200 p-4 hover:border-purple-300 hover:shadow-sm transition-colors"
-              >
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <h4 className="font-semibold text-gray-900">{cls.name}</h4>
-                  {cls.section && (
-                    <span className="text-xs bg-purple-50 text-purple-700 px-2 py-0.5 rounded-full shrink-0">
-                      {cls.section}
-                    </span>
-                  )}
-                </div>
-                <p className="text-sm text-gray-500 capitalize">{cls.level}</p>
-                <div className="mt-3 flex items-center justify-between text-sm text-gray-600">
-                  <span className="flex items-center gap-1">
-                    <Users className="w-3.5 h-3.5" /> {cls.studentCount} student{cls.studentCount === 1 ? "" : "s"}
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <BookOpen className="w-3.5 h-3.5" /> {cls.subjects.length} subject{cls.subjects.length === 1 ? "" : "s"}
-                  </span>
-                </div>
-              </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="h-24 animate-pulse rounded-xl bg-slate-100" />
             ))}
           </div>
+        ) : classes.length === 0 ? (
+          <p className="rounded-xl bg-kc-cream/60 p-4 text-sm text-slate-600">
+            You haven&apos;t been assigned to any classes yet. Your school leader can assign you from Class Assignment.
+          </p>
+        ) : (
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {classes.map((cls, i) => (
+              <li
+                key={cls._id}
+                className="rounded-xl border border-slate-200 p-4 transition hover:-translate-y-0.5 hover:border-kc-navy/30 hover:shadow-md motion-safe:animate-kc-fade-up"
+                style={{ animationDelay: `${i * 50}ms` }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-semibold text-kc-ink">{cls.name}</h3>
+                  {cls.section && <span className="shrink-0 rounded-full bg-kc-sky px-2 py-0.5 text-xs font-medium text-kc-navy">{cls.section}</span>}
+                </div>
+                <p className="text-sm capitalize text-slate-500">{cls.level}</p>
+                <div className="mt-3 flex items-center gap-4 text-sm text-slate-600">
+                  <span className="flex items-center gap-1">
+                    <Users className="h-3.5 w-3.5" aria-hidden="true" /> {cls.studentCount} student{cls.studentCount === 1 ? "" : "s"}
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <BookOpen className="h-3.5 w-3.5" aria-hidden="true" /> {cls.subjects.length} subject{cls.subjects.length === 1 ? "" : "s"}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
         )}
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
-        {cardData.map((card, index) => (
-          <StatCard
-            key={index}
-            icon={card.icon}
-            label={card.label}
-            value={card.value}
-            color={card.color}
-            loading={loading}
-            subtext={card.subtext}
-          />
-        ))}
-      </div>
-
+      </Panel>
     </section>
   );
 }

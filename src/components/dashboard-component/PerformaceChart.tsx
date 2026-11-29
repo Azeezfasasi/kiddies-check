@@ -142,10 +142,10 @@ export default function PerformanceChart({
   };
 
   return (
-    <div className="w-full bg-white rounded-xl border border-gray-300 shadow-lg p-6 space-y-6">
+    <div className="w-full rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm sm:p-6 space-y-6">
       {/* Header */}
       <div className="border-b border-gray-200 pb-4">
-        <h2 className="text-2xl font-bold text-gray-800">{title}</h2>
+        <h2 className="font-display text-xl font-semibold text-kc-ink sm:text-2xl">{title}</h2>
         <p className="text-sm text-gray-600 mt-1">Performance analysis and trend comparison</p>
       </div>
 

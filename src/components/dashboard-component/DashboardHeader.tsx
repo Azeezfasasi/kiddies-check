@@ -4,15 +4,14 @@ import Image from 'next/image'
 import { useAuth } from '../../context/AuthContext';
 import useNotifications from './useNotifications';
 import NotificationModal from './NotificationModal';
-import { ArrowRightLeft } from 'lucide-react';
+import { Bell, ChevronDown, ClipboardList, House, LogOut, Menu, PanelLeftClose, PanelLeftOpen, UserRound } from 'lucide-react';
 import { SchoolSwitcher } from '@/app/components/SchoolSwitcher';
 import { can, hasAllSchoolAccess, isPlatformRole, roleLabel } from '@/utils/roles';
 
-export default function DashboardHeader({ onToggleSidebar, onToggleMobileMenu }) {
+export default function DashboardHeader({ onToggleSidebar, onToggleMobileMenu, collapsed = false }) {
   const { user, logout } = useAuth();
   const { notifications, unreadCount } = useNotifications();
   const fullName = user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() : '';
-  const avatar = user && user.avatar ? user.avatar : '/images/profile1.jpg';
   const role = roleLabel(user?.role);
   const canSwitchSchools = !!user && (user.role === 'admin' || (isPlatformRole(user.role) && hasAllSchoolAccess(user.role)));
   const [activeSchoolId, setActiveSchoolId] = useState('');
@@ -28,128 +27,134 @@ export default function DashboardHeader({ onToggleSidebar, onToggleMobileMenu })
     }
   }, []);
 
+  // Close the profile menu on an outside click or Escape
   useEffect(() => {
+    if (!dropdownOpen) return;
     function handleClickOutside(event) {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-        setDropdownOpen(false);
-      }
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) setDropdownOpen(false);
     }
-    if (dropdownOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-    } else {
-      document.removeEventListener('mousedown', handleClickOutside);
+    function handleKey(event) {
+      if (event.key === 'Escape') setDropdownOpen(false);
     }
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKey);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKey);
     };
-  }, []);
+  }, [dropdownOpen]);
 
   const handleLogout = () => {
     logout();
     setDropdownOpen(false);
   };
 
+  const initials = `${user?.firstName?.[0] || ''}${user?.lastName?.[0] || ''}`.toUpperCase() || 'U';
+  const menuLink = 'flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm text-slate-700 transition hover:bg-kc-cream hover:text-kc-ink';
+
   return (
-    <header className="w-full bg-white border-b border-gray-100 shadow-sm sticky top-0 z-40">
-      <div className="mx-auto px-4 sm:px-6 lg:px-12">
-        <div className="flex items-center justify-between h-16">
-          <div className="flex items-center gap-4">
-            {/* Mobile hamburger: visible on small screens */}
-            <button
-              aria-label="Open menu"
-              onClick={onToggleMobileMenu}
-              className="inline-flex items-center justify-center p-2 rounded-md text-gray-600 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-900 lg:hidden"
-            >
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16"></path>
-              </svg>
-            </button>
+    <header className="sticky top-0 z-40 w-full shrink-0 border-b border-slate-200/70 bg-white/90 backdrop-blur-md">
+      <div className="flex h-16 items-center justify-between gap-3 px-3 sm:px-5">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+          <button
+            type="button"
+            aria-label="Open menu"
+            onClick={onToggleMobileMenu}
+            className="flex h-10 w-10 items-center justify-center rounded-xl text-kc-navy transition hover:bg-kc-cream lg:hidden"
+          >
+            <Menu className="h-5 w-5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-pressed={collapsed}
+            onClick={onToggleSidebar}
+            className="hidden h-10 w-10 items-center justify-center rounded-xl text-kc-navy transition hover:bg-kc-cream lg:flex"
+          >
+            {collapsed ? <PanelLeftOpen className="h-5 w-5" aria-hidden="true" /> : <PanelLeftClose className="h-5 w-5" aria-hidden="true" />}
+          </button>
+          <Link href="/" className="shrink-0 rounded-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-kc-sun/50" aria-label="KiddiesCheck home">
+            <Image src="/kiddieschecklogo.png" alt="" width={160} height={47} priority className="block w-[92px] sm:w-[108px]" />
+          </Link>
+        </div>
 
-            <button
-              aria-label="Toggle sidebar"
-              onClick={onToggleSidebar}
-              className="hidden lg:inline-flex items-center justify-center p-2 rounded-md text-gray-600 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-900"
-            >
-              <ArrowRightLeft className="w-6 h-6" />
-            </button>
-
-            <Link href="/" className="hidden lg:flex items-center gap-3">
-              <Image src="/kiddieschecklogo.png" alt="Kiddies Check Logo" width={160} height={40} priority className="w-14 lg:w-24 block rounded-lg p-1" />
-            </Link>
-          </div>
-
-          <div className="flex items-center gap-4">
-            {/* Notification Button */}
-            {['admin'].includes(user?.role) && (
-            <button 
-              aria-label="Notifications"
-              onClick={() => setNotificationOpen(true)}
-              className="p-2 rounded-md text-gray-600 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-900 relative transition-colors duration-200"
-            >
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6 6 0 10-12 0v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path>
-              </svg>
-              {unreadCount > 0 && (
-                <span className="absolute top-0 right-0 bg-red-500 text-white text-xs font-bold rounded-full h-5 w-5 flex items-center justify-center animate-pulse">
-                  {unreadCount > 9 ? '9+' : unreadCount}
-                </span>
-              )}
-            </button>
-            )}
-
-            {/* Notification Modal */}
-            {user?.role === 'admin' && (
-              <NotificationModal 
+        <div className="flex items-center gap-1.5 sm:gap-3">
+          {user?.role === 'admin' && (
+            <>
+              <button
+                type="button"
+                aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
+                onClick={() => setNotificationOpen(true)}
+                className="relative flex h-10 w-10 items-center justify-center rounded-xl text-slate-600 transition hover:bg-kc-cream hover:text-kc-navy"
+              >
+                <Bell className="h-5 w-5" aria-hidden="true" />
+                {unreadCount > 0 && (
+                  <span className="absolute right-1 top-1 flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-kc-coral px-1 text-[10px] font-bold text-white ring-2 ring-white">
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </span>
+                )}
+              </button>
+              <NotificationModal
                 isOpen={notificationOpen}
                 onClose={() => setNotificationOpen(false)}
                 notifications={notifications}
                 unreadCount={unreadCount}
               />
+            </>
+          )}
+
+          <SchoolSwitcher
+            currentSchoolId={activeSchoolId}
+            isAdmin={canSwitchSchools}
+            onSchoolSwitch={(newSchoolId) => setActiveSchoolId(newSchoolId)}
+          />
+
+          <div className="relative" ref={dropdownRef}>
+            <button
+              type="button"
+              className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2 transition hover:bg-kc-cream sm:pr-3"
+              onClick={() => setDropdownOpen((open) => !open)}
+              aria-haspopup="true"
+              aria-expanded={dropdownOpen}
+              aria-label="Account menu"
+            >
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-kc-sky text-sm font-semibold text-kc-navy ring-2 ring-white">
+                {user?.avatar ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={user.avatar} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  initials
+                )}
+              </span>
+              <span className="hidden min-w-0 flex-col items-start text-left md:flex">
+                <span className="max-w-[10rem] truncate text-sm font-semibold text-kc-ink">{fullName || 'User'}</span>
+                <span className="text-xs text-slate-500">{role}</span>
+              </span>
+              <ChevronDown className={`hidden h-4 w-4 text-slate-400 transition-transform sm:block ${dropdownOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+            </button>
+            {dropdownOpen && (
+              <div className="kc-anim-drop absolute right-0 top-full z-50 mt-2 w-60 rounded-2xl border border-slate-100 bg-white p-2 shadow-2xl shadow-kc-navy/10">
+                <div className="mb-1 border-b border-slate-100 px-3 pb-3 pt-1 md:hidden">
+                  <p className="truncate text-sm font-semibold text-kc-ink">{fullName || 'User'}</p>
+                  <p className="text-xs text-slate-500">{role}</p>
+                </div>
+                <Link href="/dashboard/my-profile" onClick={() => setDropdownOpen(false)} className={menuLink}>
+                  <UserRound className="h-4 w-4 text-kc-navy" aria-hidden="true" /> My profile
+                </Link>
+                {user?.role === 'admin' || can(user?.role, 'registrations') ? (
+                  <Link href="/dashboard/manage-registration" onClick={() => setDropdownOpen(false)} className={menuLink}>
+                    <ClipboardList className="h-4 w-4 text-kc-navy" aria-hidden="true" /> Manage applications
+                  </Link>
+                ) : null}
+                <Link href="/" onClick={() => setDropdownOpen(false)} className={menuLink}>
+                  <House className="h-4 w-4 text-kc-navy" aria-hidden="true" /> Back to website
+                </Link>
+                <div className="my-1 border-t border-slate-100" />
+                <button type="button" onClick={handleLogout} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm text-red-600 transition hover:bg-red-50">
+                  <LogOut className="h-4 w-4" aria-hidden="true" /> Log out
+                </button>
+              </div>
             )}
-
-            <SchoolSwitcher 
-              currentSchoolId={activeSchoolId}
-              isAdmin={canSwitchSchools}
-              onSchoolSwitch={(newSchoolId) => setActiveSchoolId(newSchoolId)}
-            />
-
-            <div className="relative" ref={dropdownRef}>
-              <button
-                className="flex items-center gap-1 lg:gap-3 p-1 rounded-md hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-900"
-                onClick={() => setDropdownOpen((open) => !open)}
-                aria-haspopup="true"
-                aria-expanded={dropdownOpen}
-              >
-                <div className="rounded-[50%] overflow-hidden">
-                  <Image src={avatar} alt="User avatar" width={62} height={62} className="object-cover h-7 lg:h-10 w-7 lg:w-10" />
-                </div>
-                <div className='hidden sm:flex flex-col items-start'>
-                  <span className="hidden sm:block text-sm text-gray-700">{fullName || 'User'}</span>
-                  <span className="hidden sm:block text-sm text-gray-700">{role}</span>
-                </div>
-                <svg className="w-4 h-4 ml-1 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" /></svg>
-              </button>
-              {dropdownOpen && (
-                <div className="absolute right-0 mt-2 w-48 bg-white border border-gray-200 rounded-md shadow-lg z-50 animate-fade-in">
-                  <ul className="py-1">
-                    <li>
-                      <Link href="/" className="block px-4 py-2 text-gray-700 hover:bg-gray-100 transition w-full text-left">Back to Home</Link>
-                    </li>
-                    {user?.role === 'admin' || can(user?.role, 'registrations') ? (
-                      <li>
-                        <Link href="/dashboard/manage-registration" className="block px-4 py-2 text-gray-700 hover:bg-gray-100 transition w-full text-left">Manage Applications</Link>
-                      </li>
-                    ) : null}
-                    <li>
-                      <Link href="/dashboard/my-profile" className="block px-4 py-2 text-gray-700 hover:bg-gray-100 transition w-full text-left">Profile</Link>
-                    </li>
-                    <li>
-                      <button onClick={handleLogout} className="block w-full text-left px-4 py-2 text-red-700 hover:bg-gray-100 hover:font-semibold transition">Logout</button>
-                    </li>
-                  </ul>
-                </div>
-              )}
-            </div>
           </div>
         </div>
       </div>

@@ -3,10 +3,11 @@ import React from "react";
 import dynamic from "next/dynamic";
 import { useAuth } from "@/context/AuthContext";
 import { useRouter } from "next/navigation";
-import { Commet } from "react-loading-indicators";
 import SchoolBaseAttendanceChat from "@/components/dashboard-component/SchoolBaseAttendanceChat";
 import Link from "next/link";
 import { can, hasAllSchoolAccess, isPlatformRole, type Feature } from "@/utils/roles";
+import { Activity, ArrowRight } from "lucide-react";
+import { SectionHeader } from "@/components/dashboard-ui";
 
 // Home-page shortcuts for roles without a school dashboard (media/content managers).
 const CONTENT_LINKS = [
@@ -82,67 +83,89 @@ export default function Dashboard() {
   }, [isAuthenticated, loading, router]);
 
   if (loading) {
-    return <div className="flex items-center justify-center h-screen"><Commet color="#155dfc" size="medium" text="Loading" textColor="#155dfc" /></div>;
+    return (
+      <div className="space-y-6" aria-busy="true">
+        <div className="h-40 animate-pulse rounded-3xl bg-kc-navy/10" />
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="h-28 animate-pulse rounded-2xl bg-white" />
+          ))}
+        </div>
+      </div>
+    );
   }
   if (!isAuthenticated) {
     return null;
   }
 
+  const insightsHeading = (
+    <SectionHeader icon={Activity} title="Attendance & performance" subtitle="How attendance and learning are trending" />
+  );
+
   return (
-    <>
+    <div className="mx-auto max-w-7xl">
       <DashboardWelcome />
 
       {user?.role === 'admin' ? (
         <>
-        <DashboardStats schoolId={selectedSchoolId} />
-        <div className="flex flex-col lg:flex-col gap-6 justify-center mt-6">
-          <PerformanceChart schoolId={selectedSchoolId} />
-          <AttendanceChart schoolId={selectedSchoolId} />
-          <TeacherAttendanceActivityChart schoolId={selectedSchoolId} />
-          <UserChart schoolId={selectedSchoolId} />
-        </div>
+          <DashboardStats schoolId={selectedSchoolId} />
+          <section className="mt-10 space-y-6">
+            {insightsHeading}
+            <PerformanceChart schoolId={selectedSchoolId} />
+            <AttendanceChart schoolId={selectedSchoolId} />
+            <TeacherAttendanceActivityChart schoolId={selectedSchoolId} />
+            <UserChart schoolId={selectedSchoolId} />
+          </section>
         </>
-      ) : user?.role === 'school-leader' ? (
+      ) : user?.role === 'school-leader' || user?.role === 'learning-specialist' || (isPlatformRole(user?.role) && hasAllSchoolAccess(user?.role)) ? (
         <>
           <SchoolLeaderStats />
-          <TeacherAttendanceActivityChart />
-          <SchoolBaseAttendanceChat />
-          <div className="mt-6">
-            <PerformanceChart />
-          </div>
+          <section className="mt-10">
+            {insightsHeading}
+            <TeacherAttendanceActivityChart />
+            <SchoolBaseAttendanceChat />
+            <div className="mt-6">
+              <PerformanceChart />
+            </div>
+          </section>
         </>
       ) : user?.role === 'teacher' ? (
         <>
           <TeacherStats />
-          <TeacherAttendanceActivityChart />
-          <SchoolBaseAttendanceChat />
-          <div className="mt-6">
-            <PerformanceChart />
-          </div>
-        </>
-      ) : user?.role === 'learning-specialist' || (isPlatformRole(user?.role) && hasAllSchoolAccess(user?.role)) ? (
-        <>
-          <SchoolLeaderStats />
-          <TeacherAttendanceActivityChart />
-          <SchoolBaseAttendanceChat />
-          <PerformanceChart />
+          <section className="mt-10">
+            {insightsHeading}
+            <TeacherAttendanceActivityChart />
+            <SchoolBaseAttendanceChat />
+            <div className="mt-6">
+              <PerformanceChart />
+            </div>
+          </section>
         </>
       ) : user?.role === 'parent' ? (
-        <ParentDashboard />
-      ) : isPlatformRole(user?.role) ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-6">
-          {CONTENT_LINKS.filter((l) => can(user.role, l.feature as Feature)).map((l) => (
-            <Link
-              key={l.href}
-              href={l.href}
-              className="bg-white rounded-xl shadow-sm border border-gray-100 p-5 hover:border-blue-300 hover:shadow-md transition"
-            >
-              <p className="font-semibold text-gray-800">{l.label}</p>
-              <p className="text-sm text-gray-500 mt-1">{l.description}</p>
-            </Link>
-          ))}
+        <div className="mt-8">
+          <ParentDashboard />
         </div>
+      ) : isPlatformRole(user?.role) ? (
+        <section className="mt-8">
+          <SectionHeader title="Your workspace" subtitle="Jump straight to the content you manage" />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {CONTENT_LINKS.filter((l) => can(user.role, l.feature as Feature)).map((l, i) => (
+              <Link
+                key={l.href}
+                href={l.href}
+                className="group rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-kc-navy/30 hover:shadow-md motion-safe:animate-kc-fade-up"
+                style={{ animationDelay: `${i * 60}ms` }}
+              >
+                <p className="flex items-center justify-between font-semibold text-kc-ink">
+                  {l.label}
+                  <ArrowRight className="h-4 w-4 text-kc-navy transition-transform group-hover:translate-x-1" aria-hidden="true" />
+                </p>
+                <p className="mt-1 text-sm text-slate-500">{l.description}</p>
+              </Link>
+            ))}
+          </div>
+        </section>
       ) : null}
-    </>
+    </div>
   );
 }
