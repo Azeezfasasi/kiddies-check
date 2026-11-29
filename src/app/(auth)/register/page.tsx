@@ -206,6 +206,7 @@ function RegisterContent() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [inviteProblem, setInviteProblem] = useState<{ code: string; error: string } | null>(null);
 
   const [schools, setSchools] = useState<{ _id: string; name: string; location?: string }[]>([]);
   const [loadingSchools, setLoadingSchools] = useState(false);
@@ -222,12 +223,17 @@ function RegisterContent() {
 
   // ---- data loading -------------------------------------------------------------------------
 
-  // Invitation links without an email in the URL: look it up
+  // Check the invitation link as soon as the page opens, so an old or used link is explained
+  // before anyone fills in the form. Also fills in the email when the link doesn't carry it.
   useEffect(() => {
-    if (!isInvitation || invitedEmail) return;
-    fetch(`/api/school/invitation/details?invitationToken=${encodeURIComponent(invitationToken)}&schoolId=${encodeURIComponent(invitationSchoolId)}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => d?.data?.email && setForm((f) => ({ ...f, email: d.data.email })))
+    if (!isInvitation) return;
+    const query = new URLSearchParams({ invitationToken, schoolId: invitationSchoolId, ...(invitedEmail && { email: invitedEmail }) });
+    fetch(`/api/school/invitation/details?${query}`)
+      .then((r) => r.json().catch(() => null))
+      .then((d) => {
+        if (d?.success && d.data?.email) setForm((f) => ({ ...f, email: f.email || d.data.email }));
+        else if (d && !d.success && d.code) setInviteProblem({ code: d.code, error: d.error });
+      })
       .catch(() => {});
   }, [isInvitation, invitedEmail, invitationToken, invitationSchoolId]);
 
@@ -420,6 +426,10 @@ function RegisterContent() {
           }),
         });
         const data = await res.json();
+        if (!data.success && data.code) {
+          setInviteProblem({ code: data.code, error: data.error });
+          return;
+        }
         if (!data.success) throw new Error(data.error || data.message || "We couldn't accept this invitation");
         if (data.data?.token) {
           localStorage.setItem("token", data.data.token);
@@ -487,6 +497,45 @@ function RegisterContent() {
     backgroundImage:
       "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")",
   };
+
+  // An invitation link that can't be used: explain why instead of showing the form
+  if (inviteProblem) {
+    const accepted = inviteProblem.code === "accepted";
+    return (
+      <AuthShell
+        title={accepted ? "You've already joined" : "This invitation link can't be used"}
+        subtitle={accepted ? "Sign in to get to your school's dashboard." : "Nothing is wrong with your account. This link just isn't the current one."}
+      >
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" role="alert">
+          <p className="flex items-start gap-2">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{inviteProblem.error}</span>
+          </p>
+        </div>
+        {inviteProblem.code === "replaced" && (
+          <ul className="mt-4 list-disc space-y-1 pl-5 text-sm text-slate-600">
+            <li>Search your inbox for &ldquo;invited to join&rdquo; and open the newest email.</li>
+            <li>Check your spam or promotions folder too.</li>
+            <li>Still stuck? Ask your school to resend the invitation from their Members page.</li>
+          </ul>
+        )}
+        <div className="mt-6 flex flex-wrap gap-2">
+          <Link
+            href={`/login${invitedEmail ? `?email=${encodeURIComponent(invitedEmail)}` : ""}`}
+            className="inline-flex items-center justify-center gap-2 rounded-full bg-kc-navy px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-kc-ink"
+          >
+            Sign in
+          </Link>
+          <Link
+            href="/"
+            className="inline-flex items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-kc-navy transition hover:border-kc-navy/30"
+          >
+            Back to the website
+          </Link>
+        </div>
+      </AuthShell>
+    );
+  }
 
   return (
     <AuthShell
