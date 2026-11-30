@@ -751,6 +751,18 @@ export const getAllCampaigns = async (filters: Loose = {}) => {
       .populate('sender', 'name email')
       .select('-__v');
 
+    // Keep the cards' open rates current for recently sent newsletters (opens mostly come in
+    // during the first couple of weeks). A few at a time, and never holding the list up long.
+    const recent = campaigns
+      .filter((c) => c.sentAt && Date.now() - new Date(c.sentAt).getTime() < 14 * 86400000 && statsAreStale(c))
+      .slice(0, 3);
+    if (recent.length) {
+      await Promise.race([
+        Promise.allSettled(recent.map((c) => syncCampaignStats(c))),
+        new Promise((resolve) => setTimeout(resolve, 10000)),
+      ]);
+    }
+
     const total = await Campaign.countDocuments(query);
 
     return {
