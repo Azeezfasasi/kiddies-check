@@ -14,6 +14,10 @@ import {
 } from 'lucide-react';
 
 export default function NewsletterCard({ campaign, onDelete, onEdit, onSend, onPause }) {
+  // Stored on the campaign when it's sent (sentCount) and when its numbers are read from Brevo
+  const recipients = Number(campaign.sentCount) || 0;
+  const opens = Number(campaign.openCount) || 0;
+  const openRate = recipients > 0 ? Number(((opens / recipients) * 100).toFixed(1)) : 0;
   const getStatusColor = (status) => {
     switch (status) {
       case 'sent':
@@ -97,7 +101,7 @@ export default function NewsletterCard({ campaign, onDelete, onEdit, onSend, onP
           <div>
             <p className="text-xs text-gray-600">Recipients</p>
             <p className="text-sm font-semibold text-gray-900">
-              {campaign.recipientCount || 0}
+              {recipients}
             </p>
           </div>
         </div>
@@ -106,7 +110,7 @@ export default function NewsletterCard({ campaign, onDelete, onEdit, onSend, onP
           <div>
             <p className="text-xs text-gray-600">Open Rate</p>
             <p className="text-sm font-semibold text-gray-900">
-              {campaign.openRate || 0}%
+              {openRate}%{recipients > 0 && <span className="ml-1 font-normal text-gray-500">({opens} opened)</span>}
             </p>
           </div>
         </div>
