@@ -141,6 +141,8 @@ const campaignSchema = new mongoose.Schema({
     type: Number,
     default: 0,
   },
+  // When opens, clicks and bounces were last read from Brevo (see campaignStats.ts)
+  statsSyncedAt: Date,
   analytics: {
     openRate: { type: Number, default: 0 },
     clickRate: { type: Number, default: 0 },

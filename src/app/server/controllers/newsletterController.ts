@@ -10,6 +10,7 @@ import {
   verifyBrevoApiKey,
 } from '@/app/server/utils/brevoEmailService';
 import type { Loose } from "@/types/loose";
+import { statsAreStale, syncCampaignStats } from "@/app/server/lib/campaignStats";
 
 // Verify Brevo configuration on startup
 if (process.env.BREVO_API_KEY) {
@@ -779,6 +780,16 @@ export const getCampaignAnalytics = async (campaignId) => {
 
     if (!campaign) {
       throw new Error('Campaign not found');
+    }
+
+    // Opens, clicks and bounces live in Brevo: refresh them (at most every 10 minutes).
+    // If Brevo can't be reached, show the last numbers rather than failing the page.
+    if (statsAreStale(campaign)) {
+      try {
+        await syncCampaignStats(campaign);
+      } catch (syncError) {
+        console.error('[Newsletter stats] sync failed:', syncError);
+      }
     }
 
     // Calculate analytics
