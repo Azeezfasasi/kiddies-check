@@ -46,6 +46,168 @@ function StatTile({ icon: Icon, label, value, sublabel }: { icon: ComponentType<
   );
 }
 
+type Engagement = {
+  opened?: boolean;
+  opens?: number;
+  firstOpenedAt?: string | null;
+  lastOpenedAt?: string | null;
+  clicked?: boolean;
+  bounced?: boolean;
+  complained?: boolean;
+  unsubscribed?: boolean;
+  deliveredAt?: string | null;
+};
+
+type RecipientStatus = 'clicked' | 'opened' | 'not-opened' | 'bounced' | 'spam' | 'unsubscribed' | 'pending';
+
+const STATUS_META: Record<RecipientStatus, { label: string; className: string }> = {
+  clicked: { label: 'Clicked', className: 'bg-indigo-100 text-indigo-800' },
+  opened: { label: 'Opened', className: 'bg-green-100 text-green-800' },
+  'not-opened': { label: 'Not opened yet', className: 'bg-gray-100 text-gray-700' },
+  bounced: { label: 'Bounced', className: 'bg-red-100 text-red-800' },
+  spam: { label: 'Marked as spam', className: 'bg-red-100 text-red-800' },
+  unsubscribed: { label: 'Unsubscribed', className: 'bg-amber-100 text-amber-800' },
+  pending: { label: 'Sent', className: 'bg-blue-50 text-blue-800' },
+};
+
+function recipientStatus(e: Engagement | undefined): RecipientStatus {
+  if (!e) return 'pending';
+  if (e.bounced) return 'bounced';
+  if (e.complained) return 'spam';
+  if (e.unsubscribed) return 'unsubscribed';
+  if (e.clicked) return 'clicked';
+  if (e.opened) return 'opened';
+  return 'not-opened';
+}
+
+const FILTERS: { key: string; label: string; match: (s: RecipientStatus) => boolean }[] = [
+  { key: 'all', label: 'All', match: () => true },
+  { key: 'opened', label: 'Opened', match: (s) => s === 'opened' || s === 'clicked' },
+  { key: 'clicked', label: 'Clicked', match: (s) => s === 'clicked' },
+  { key: 'not-opened', label: 'Not opened', match: (s) => s === 'not-opened' || s === 'pending' },
+  { key: 'problems', label: 'Bounced / spam / unsubscribed', match: (s) => s === 'bounced' || s === 'spam' || s === 'unsubscribed' },
+];
+
+type ActivityLogRow = {
+  _id: string;
+  eventType: string;
+  createdAt?: string;
+  subscriberId?: { email?: string; firstName?: string; lastName?: string } | null;
+  metadata?: { engagement?: Engagement };
+};
+
+/** One row per recipient, with what they did with the email (read from Brevo). */
+function RecipientActivity({ logs, formatDate }: { logs: ActivityLogRow[]; formatDate: (d: string | null | undefined) => string }) {
+  const [filter, setFilter] = useState('all');
+  const [query, setQuery] = useState('');
+
+  const rows = logs
+    .filter((l) => l.eventType === 'sent')
+    .map((l) => {
+      const e = l.metadata?.engagement;
+      return {
+        id: l._id,
+        email: l.subscriberId?.email || 'Unknown',
+        name: [l.subscriberId?.firstName, l.subscriberId?.lastName].filter(Boolean).join(' '),
+        status: recipientStatus(e),
+        opens: e?.opens || 0,
+        firstOpenedAt: e?.firstOpenedAt || null,
+        lastOpenedAt: e?.lastOpenedAt || null,
+      };
+    })
+    // Most recently engaged first, then everyone else alphabetically
+    .sort((a, b) => (b.lastOpenedAt || '').localeCompare(a.lastOpenedAt || '') || a.email.localeCompare(b.email));
+
+  const synced = rows.some((r) => r.status !== 'pending');
+  const counts = Object.fromEntries(FILTERS.map((f) => [f.key, rows.filter((r) => f.match(r.status)).length]));
+  const active = FILTERS.find((f) => f.key === filter) || FILTERS[0];
+  const q = query.trim().toLowerCase();
+  const shown = rows.filter((r) => active.match(r.status) && (!q || r.email.toLowerCase().includes(q) || r.name.toLowerCase().includes(q)));
+
+  return (
+    <div className="bg-white rounded-lg border border-gray-200 p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
+        <div>
+          <h2 className="text-sm font-semibold text-gray-900">Recipient activity</h2>
+          <p className="text-xs text-gray-500 mt-0.5">
+            {synced
+              ? 'Who opened and clicked, from Brevo. Updated at most every 10 minutes when this page is opened.'
+              : 'Opens and clicks appear here once they are read from Brevo.'}
+          </p>
+        </div>
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search email or name"
+          aria-label="Search recipients"
+          className="w-full sm:w-64 rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+        />
+      </div>
+
+      <div className="flex flex-wrap gap-2 mb-4" role="tablist" aria-label="Filter recipients">
+        {FILTERS.map((f) => (
+          <button
+            key={f.key}
+            type="button"
+            role="tab"
+            aria-selected={filter === f.key}
+            onClick={() => setFilter(f.key)}
+            className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+              filter === f.key ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+            }`}
+          >
+            {f.label} ({counts[f.key]})
+          </button>
+        ))}
+      </div>
+
+      {rows.length === 0 ? (
+        <p className="text-sm text-gray-500 py-4 text-center">No recipients recorded for this campaign.</p>
+      ) : shown.length === 0 ? (
+        <p className="text-sm text-gray-500 py-4 text-center">No recipients match.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-gray-50 border-b border-gray-200">
+              <tr>
+                <th className="px-4 py-2 text-left font-semibold text-gray-700">Recipient</th>
+                <th className="px-4 py-2 text-left font-semibold text-gray-700">Status</th>
+                <th className="px-4 py-2 text-left font-semibold text-gray-700">Opens</th>
+                <th className="px-4 py-2 text-left font-semibold text-gray-700">First opened</th>
+                <th className="px-4 py-2 text-left font-semibold text-gray-700">Last opened</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {shown.map((r) => (
+                <tr key={r.id}>
+                  <td className="px-4 py-2">
+                    <span className="block text-gray-800">{r.email}</span>
+                    {r.name && <span className="block text-xs text-gray-500">{r.name}</span>}
+                  </td>
+                  <td className="px-4 py-2">
+                    <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_META[r.status].className}`}>
+                      {STATUS_META[r.status].label}
+                    </span>
+                  </td>
+                  <td className="px-4 py-2 text-gray-700 tabular-nums">{r.opens || '—'}</td>
+                  <td className="px-4 py-2 whitespace-nowrap text-gray-500">{r.firstOpenedAt ? formatDate(r.firstOpenedAt) : '—'}</td>
+                  <td className="px-4 py-2 whitespace-nowrap text-gray-500">{r.lastOpenedAt ? formatDate(r.lastOpenedAt) : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {synced && (
+        <p className="mt-3 text-xs text-gray-500">
+          An open is counted when the email&apos;s pictures load, so people whose email app blocks pictures may show as &ldquo;Not opened yet&rdquo; even if they read it.
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default function CampaignAnalyticsPage() {
   const params = useParams();
   const { addToast } = useToast();
@@ -211,40 +373,8 @@ export default function CampaignAnalyticsPage() {
               />
             </div>
 
-            {/* Activity log */}
-            <div className="bg-white rounded-lg border border-gray-200 p-6">
-              <h2 className="text-sm font-semibold text-gray-900 mb-3">Recipient Activity</h2>
-              {activityLogs.length === 0 ? (
-                <p className="text-sm text-gray-500 py-4 text-center">
-                  {campaign.status === 'sent'
-                    ? 'No activity recorded yet.'
-                    : 'Activity will appear here once this campaign is sent.'}
-                </p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead className="bg-gray-50 border-b border-gray-200">
-                      <tr>
-                        <th className="px-4 py-2 text-left font-semibold text-gray-700">Subscriber</th>
-                        <th className="px-4 py-2 text-left font-semibold text-gray-700">Event</th>
-                        <th className="px-4 py-2 text-left font-semibold text-gray-700">Date</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-100">
-                      {activityLogs.map((log) => (
-                        <tr key={log._id}>
-                          <td className="px-4 py-2 text-gray-800">
-                            {log.subscriberId?.email || 'Unknown'}
-                          </td>
-                          <td className="px-4 py-2 capitalize text-gray-700">{log.eventType}</td>
-                          <td className="px-4 py-2 text-gray-500">{formatDate(log.createdAt)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
+            {/* Recipient activity */}
+            <RecipientActivity logs={activityLogs} formatDate={formatDate} />
           </>
         )}
       </div>

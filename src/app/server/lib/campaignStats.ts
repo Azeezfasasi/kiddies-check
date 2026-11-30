@@ -1,3 +1,4 @@
+import { Types } from "mongoose";
 import { NewsletterActivityLog } from "@/app/server/models/Newsletter";
 
 /**
@@ -15,16 +16,55 @@ const DAY = 86400000;
 const REFRESH_AFTER_MS = 10 * 60 * 1000;
 const CONCURRENCY = 6;
 
-type BrevoEvent = { event?: string };
+type BrevoEvent = { event?: string; date?: string };
+
+/** What one recipient did with the email, saved on their "sent" activity log as metadata.engagement. */
+export interface RecipientEngagement {
+  opened: boolean;
+  opens: number;
+  firstOpenedAt: string | null;
+  lastOpenedAt: string | null;
+  clicked: boolean;
+  firstClickedAt: string | null;
+  bounced: boolean;
+  complained: boolean;
+  unsubscribed: boolean;
+  deliveredAt: string | null;
+}
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 
-async function eventsForMessage(messageId: string, startDate: string, endDate: string, apiKey: string): Promise<Set<string>> {
+async function eventsForMessage(messageId: string, startDate: string, endDate: string, apiKey: string): Promise<BrevoEvent[]> {
   const url = `${EVENTS_URL}?${new URLSearchParams({ messageId, startDate, endDate, limit: "100" })}`;
   const res = await fetch(url, { headers: { "api-key": apiKey, accept: "application/json" } });
   if (!res.ok) throw new Error(`Brevo events ${res.status}`);
   const data = await res.json().catch(() => ({}));
-  return new Set(((data.events || []) as BrevoEvent[]).map((e) => String(e.event || "")));
+  return (data.events || []) as BrevoEvent[];
+}
+
+/** Turn one message's Brevo events into a recipient summary. A click counts as an open. */
+function summarise(events: BrevoEvent[]): RecipientEngagement {
+  const times = (type: string) =>
+    events
+      .filter((e) => e.event === type && e.date)
+      .map((e) => new Date(e.date as string).toISOString())
+      .sort();
+  const opens = times("opened");
+  const clicks = times("clicks");
+  const openedTimes = [...opens, ...clicks].sort();
+  const has = (type: string) => events.some((e) => e.event === type);
+  return {
+    opened: openedTimes.length > 0,
+    opens: opens.length || (clicks.length ? 1 : 0),
+    firstOpenedAt: openedTimes[0] || null,
+    lastOpenedAt: openedTimes[openedTimes.length - 1] || null,
+    clicked: clicks.length > 0,
+    firstClickedAt: clicks[0] || null,
+    bounced: has("hardBounces") || has("softBounces"),
+    complained: has("spam"),
+    unsubscribed: has("unsubscribed"),
+    deliveredAt: times("delivered")[0] || null,
+  };
 }
 
 /** Whether a campaign's numbers are due a refresh from Brevo. */
@@ -43,8 +83,14 @@ export async function syncCampaignStats(campaign: any) {
   const apiKey = process.env.BREVO_API_KEY;
   if (!apiKey || !campaign?.sentAt) return false;
 
-  const logs = await NewsletterActivityLog.find({ campaignId: campaign._id, eventType: "sent" }).select("metadata").lean();
-  const messageIds = [...new Set(logs.map((l) => (l.metadata as { messageId?: string } | undefined)?.messageId).filter(Boolean))] as string[];
+  const logs = await NewsletterActivityLog.find({ campaignId: campaign._id, eventType: "sent" }).select("_id metadata").lean();
+  const byMessage = new Map<string, string[]>(); // messageId -> log ids
+  for (const l of logs) {
+    const id = (l.metadata as { messageId?: string } | undefined)?.messageId;
+    if (!id) continue;
+    byMessage.set(id, [...(byMessage.get(id) || []), String(l._id)]);
+  }
+  const messageIds = [...byMessage.keys()];
   if (!messageIds.length) return false;
 
   const start = new Date(Math.max(new Date(campaign.sentAt).getTime(), Date.now() - 89 * DAY));
@@ -52,27 +98,38 @@ export async function syncCampaignStats(campaign: any) {
   const endDate = ymd(new Date());
 
   const counts = { opened: 0, clicked: 0, bounced: 0, complained: 0, unsubscribed: 0 };
+  const updates: { logId: string; engagement: RecipientEngagement }[] = [];
   let failures = 0;
   for (let i = 0; i < messageIds.length; i += CONCURRENCY) {
-    const batch = await Promise.allSettled(messageIds.slice(i, i + CONCURRENCY).map((id) => eventsForMessage(id, startDate, endDate, apiKey)));
-    for (const r of batch) {
+    const slice = messageIds.slice(i, i + CONCURRENCY);
+    const batch = await Promise.allSettled(slice.map((id) => eventsForMessage(id, startDate, endDate, apiKey)));
+    batch.forEach((r, j) => {
       if (r.status !== "fulfilled") {
         failures++;
-        continue;
+        return;
       }
-      const ev = r.value;
-      // A click means the email was opened, even if the open pixel didn't load
-      if (ev.has("opened") || ev.has("clicks")) counts.opened++;
-      if (ev.has("clicks")) counts.clicked++;
-      if (ev.has("hardBounces") || ev.has("softBounces")) counts.bounced++;
-      if (ev.has("spam")) counts.complained++;
-      if (ev.has("unsubscribed")) counts.unsubscribed++;
-    }
+      const e = summarise(r.value);
+      if (e.opened) counts.opened++;
+      if (e.clicked) counts.clicked++;
+      if (e.bounced) counts.bounced++;
+      if (e.complained) counts.complained++;
+      if (e.unsubscribed) counts.unsubscribed++;
+      for (const logId of byMessage.get(slice[j]) || []) updates.push({ logId, engagement: e });
+    });
   }
   // Don't overwrite good numbers with a half-failed read
   if (failures > messageIds.length / 2) {
     console.error(`[Newsletter stats] Brevo read failed for ${failures} of ${messageIds.length} messages`);
     return false;
+  }
+
+  // Each recipient's own activity, shown in the campaign's recipient list
+  if (updates.length) {
+    await NewsletterActivityLog.bulkWrite(
+      updates.map((u) => ({
+        updateOne: { filter: { _id: new Types.ObjectId(u.logId) }, update: { $set: { "metadata.engagement": u.engagement } } },
+      }))
+    );
   }
 
   const sent = campaign.sentCount || messageIds.length;
