@@ -98,7 +98,7 @@ export default function DashboardLayout({ children }) {
         <div className="flex min-h-0 flex-1">
           <DashboardMenu collapsed={collapsed} mobileOpen={mobileOpen} onClose={closeMobileMenu} onExpand={expandSidebar} />
 
-          <div id="dashboard-scroll" className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-3 pb-16 md:p-6 md:pb-16">{mustRedirect ? null : children}</div>
+          <div id="dashboard-scroll" className="relative min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-3 pb-16 md:p-6 md:pb-16">{mustRedirect ? null : children}</div>
         </div>
 
         {/* Floating AI Chat - appears on all dashboard pages */}

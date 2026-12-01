@@ -25,10 +25,7 @@ export default function SchoolBaseAttendanceChat() {
 
   return (
     <div className="mt-6">
-      <AttendanceChart
-        schoolId={schoolId}
-        title="School Attendance Overview"
-      />
+      <AttendanceChart schoolId={schoolId} />
     </div>
   );
 }

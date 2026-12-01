@@ -12,27 +12,33 @@ const categories = [
   { name: "Poor (<40)", min: 0, max: 40, fill: "#d32f2f" },
 ];
 
-function buildDistribution(assessments) {
-  const scoresByStudent = new Map();
-
+/** Each student's average percentage across their assessments. */
+function studentAverages(assessments) {
+  const scoresByStudent = new Map<string, number[]>();
   assessments.forEach((assessment) => {
-    const percentage = assessment.maxScore > 0
-      ? (assessment.score / assessment.maxScore) * 100
-      : 0;
+    const percentage = assessment.maxScore > 0 ? (assessment.score / assessment.maxScore) * 100 : 0;
     const key = assessment.student.toString();
     const scores = scoresByStudent.get(key) || [];
     scores.push(percentage);
     scoresByStudent.set(key, scores);
   });
+  return Array.from(scoresByStudent.values()).map((scores) => scores.reduce((sum, score) => sum + score, 0) / scores.length);
+}
 
+function buildDistribution(averages: number[]) {
   return categories.map((category) => ({
     name: category.name,
-    value: Array.from(scoresByStudent.values()).filter((scores) => {
-      const average = scores.reduce((sum, score) => sum + score, 0) / scores.length;
-      return average >= category.min && average < category.max;
-    }).length,
+    value: averages.filter((average) => average >= category.min && average < category.max).length,
     fill: category.fill,
   }));
+}
+
+/** The real mean of student averages (null when nobody was assessed), plus how many students. */
+function summarise(averages: number[]) {
+  return {
+    averageScore: averages.length ? Math.round(averages.reduce((s, a) => s + a, 0) / averages.length) : null,
+    students: averages.length,
+  };
 }
 
 export async function GET(req: NextRequest) {
@@ -56,10 +62,15 @@ export async function GET(req: NextRequest) {
           Assessment.find({ school: schoolId, year: currentYear - 1 }).select("student score maxScore"),
         ]);
 
+        const currentAverages = studentAverages(current);
+        const previousAverages = studentAverages(previous);
+
         return NextResponse.json({
           success: true,
-          currentPerformance: buildDistribution(current),
-          previousPerformanceData: buildDistribution(previous),
+          currentPerformance: buildDistribution(currentAverages),
+          previousPerformanceData: buildDistribution(previousAverages),
+          current: { year: currentYear, ...summarise(currentAverages) },
+          previous: { year: currentYear - 1, ...summarise(previousAverages) },
         });
       } catch (error) {
         console.error("Dashboard performance error:", error);
