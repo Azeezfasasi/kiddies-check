@@ -55,9 +55,11 @@ const assessmentSchema = new mongoose.Schema(
         return ((this.score / this.maxScore) * 100).toFixed(2);
       },
     },
+    // From the school's grading scale (WAEC by default), so any grade name is allowed
     gradeLevel: {
       type: String,
-      enum: ["A1", "B2", "C4", "C5", "C6", "D7", "E8", "F"],
+      trim: true,
+      maxlength: 6,
     },
     remarks: String,
     assessmentType: {

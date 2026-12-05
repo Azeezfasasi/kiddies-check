@@ -3,6 +3,11 @@
 import { useEffect, useState } from "react";
 import { Loader, TrendingUp, TrendingDown, Minus } from "lucide-react";
 
+
+/** An assessment's percentage (older records may lack the stored value). */
+const pctOf = (a: { percentage?: number; score: number; maxScore?: number }) =>
+  typeof a.percentage === "number" ? a.percentage : (a.score / (a.maxScore || 100)) * 100;
+
 export default function TrendChart({ studentId, subjectId, schoolId, userId }) {
   const [trendData, setTrendData] = useState(null);
   const [assessmentHistory, setAssessmentHistory] = useState([]);
@@ -30,7 +35,8 @@ export default function TrendChart({ studentId, subjectId, schoolId, userId }) {
 
         // Calculate trend from assessments
         if (data.assessments && data.assessments.length > 0) {
-          const scores = data.assessments.map((a) => a.score);
+          // Percentages, so scores out of different totals compare fairly
+          const scores = data.assessments.map((a) => pctOf(a));
           const averageScore = scores.reduce((a, b) => a + b, 0) / scores.length;
           const highestScore = Math.max(...scores);
           const lowestScore = Math.min(...scores);
@@ -166,13 +172,15 @@ export default function TrendChart({ studentId, subjectId, schoolId, userId }) {
                 <div className="flex-1 h-6 bg-gray-200 rounded flex items-center relative">
                   <div
                     className="h-full bg-purple-600 rounded flex items-center justify-center text-white text-xs font-bold"
-                    style={{ width: `${assessment.score}%` }}
+                    style={{ width: `${Math.min(100, pctOf(assessment))}%` }}
                   >
-                    {assessment.score >= 25 && `${assessment.score}%`}
+                    {pctOf(assessment) >= 25 && `${Math.round(pctOf(assessment))}%`}
                   </div>
                 </div>
               </div>
-              <span className="text-xs text-gray-600 w-12 text-right">{assessment.score}%</span>
+              <span className="w-20 text-right text-xs text-gray-600 tabular-nums" title={`${Math.round(pctOf(assessment))}%`}>
+                {assessment.score}/{assessment.maxScore || 100}
+              </span>
             </div>
           ))}
         </div>

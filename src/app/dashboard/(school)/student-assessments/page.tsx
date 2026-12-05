@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BarChart3, CalendarDays, ChevronDown, Edit2, FileSpreadsheet, LineChart, Plus, School, Trash2, Users } from "lucide-react";
+import { BarChart3, CalendarDays, ChevronDown, Edit2, FileSpreadsheet, LineChart, Plus, School, Settings2, Trash2, Users } from "lucide-react";
 import toast from "react-hot-toast";
 import AssessmentModal from "@/app/components/AssessmentModal";
 import TrendChart from "@/app/components/TrendChart";
@@ -10,6 +10,7 @@ import { useAuth } from "@/context/AuthContext";
 import { can } from "@/utils/roles";
 import { btn, ConfirmDialog, EmptyState, inputClass, LoadingBlock, PageHeader, Pager, SearchInput, StatTile } from "@/components/dashboard-ui";
 import BulkImportModal from "@/components/dashboard-components/BulkImportModal";
+import ScoringSettings from "./ScoringSettings";
 
 const fullName = (p?: { firstName?: string; lastName?: string } | null) => [p?.firstName, p?.lastName].filter(Boolean).join(" ") || "Unknown student";
 
@@ -26,6 +27,8 @@ export default function StudentAssessmentsPage() {
   const { user, isAdmin, isSchoolLeader, isLearningSpecialist, isTeacher } = useAuth();
   // Staff record and edit assessments; view-only roles (e.g. Viewer) can only read
   const canEdit = isAdmin || isSchoolLeader || isLearningSpecialist || isTeacher || can(user?.role, "academics", "edit");
+  // School leadership sets the default "scored out of" for each assessment type
+  const canSetScoring = isAdmin || isSchoolLeader || isLearningSpecialist || can(user?.role, "academics", "edit");
 
   const [assessments, setAssessments] = useState([]);
   const [classes, setClasses] = useState([]);
@@ -34,6 +37,7 @@ export default function StudentAssessmentsPage() {
   const [loading, setLoading] = useState(true);
   const [activeSchoolId, setActiveSchoolId] = useState("");
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [scoringOpen, setScoringOpen] = useState(false);
   const [userId, setUserId] = useState("");
   const [noSchool, setNoSchool] = useState(false);
   const [showModal, setShowModal] = useState(false);
@@ -173,6 +177,11 @@ export default function StudentAssessmentsPage() {
     <div className="mx-auto max-w-7xl">
       <PageHeader eyebrow="Academics" title="Student learning data" subtitle="Record assessments and follow each child's progress over time" actions={
           <>
+            {canSetScoring && !noSchool && (
+              <button type="button" onClick={() => setScoringOpen(true)} className={btn.secondary}>
+                <Settings2 className="h-4 w-4" aria-hidden="true" /> Scoring
+              </button>
+            )}
             {canEdit && !noSchool && (
               <button type="button" onClick={() => setBulkOpen(true)} className={btn.secondary}>
                 <FileSpreadsheet className="h-4 w-4" aria-hidden="true" /> Upload
@@ -181,6 +190,7 @@ export default function StudentAssessmentsPage() {
             {noSchool ? null : recordButton}
           </>
         } />
+      {scoringOpen && <ScoringSettings schoolId={activeSchoolId} onClose={() => setScoringOpen(false)} />}
       {bulkOpen && (
         <BulkImportModal kind="assessments" schoolId={activeSchoolId} onClose={() => setBulkOpen(false)} onDone={() => fetchData(activeSchoolId)} />
       )}
