@@ -6,17 +6,8 @@ import AssessmentTrend from "@/app/server/models/AssessmentTrend";
 import User from "@/app/server/models/User";
 import { connectDB } from "@/utils/db";
 import { canUseAcademics } from "@/app/server/lib/schoolAccess";
-
-function getGradeLevel(score) {
-  if (score >= 75) return "A1";
-  if (score >= 70) return "B2";
-  if (score >= 65) return "C4";
-  if (score >= 55) return "C5";
-  if (score >= 50) return "C6";
-  if (score >= 45) return "D7";
-  if (score >= 40) return "E8";
-  return "F";
-}
+import { getSchoolScoring } from "@/app/server/lib/schoolScoring";
+import { cleanMaxScore, gradeFromPercent, percentOf } from "@/utils/assessmentScoring";
 
 // Recalculate trend after assessment creation/update/deletion
 async function calculateTrend(studentId, subjectId, schoolId) {
@@ -26,7 +17,8 @@ async function calculateTrend(studentId, subjectId, schoolId) {
 
   if (assessments.length === 0) return null;
 
-  const scores = assessments.map((a) => a.score);
+  // Percentages, so scores out of different totals (10, 30, 100…) compare fairly
+  const scores = assessments.map((a) => (typeof a.percentage === "number" ? a.percentage : (a.score / (a.maxScore || 100)) * 100));
   const averageScore = scores.reduce((a, b) => a + b, 0) / scores.length;
   const highestScore = Math.max(...scores);
   const lowestScore = Math.min(...scores);
@@ -89,8 +81,18 @@ async function postHandler(req: NextRequest) {
     //   return Response.json({ error: "Assessment for this week already exists" }, { status: 400 });
     // }
 
-    // Auto-calculate grade level if not provided
-    const finalGradeLevel = gradeLevel || getGradeLevel(score);
+    // "Scored out of": the teacher's value, else the school's default for this type
+    const type = assessmentType || "assignment";
+    const scoring = await getSchoolScoring(schoolId);
+    const finalMax = cleanMaxScore(maxScore) ?? scoring.maxScores[type] ?? 100;
+    const numericScore = Number(score);
+    if (!Number.isFinite(numericScore) || numericScore < 0 || numericScore > finalMax) {
+      return Response.json({ error: `Score must be between 0 and ${finalMax}` }, { status: 400 });
+    }
+    // Grade from the percentage, never the raw score (8/10 is 80%, an A1)
+    const finalPercentage = percentOf(numericScore, finalMax);
+    const finalGradeLevel = gradeFromPercent(finalPercentage, scoring.gradeScale);
+    void gradeLevel; // ignored: always worked out here
 
     const newAssessment = await Assessment.create({
       student: studentId,
@@ -100,11 +102,12 @@ async function postHandler(req: NextRequest) {
       week,
       year,
       date: date || new Date(),
-      score,
-      maxScore: maxScore || 100,
+      score: numericScore,
+      maxScore: finalMax,
+      percentage: finalPercentage,
       gradeLevel: finalGradeLevel,
       remarks,
-      assessmentType: assessmentType || "assignment",
+      assessmentType: type,
       teacher: userId,
     });
 

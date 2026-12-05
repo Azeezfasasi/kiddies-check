@@ -10,6 +10,7 @@ import "./AcademicCalendar";
 import "./AcademicObjectiveRating";
 import "./ActivityLog";
 import "./Assessment";
+import "./AssessmentSettings";
 import "./AssessmentTrend";
 import "./Attendance";
 import "./Blog";

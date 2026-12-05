@@ -7,17 +7,8 @@ import User from "@/app/server/models/User";
 import { connectDB } from "@/utils/db";
 import { Types } from "mongoose";
 import { canUseAcademics } from "@/app/server/lib/schoolAccess";
-
-function getGradeLevel(score) {
-  if (score >= 75) return "A1";
-  if (score >= 70) return "B2";
-  if (score >= 65) return "C4";
-  if (score >= 55) return "C5";
-  if (score >= 50) return "C6";
-  if (score >= 45) return "D7";
-  if (score >= 40) return "E8";
-  return "F";
-}
+import { cleanMaxScore, gradeFromPercent, percentOf } from "@/utils/assessmentScoring";
+import { getSchoolScoring } from "@/app/server/lib/schoolScoring";
 
 async function recalculateTrend(studentId, subjectId, schoolId, year) {
   // Fetch all assessments for this student-subject combination
@@ -30,7 +21,8 @@ async function recalculateTrend(studentId, subjectId, schoolId, year) {
     return null;
   }
 
-  const scores = assessments.map((a) => a.score);
+  // Percentages, so scores out of different totals (10, 30, 100…) compare fairly
+  const scores = assessments.map((a) => (typeof a.percentage === "number" ? a.percentage : (a.score / (a.maxScore || 100)) * 100));
   const averageScore = scores.reduce((a, b) => a + b, 0) / scores.length;
   const highestScore = Math.max(...scores);
   const lowestScore = Math.min(...scores);
@@ -141,10 +133,15 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
       return Response.json({ error: "Assessment not found" }, { status: 404 });
     }
 
-    // Auto-calculate grade level from score if score is being updated
-    const finalScore = score !== undefined ? score : assessment.score;
-    const finalGradeLevel = score !== undefined ? getGradeLevel(score) : (gradeLevel || assessment.gradeLevel);
-    const finalMaxScore = maxScore || assessment.maxScore || 100;
+    // Score and "scored out of" may both change; the grade always follows the percentage
+    const finalScore = score !== undefined ? Number(score) : assessment.score;
+    const finalMaxScore = (maxScore !== undefined ? cleanMaxScore(maxScore) : null) ?? assessment.maxScore ?? 100;
+    if (!Number.isFinite(finalScore) || finalScore < 0 || finalScore > finalMaxScore) {
+      return Response.json({ error: `Score must be between 0 and ${finalMaxScore}` }, { status: 400 });
+    }
+    const { gradeScale } = await getSchoolScoring(schoolId);
+    const finalGradeLevel = gradeFromPercent(percentOf(finalScore, finalMaxScore), gradeScale);
+    void gradeLevel; // ignored: always worked out here
 
     let finalDate = assessment.date;
     if (date) {
@@ -165,7 +162,7 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
         date: finalDate,
         score: finalScore,
         maxScore: finalMaxScore,
-        percentage: parseFloat(((finalScore / finalMaxScore) * 100).toFixed(2)),
+        percentage: percentOf(finalScore, finalMaxScore),
         gradeLevel: finalGradeLevel,
         remarks: remarks !== undefined ? remarks : assessment.remarks,
         assessmentType: assessmentType || assessment.assessmentType,

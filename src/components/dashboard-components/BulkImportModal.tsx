@@ -176,6 +176,9 @@ export default function BulkImportModal({
   const [assessmentType, setAssessmentType] = useState<string>("Test");
   const [date, setDate] = useState(today());
   const [maxScore, setMaxScore] = useState("100");
+  // The school's usual total for each assessment type fills "Scored out of" until it's edited
+  const [schoolMax, setSchoolMax] = useState<Record<string, number> | null>(null);
+  const [maxTouched, setMaxTouched] = useState(false);
   const [classStudents, setClassStudents] = useState<StudentLite[]>([]);
   const [classSubjects, setClassSubjects] = useState<Named[]>([]);
 
@@ -209,6 +212,20 @@ export default function BulkImportModal({
       .catch(() => setClasses([]))
       .finally(() => setLoadingLists(false));
   }, [kind, schoolId]);
+
+  useEffect(() => {
+    if (kind !== "assessments") return;
+    fetch(`/api/teacher/assessments/settings?schoolId=${schoolId}`)
+      .then((r) => r.json())
+      .then((d) => d.success && setSchoolMax(d.maxScores))
+      .catch(() => {});
+  }, [kind, schoolId]);
+
+  useEffect(() => {
+    if (!schoolMax || maxTouched) return;
+    const v = schoolMax[assessmentType.toLowerCase()];
+    if (v) setMaxScore(String(v));
+  }, [schoolMax, assessmentType, maxTouched]);
 
   // The chosen class's students and subjects fill the score sheet
   useEffect(() => {
@@ -439,7 +456,7 @@ export default function BulkImportModal({
                         <label htmlFor="bulk-max" className="block text-sm font-medium text-slate-700">
                           Scored out of
                         </label>
-                        <input id="bulk-max" type="number" min={1} max={1000} value={maxScore} onChange={(e) => { setMaxScore(e.target.value); setPreview(null); }} className={`${inputClass} mt-1`} />
+                        <input id="bulk-max" type="number" min={1} max={1000} value={maxScore} onChange={(e) => { setMaxTouched(true); setMaxScore(e.target.value); setPreview(null); }} className={`${inputClass} mt-1`} />
                       </div>
                       {classId && (
                         <p className="text-xs text-slate-500 sm:col-span-2">

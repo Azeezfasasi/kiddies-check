@@ -6,7 +6,9 @@ import ExamQuestion from "@/app/server/models/ExamQuestion";
 import Exam from "@/app/server/models/Exam";
 import Assessment from "@/app/server/models/Assessment";
 import { verifyAttemptToken } from "@/app/server/lib/examAttemptToken";
-import { getGradeLevel, scoreAttempt, examAssessmentRemarks } from "@/app/server/lib/examGrading";
+import { scoreAttempt, examAssessmentRemarks } from "@/app/server/lib/examGrading";
+import { getSchoolScoring } from "@/app/server/lib/schoolScoring";
+import { gradeFromPercent } from "@/utils/assessmentScoring";
 
 function currentIsoWeek(date) {
   const target = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
@@ -78,7 +80,7 @@ async function postHandler(req: NextRequest, { params }: { params: Promise<{ id:
       date: now,
       score: percentageScore,
       maxScore: 100,
-      gradeLevel: getGradeLevel(percentageScore),
+      gradeLevel: gradeFromPercent(percentageScore, (await getSchoolScoring(exam.school)).gradeScale),
       remarks: examAssessmentRemarks(exam.title),
       assessmentType: "exam",
       teacher: exam.createdBy,

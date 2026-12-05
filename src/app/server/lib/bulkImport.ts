@@ -6,7 +6,9 @@ import Subject from "@/app/server/models/Subject";
 import Assessment from "@/app/server/models/Assessment";
 import User from "@/app/server/models/User";
 import SchoolMember from "@/app/server/models/SchoolMember";
-import { getGradeLevel, refreshTrend } from "@/app/server/lib/assessmentTrends";
+import { refreshTrend } from "@/app/server/lib/assessmentTrends";
+import { getSchoolScoring } from "@/app/server/lib/schoolScoring";
+import { gradeFromPercent } from "@/utils/assessmentScoring";
 import {
   ASSESSMENT_TYPES,
   CLASS_LEVELS,
@@ -286,6 +288,7 @@ export async function importAssessments(ctx: BulkContext, sheet: ScoreSheet): Pr
   const inClassByName = new Map(students.filter((s) => String(s.class) === String(schoolClass._id)).map((s) => [normName(`${s.firstName} ${s.lastName}`), s]));
 
   const { week, year } = isoWeek(date);
+  const { gradeScale } = await getSchoolScoring(schoolId);
   const dayStart = new Date(`${date}T00:00:00Z`);
   const dayEnd = new Date(dayStart.getTime() + 86400000);
   const existing = new Set(
@@ -341,7 +344,7 @@ export async function importAssessments(ctx: BulkContext, sheet: ScoreSheet): Pr
         score,
         maxScore,
         percentage: parseFloat(((score / maxScore) * 100).toFixed(2)),
-        gradeLevel: getGradeLevel((score / maxScore) * 100),
+        gradeLevel: gradeFromPercent((score / maxScore) * 100, gradeScale),
         assessmentType: type.toLowerCase(),
         teacher: userId,
       });

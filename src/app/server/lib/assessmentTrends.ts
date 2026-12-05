@@ -17,7 +17,8 @@ async function calculateTrend(studentId, subjectId, schoolId) {
   const assessments = await Assessment.find({ student: studentId, subject: subjectId, school: schoolId }).sort({ date: 1 });
   if (assessments.length === 0) return null;
 
-  const scores = assessments.map((a) => a.score);
+  // Percentages, so scores out of different totals (10, 30, 100…) compare fairly
+  const scores = assessments.map((a) => (typeof a.percentage === "number" ? a.percentage : (a.score / (a.maxScore || 100)) * 100));
   const averageScore = scores.reduce((a, b) => a + b, 0) / scores.length;
   let trend = "stable";
   let trendPercentage = 0;
