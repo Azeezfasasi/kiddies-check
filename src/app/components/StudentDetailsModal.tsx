@@ -1,566 +1,550 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { X, Loader, User as UserIcon, Mail, Phone, Calendar, Award, BookOpen } from "lucide-react";
-import toast from "react-hot-toast";
-import StudentNotebookGallery from "./StudentNotebookGallery";
+import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import {
-  BarChart,
-  Bar,
-  PieChart,
-  Pie,
-  Cell,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-  ResponsiveContainer,
-  LineChart,
-  Line,
-} from "recharts";
+  ArrowLeft,
+  Award,
+  BookOpen,
+  Cake,
+  CalendarCheck,
+  ChevronRight,
+  ClipboardList,
+  GraduationCap,
+  Hash,
+  Loader2,
+  Mail,
+  Phone,
+  School,
+  Sparkles,
+  TrendingUp,
+  UserRound,
+  X,
+} from "lucide-react";
+import toast from "react-hot-toast";
+import { btn } from "@/components/dashboard-ui";
+import { ChartCard, ChartEmpty, DataTable, Legend, SegmentedBar, STATUS, TRACK, type Segment } from "@/components/dashboard-component/charts/kit";
+import { ASSESSMENT_TYPES } from "@/utils/assessmentScoring";
+import StudentNotebookGallery from "./StudentNotebookGallery";
+
+type Perf = { subject: string; average: number; count: number; grade: string; remark: string };
+type Recent = { _id: string; subject: string; type: string; score: number; maxScore: number; percentage: number; grade: string; date: string };
+type Profile = {
+  student: {
+    firstName: string;
+    lastName: string;
+    email?: string;
+    phone?: string;
+    enrollmentNo?: string;
+    dateOfBirth?: string;
+    gender?: string;
+    picture?: string;
+    schoolType?: string;
+    class?: { name?: string; section?: string };
+    school?: { name?: string };
+  };
+  performance: Perf[];
+  stats: {
+    average: number | null;
+    averageGrade: string | null;
+    best: { subject: string; average: number; grade: string } | null;
+    weakest: { subject: string; average: number; grade: string } | null;
+    totalSubjects: number;
+    totalAssessments: number;
+    attendanceRate: number | null;
+  };
+  gradeDistribution: { grade: string; remark: string; min: number; count: number }[];
+  attendance: { present: number; late: number; absent: number; marked: number };
+  recent: Recent[];
+};
+type SubjectDetail = {
+  subjectName: string;
+  description: string;
+  average: number | null;
+  grade: string | null;
+  remark: string | null;
+  count: number;
+  highest: number | null;
+  lowest: number | null;
+  byType: { type: string; label: string; count: number; average: number | null }[];
+  trend: { date: string; percentage: number }[];
+  assessments: { _id: string; type: string; score: number; maxScore: number; percentage: number; grade: string; date: string; remarks: string }[];
+};
+
+const typeLabel = (t: string) => ASSESSMENT_TYPES.find((x) => x.value === t)?.label || t;
+const fmtDate = (d?: string) => (d ? new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");
+const fmtPct = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)}%`;
+
+/** Colour for a percentage: green for strong, through blue and amber, to red. */
+function pctColor(p: number) {
+  if (p >= 70) return STATUS.good;
+  if (p >= 60) return "#257de0";
+  if (p >= 50) return "#f2a600";
+  if (p >= 40) return "#f47230";
+  return STATUS.critical;
+}
+// Grade bands from best to lowest
+const GRADE_RAMP = ["#067a19", "#0aac23", "#5cc463", "#257de0", "#6aa6ec", "#f2a600", "#f47230", "#e5533f", "#dc3c3d", "#a82a2b", "#7f1d1d", "#5b1414"];
+// Spread a scale of n grades across the first nine colours (longer scales use the rest)
+const gradeColor = (i: number, n: number) => (n <= 9 ? GRADE_RAMP[Math.round((i * 8) / Math.max(1, n - 1))] : GRADE_RAMP[Math.min(i, GRADE_RAMP.length - 1)]);
+
+function ageFrom(dob?: string) {
+  if (!dob) return null;
+  const b = new Date(dob);
+  if (Number.isNaN(b.getTime())) return null;
+  const t = new Date();
+  let age = t.getFullYear() - b.getFullYear();
+  if (t.getMonth() < b.getMonth() || (t.getMonth() === b.getMonth() && t.getDate() < b.getDate())) age--;
+  return age >= 0 && age < 120 ? age : null;
+}
+
+// Best subjects first; the rest behind "Show all"
+const SUBJECTS_SHOWN = 8;
+
+const SCHOOL_TYPES: Record<string, string> = { "my-childs-school": "My Child's School", "home-school": "Home School" };
 
 export default function StudentDetailsModal({ studentId, schoolId, userId, onClose }) {
+  const [data, setData] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
-  const [studentData, setStudentData] = useState(null);
-  const [performance, setPerformance] = useState([]);
-  const [stats, setStats] = useState(null);
-  const [attendance, setAttendance] = useState([]);
-  const [gradeDistribution, setGradeDistribution] = useState([]);
-  const [selectedSubject, setSelectedSubject] = useState(null);
-  const [subjectDetails, setSubjectDetails] = useState(null);
+  const [subject, setSubject] = useState<Perf | null>(null);
+  const [detail, setDetail] = useState<SubjectDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [photoBroken, setPhotoBroken] = useState(false);
+  const [allSubjects, setAllSubjects] = useState(false);
 
   useEffect(() => {
-    const fetchStudentDetails = async () => {
-      try {
-        const response = await fetch(
-          `/api/teacher/students/${studentId}/stats?schoolId=${schoolId}`,
-          {
-            headers: {
-              "x-user-id": userId,
-            },
-          }
-        );
-
-        if (!response.ok) {
-          throw new Error("Failed to fetch student details");
-        }
-
-        const data = await response.json();
-        setStudentData(data.student);
-        setPerformance(data.performance);
-        setStats(data.stats);
-        setAttendance(data.attendance);
-        setGradeDistribution(data.gradeDistribution);
-      } catch (error) {
-        console.error("Error fetching student details:", error);
-        toast.error("Failed to load student details");
+    if (!studentId || !schoolId) return;
+    let live = true;
+    setLoading(true);
+    fetch(`/api/teacher/students/${studentId}/stats?schoolId=${schoolId}`, { headers: { "x-user-id": userId || "" } })
+      .then(async (r) => {
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.error || "Couldn't load this student's profile");
+        if (live) setData(d);
+      })
+      .catch((e) => {
+        toast.error(e.message);
         onClose();
-      } finally {
-        setLoading(false);
-      }
+      })
+      .finally(() => live && setLoading(false));
+    return () => {
+      live = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- load once per student
+  }, [studentId, schoolId]);
 
-    if (studentId && schoolId && userId) {
-      fetchStudentDetails();
-    }
-  }, [studentId, schoolId, userId, onClose]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (subject) setSubject(null);
+      else onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [subject, onClose]);
 
-  const handleSubjectClick = async (subject) => {
+  const openSubject = async (p: Perf) => {
+    setSubject(p);
+    setDetail(null);
+    setDetailLoading(true);
     try {
-      setSelectedSubject(subject);
-      // Fetch subject details from the API
-      const response = await fetch(
-        `/api/teacher/students/${studentId}/subject-details?subject=${encodeURIComponent(subject.subject)}&schoolId=${schoolId}`,
-        {
-          headers: {
-            "x-user-id": userId,
-          },
-        }
-      );
-
-      if (response.ok) {
-        const data = await response.json();
-        setSubjectDetails(data);
-      } else {
-        toast.error("Failed to load subject details");
-      }
-    } catch (error) {
-      console.error("Error fetching subject details:", error);
-      toast.error("Failed to load subject details");
+      const r = await fetch(`/api/teacher/students/${studentId}/subject-details?subject=${encodeURIComponent(p.subject)}&schoolId=${schoolId}`, { headers: { "x-user-id": userId || "" } });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || "Couldn't load this subject");
+      setDetail(d);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't load this subject");
+      setSubject(null);
+    } finally {
+      setDetailLoading(false);
     }
   };
 
-  if (loading) {
-    return (
-      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-        <div className="bg-white rounded-lg p-8">
-          <Loader className="w-8 h-8 animate-spin text-blue-600" />
-        </div>
-      </div>
-    );
-  }
-
-  if (!studentData) {
-    return null;
-  }
-
-  const calculateAge = (dob) => {
-    if (!dob) return null;
-    const birthDate = new Date(dob);
-    const today = new Date();
-    let age = today.getFullYear() - birthDate.getFullYear();
-    const monthDiff = today.getMonth() - birthDate.getMonth();
-    if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
-      age--;
-    }
-    return age;
-  };
+  const s = data?.student;
+  const name = s ? `${s.firstName} ${s.lastName}`.trim() : "";
+  const initials = s ? `${s.firstName?.[0] || ""}${s.lastName?.[0] || ""}`.toUpperCase() : "";
+  const age = ageFrom(s?.dateOfBirth);
+  const className = s?.class?.name ? `${s.class.name}${s.class.section ? ` · ${s.class.section}` : ""}` : null;
 
   return (
-    <div 
-      className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
-      onClick={onClose}
-    >
-      <div 
-        className="bg-white rounded-lg shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="bg-gradient-to-r from-blue-600 to-blue-500 p-6 flex justify-between items-center sticky top-0 z-10">
-          <h2 className="text-2xl font-bold text-white">Student Profile</h2>
-          <button
-            onClick={onClose}
-            className="text-white hover:bg-blue-700 rounded-full p-2 transition-colors"
-          >
-            <X className="w-6 h-6" />
-          </button>
-        </div>
-
-        <div className="p-6 space-y-6">
-          {/* Student Info Card */}
-          <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-lg p-6 border border-blue-200">
-            <div className="flex flex-col md:flex-row gap-6">
-              <div className="flex-shrink-0">
-                <div className="w-24 h-24 bg-blue-200 rounded-full flex items-center justify-center">
-                  {studentData.picture ? (
-                    <img
-                      src={studentData.picture}
-                      alt={`${studentData.firstName} ${studentData.lastName}`}
-                      className="w-24 h-24 rounded-full object-cover"
-                      crossOrigin="anonymous"
-                      onError={(e: React.SyntheticEvent<HTMLImageElement> & { target: HTMLImageElement }) => { e.target.style.display = 'none'; (e.target.parentNode as HTMLElement).innerHTML += `<span class='text-3xl'>👤</span>`; }}
-                    />
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={name ? `${name}'s profile` : "Student profile"}>
+      <div className="kc-anim-fade absolute inset-0 bg-kc-ink/50 backdrop-blur-[2px]" onClick={onClose} />
+      <div className="kc-anim-drop relative flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-t-2xl bg-slate-50 shadow-2xl sm:rounded-2xl">
+        {loading || !data || !s ? (
+          <div className="flex h-72 flex-col items-center justify-center gap-3 bg-white text-sm text-slate-500">
+            <Loader2 className="h-7 w-7 animate-spin text-kc-navy" aria-hidden="true" />
+            Loading profile…
+          </div>
+        ) : (
+          <>
+            {/* Hero */}
+            <div className="relative shrink-0 overflow-hidden bg-gradient-to-br from-kc-navy via-[#24479f] to-[#2f6fd6] px-5 pb-5 pt-5 text-white sm:px-7 sm:pt-6">
+              <span className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-white/10" aria-hidden="true" />
+              <span className="pointer-events-none absolute -bottom-24 right-24 h-48 w-48 rounded-full bg-kc-sun/20 blur-2xl" aria-hidden="true" />
+              <div className="relative flex items-start gap-4 sm:gap-5">
+                <div className="h-20 w-20 shrink-0 overflow-hidden rounded-full bg-white/15 ring-4 ring-white/30 sm:h-24 sm:w-24">
+                  {s.picture && !photoBroken ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- uploaded photo URL
+                    <img src={s.picture} alt="" className="h-full w-full object-cover" onError={() => setPhotoBroken(true)} />
                   ) : (
-                    <UserIcon className="w-12 h-12 text-blue-600" />
+                    <span className="flex h-full w-full items-center justify-center font-display text-3xl font-semibold">{initials || <UserRound className="h-9 w-9" aria-hidden="true" />}</span>
                   )}
                 </div>
-              </div>
-
-              <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <p className="text-sm text-gray-600">Full Name</p>
-                  <p className="text-lg font-bold text-gray-800">
-                    {studentData.firstName} {studentData.lastName}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">Enrollment No.</p>
-                  <p className="text-lg font-bold text-gray-800">{studentData.enrollmentNo || "N/A"}</p>
-                </div>
-                <div className="flex items-start gap-2">
-                  <Mail className="w-4 h-4 text-blue-600 mt-1" />
-                  <div>
-                    <p className="text-sm text-gray-600">Email</p>
-                    <p className="text-sm text-gray-800">{studentData.email || "N/A"}</p>
+                <div className="min-w-0 flex-1 pt-1">
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/70">Student profile</p>
+                  <h2 className="mt-0.5 truncate font-display text-2xl font-semibold sm:text-3xl">{name}</h2>
+                  <div className="mt-2.5 flex flex-wrap gap-1.5 text-xs font-medium">
+                    {className && <HeroChip icon={GraduationCap}>{className}</HeroChip>}
+                    {s.enrollmentNo && <HeroChip icon={Hash}>{s.enrollmentNo}</HeroChip>}
+                    {s.gender && <HeroChip icon={UserRound}>{s.gender[0].toUpperCase() + s.gender.slice(1)}</HeroChip>}
+                    {age !== null && <HeroChip icon={Cake}>{age} {age === 1 ? "year" : "years"}</HeroChip>}
                   </div>
                 </div>
-                <div className="flex items-start gap-2">
-                  <Phone className="w-4 h-4 text-blue-600 mt-1" />
-                  <div>
-                    <p className="text-sm text-gray-600">Phone</p>
-                    <p className="text-sm text-gray-800">{studentData.phone || "N/A"}</p>
-                  </div>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">School</p>
-                  <p className="text-lg font-bold text-gray-800">{studentData.school?.name || "N/A"}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">School Type</p>
-                  <p className="text-lg font-bold text-gray-800">
-                    {studentData.schoolType 
-                      ? (studentData.schoolType === 'my-childs-school' ? "My Child's School" : studentData.schoolType === 'home-school' ? "Home School" : studentData.schoolType)
-                      : "N/A"
-                    }
-                  </p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">Class</p>
-                  <p className="text-lg font-bold text-gray-800">
-                    {studentData.class?.name}
-                    {studentData.class?.section && ` - ${studentData.class.section}`}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">Age</p>
-                  <p className="text-lg font-bold text-gray-800">{calculateAge(studentData.dateOfBirth) || "N/A"} years</p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Stats Grid */}
-          {stats && (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="bg-gradient-to-br from-green-50 to-green-100 rounded-lg p-4 border border-green-200">
-                <p className="text-sm text-green-700 font-medium">Average Score</p>
-                <p className="text-2xl font-bold text-green-600">{stats.average}%</p>
-              </div>
-              <div className="bg-gradient-to-br from-blue-50 to-blue-100 rounded-lg p-4 border border-blue-200">
-                <p className="text-sm text-blue-700 font-medium">Highest Score</p>
-                <p className="text-2xl font-bold text-blue-600">{stats.highest}%</p>
-              </div>
-              <div className="bg-gradient-to-br from-orange-50 to-orange-100 rounded-lg p-4 border border-orange-200">
-                <p className="text-sm text-orange-700 font-medium">Lowest Score</p>
-                <p className="text-2xl font-bold text-orange-600">{stats.lowest}%</p>
-              </div>
-              <div className="bg-gradient-to-br from-purple-50 to-purple-100 rounded-lg p-4 border border-purple-200">
-                <p className="text-sm text-purple-700 font-medium">Subjects</p>
-                <p className="text-2xl font-bold text-purple-600">{stats.totalSubjects}</p>
-              </div>
-            </div>
-          )}
-
-          {/* Charts Grid */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Subject Performance Bar Chart */}
-            <div className="bg-white border border-gray-200 rounded-lg p-4">
-              <h3 className="text-lg font-semibold text-gray-800 mb-4">Subject Performance</h3>
-              <p className="text-xs text-gray-500 mb-3">Click on any bar to view detailed insights</p>
-              <ResponsiveContainer width="100%" height={300}>
-                <BarChart data={performance}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                  <XAxis dataKey="subject" tick={{ fontSize: 12 }} />
-                  <YAxis tick={{ fontSize: 12 }} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: "#fff",
-                      border: "1px solid #e5e7eb",
-                      borderRadius: "8px",
-                    }}
-                  />
-                  <Bar 
-                    dataKey="score" 
-                    fill="#3b82f6" 
-                    radius={[8, 8, 0, 0]}
-                    onClick={(data) => handleSubjectClick(data)}
-                    cursor="pointer"
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-
-            {/* Grade Distribution Pie Chart */}
-            <div className="bg-white border border-gray-200 rounded-lg p-4">
-              <h3 className="text-lg font-semibold text-gray-800 mb-4">Grade Distribution</h3>
-              <ResponsiveContainer width="100%" height={300}>
-                <PieChart>
-                  <Pie
-                    data={gradeDistribution}
-                    cx="50%"
-                    cy="50%"
-                    labelLine={false}
-                    label={({ name, value }) => `${name}: ${value}`}
-                    outerRadius={80}
-                    fill="#8884d8"
-                    dataKey="value"
-                  >
-                    {gradeDistribution.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.fill} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-
-          {/* Attendance Chart (Individual Student) */}
-          {attendance && attendance.length > 0 && (() => {
-            // Normalize API shape into { month, present, absent, late }
-            const normalized = attendance.map((row) => {
-              // month: common keys
-              const month =
-                row.month ??
-                row.date ??
-                row.day ??
-                row.label ??
-                row._id ??
-                "";
-
-              const presentRaw =
-                row.present ??
-                row.presentCount ??
-                row.presentPercentage ??
-                row.presentPercent ??
-                row.presents ??
-                null;
-
-              const absentRaw =
-                row.absent ??
-                row.absentCount ??
-                row.absentPercentage ??
-                row.absentPercent ??
-                row.absences ??
-                null;
-
-              const lateRaw =
-                row.late ??
-                row.lateCount ??
-                row.latePercentage ??
-                row.latePercent ??
-                null;
-
-              const present = presentRaw ?? 0;
-              const absent = absentRaw ?? 0;
-              const late = lateRaw ?? 0;
-
-              return {
-                ...row,
-                month: typeof month === 'string' || typeof month === 'number' ? month : String(month),
-                present: Number(present) || 0,
-                absent: Number(absent) || 0,
-                late: Number(late) || 0,
-              };
-            });
-
-            return (
-              <div className="bg-white border border-gray-200 rounded-lg p-4">
-                <h3 className="text-lg font-semibold text-gray-800 mb-4">Attendance Overview</h3>
-                <p className="text-xs text-gray-500 mb-3">Overall attendance distribution</p>
-                
-                {(() => {
-                  // Calculate totals for present, absent, and late
-                  const totals = normalized.reduce(
-                    (acc, item) => ({
-                      present: acc.present + item.present,
-                      absent: acc.absent + item.absent,
-                      late: acc.late + (item.late || 0),
-                    }),
-                    { present: 0, absent: 0, late: 0 }
-                  );
-
-                  const attendanceData = [
-                    { 
-                      name: `Present (${totals.present})`, 
-                      value: totals.present, 
-                      fill: "#10b981" 
-                    },
-                    { 
-                      name: `Late (${totals.late})`, 
-                      value: totals.late, 
-                      fill: "#f59e0b" 
-                    },
-                    { 
-                      name: `Absent (${totals.absent})`, 
-                      value: totals.absent, 
-                      fill: "#ef4444" 
-                    },
-                  ].filter(item => item.value > 0); // Only show if there's data
-
-                  return (
-                    <ResponsiveContainer width="100%" height={300}>
-                      <PieChart>
-                        <Pie
-                          data={attendanceData}
-                          cx="50%"
-                          cy="50%"
-                          labelLine={false}
-                          label={({ name, percent }) => `${name} (${(percent * 100).toFixed(0)}%)`}
-                          outerRadius={80}
-                          fill="#8884d8"
-                          dataKey="value"
-                        >
-                          {attendanceData.map((entry, index) => (
-                            <Cell key={`cell-${index}`} fill={entry.fill} />
-                          ))}
-                        </Pie>
-                        <Tooltip 
-                          formatter={(value) => `${value} days`}
-                          contentStyle={{
-                            backgroundColor: "#fff",
-                            border: "1px solid #e5e7eb",
-                            borderRadius: "8px",
-                          }}
-                        />
-                      </PieChart>
-                    </ResponsiveContainer>
-                  );
-                })()}
-              </div>
-            );
-          })()}
-
-
-
-          {/* Notebook Gallery */}
-          <div className="bg-white border border-gray-200 rounded-lg p-6">
-            <StudentNotebookGallery 
-              studentId={studentId} 
-              studentName={`${studentData.firstName} ${studentData.lastName}`}
-              userId={userId}
-            />
-          </div>
-
-          {/* Close Button */}
-          <div className="flex justify-end pt-4">
-            <button
-              onClick={onClose}
-              className="px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition-colors"
-            >
-              Close
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Subject Details Modal */}
-      {selectedSubject && subjectDetails && (
-        <div 
-          className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[60] p-4"
-          onClick={() => {
-            setSelectedSubject(null);
-            setSubjectDetails(null);
-          }}
-        >
-          <div 
-            className="bg-white rounded-lg shadow-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Modal Header */}
-            <div className="bg-gradient-to-r from-blue-600 to-blue-500 p-6 flex justify-between items-center sticky top-0 z-10">
-              <div>
-                <h2 className="text-2xl font-bold text-white">{selectedSubject.subject}</h2>
-                <p className="text-blue-100 text-sm mt-1">Subject Details & Performance</p>
-              </div>
-              <button
-                onClick={() => {
-                  setSelectedSubject(null);
-                  setSubjectDetails(null);
-                }}
-                className="text-white hover:bg-blue-700 rounded-full p-2 transition-colors"
-              >
-                <X className="w-6 h-6" />
-              </button>
-            </div>
-
-            <div className="p-6 space-y-6">
-              {/* Performance Summary */}
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-                  <p className="text-sm text-blue-700 font-medium">Current Score</p>
-                  <p className="text-2xl font-bold text-blue-600">{selectedSubject.score}%</p>
-                </div>
-                <div className="bg-green-50 border border-green-200 rounded-lg p-4">
-                  <p className="text-sm text-green-700 font-medium">Grade</p>
-                  <p className="text-2xl font-bold text-green-600">{subjectDetails.grade || "N/A"}</p>
-                </div>
-                <div className="bg-purple-50 border border-purple-200 rounded-lg p-4">
-                  <p className="text-sm text-purple-700 font-medium">Topics Covered</p>
-                  <p className="text-2xl font-bold text-purple-600">{subjectDetails.topicsCovered || "0"}</p>
-                </div>
-              </div>
-
-              {/* Subject Description */}
-              <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
-                <h3 className="text-lg font-semibold text-gray-800 mb-3">About This Subject</h3>
-                <p className="text-gray-700 leading-relaxed">
-                  {subjectDetails.description || "No description available"}
-                </p>
-              </div>
-
-              {/* Topics/Units */}
-              {subjectDetails.topics && subjectDetails.topics.length > 0 && (
-                <div className="bg-white border border-gray-200 rounded-lg p-4">
-                  <h3 className="text-lg font-semibold text-gray-800 mb-4">Topics Covered</h3>
-                  <div className="space-y-2">
-                    {subjectDetails.topics.map((topic, index) => (
-                      <div key={index} className="flex items-start gap-3 p-3 bg-gray-50 rounded-lg">
-                        <span className="text-blue-600 font-bold">{index + 1}.</span>
-                        <div className="flex-1">
-                          <p className="font-medium text-gray-800">{topic.name}</p>
-                          {topic.progress && (
-                            <div className="mt-2 bg-gray-200 rounded-full h-2 w-full overflow-hidden">
-                              <div 
-                                className="bg-blue-600 h-full" 
-                                style={{ width: `${topic.progress}%` }}
-                              />
-                            </div>
-                          )}
-                        </div>
-                        {topic.progress && (
-                          <span className="text-sm text-gray-600 font-medium">{topic.progress}%</span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Strengths & Weaknesses */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {subjectDetails.strengths && subjectDetails.strengths.length > 0 && (
-                  <div className="bg-green-50 border border-green-200 rounded-lg p-4">
-                    <h4 className="font-semibold text-green-800 mb-3">Strengths</h4>
-                    <ul className="space-y-2">
-                      {subjectDetails.strengths.map((strength, index) => (
-                        <li key={index} className="flex items-start gap-2 text-sm text-gray-700">
-                          <span className="text-green-600 font-bold">✓</span>
-                          <span>{strength}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-                {subjectDetails.areasForImprovement && subjectDetails.areasForImprovement.length > 0 && (
-                  <div className="bg-orange-50 border border-orange-200 rounded-lg p-4">
-                    <h4 className="font-semibold text-orange-800 mb-3">Areas for Improvement</h4>
-                    <ul className="space-y-2">
-                      {subjectDetails.areasForImprovement.map((area, index) => (
-                        <li key={index} className="flex items-start gap-2 text-sm text-gray-700">
-                          <span className="text-orange-600 font-bold">!</span>
-                          <span>{area}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-
-              {/* Teacher Remarks */}
-              {subjectDetails.remarks && (
-                <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-                  <h4 className="font-semibold text-blue-800 mb-2">Teacher's Remarks</h4>
-                  <p className="text-gray-700 italic">{subjectDetails.remarks}</p>
-                </div>
-              )}
-
-              {/* Close Button */}
-              <div className="flex justify-end gap-3 pt-4">
-                <button
-                  onClick={() => {
-                    setSelectedSubject(null);
-                    setSubjectDetails(null);
-                  }}
-                  className="px-6 py-2 bg-gray-300 hover:bg-gray-400 text-gray-800 rounded-lg font-medium transition-colors"
-                >
-                  Close
+                <button type="button" onClick={onClose} className="rounded-full p-2 text-white/80 transition hover:bg-white/15 hover:text-white" aria-label="Close">
+                  <X className="h-5 w-5" aria-hidden="true" />
                 </button>
               </div>
             </div>
-          </div>
+
+            <div className="flex-1 overflow-y-auto">
+              {subject ? (
+                <SubjectView perf={subject} detail={detail} loading={detailLoading} onBack={() => setSubject(null)} />
+              ) : (
+                <div className="space-y-5 p-4 sm:p-6">
+                  {/* Headline figures */}
+                  <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                    <Tile
+                      icon={TrendingUp}
+                      label="Average"
+                      value={data.stats.average === null ? "—" : fmtPct(data.stats.average)}
+                      note={data.stats.average === null ? "No assessments yet" : `Grade ${data.stats.averageGrade} · ${data.stats.totalAssessments} assessment${data.stats.totalAssessments === 1 ? "" : "s"}`}
+                      tone={data.stats.average === null ? undefined : pctColor(data.stats.average)}
+                    />
+                    <Tile icon={Award} label="Strongest subject" value={data.stats.best ? fmtPct(data.stats.best.average) : "—"} note={data.stats.best ? `${data.stats.best.subject} · ${data.stats.best.grade}` : "Shows once scored"} tone={data.stats.best ? STATUS.good : undefined} />
+                    <Tile
+                      icon={Sparkles}
+                      label="Needs most support"
+                      value={data.stats.weakest ? fmtPct(data.stats.weakest.average) : "—"}
+                      note={data.stats.weakest ? `${data.stats.weakest.subject} · ${data.stats.weakest.grade}` : "Needs two or more subjects"}
+                      tone={data.stats.weakest ? pctColor(data.stats.weakest.average) : undefined}
+                    />
+                    <Tile
+                      icon={CalendarCheck}
+                      label="Attendance"
+                      value={data.stats.attendanceRate === null ? "—" : `${data.stats.attendanceRate}%`}
+                      note={data.attendance.marked ? `${data.attendance.marked} day${data.attendance.marked === 1 ? "" : "s"} marked` : "Not marked yet"}
+                      tone={data.stats.attendanceRate === null ? undefined : data.stats.attendanceRate >= 90 ? STATUS.good : data.stats.attendanceRate >= 75 ? "#f2a600" : STATUS.critical}
+                    />
+                  </div>
+
+                  <div className="grid items-start gap-5 lg:grid-cols-5">
+                    {/* Subjects */}
+                    <div className="lg:col-span-3">
+                      <ChartCard
+                        title="Subjects"
+                        subtitle={data.performance.length ? "Average across all assessments. Tap a subject for details." : undefined}
+                        table={
+                          data.performance.length ? (
+                            <DataTable columns={["Subject", "Average", "Grade", "Assessments"]} rows={data.performance.map((p) => [p.subject, fmtPct(p.average), p.grade, p.count])} />
+                          ) : undefined
+                        }
+                      >
+                        {data.performance.length ? (
+                          <ul className="-mx-2 space-y-1">
+                            {(allSubjects ? data.performance : data.performance.slice(0, SUBJECTS_SHOWN)).map((p) => (
+                              <li key={p.subject}>
+                                <button type="button" onClick={() => openSubject(p)} className="group grid w-full grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5 rounded-xl px-2 py-2 text-left transition hover:bg-kc-sky/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-kc-navy/30">
+                                  <span className="min-w-0 truncate text-sm font-medium text-kc-ink">{p.subject}</span>
+                                  <span className="flex items-center gap-2 text-sm">
+                                    <span className="tabular-nums font-semibold text-kc-ink">{fmtPct(p.average)}</span>
+                                    <GradePill grade={p.grade} pct={p.average} />
+                                    <ChevronRight className="h-4 w-4 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-kc-navy" aria-hidden="true" />
+                                  </span>
+                                  <span className="relative col-span-2 h-2 rounded-full" style={{ backgroundColor: TRACK }} aria-hidden="true">
+                                    <span className="absolute inset-y-0 left-0 rounded-full transition-[width] duration-700" style={{ width: `max(${Math.min(100, p.average)}%, 6px)`, backgroundColor: pctColor(p.average) }} />
+                                  </span>
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <ChartEmpty>No assessments recorded for {s.firstName} yet.</ChartEmpty>
+                        )}
+                        {data.performance.length > SUBJECTS_SHOWN && (
+                          <button type="button" onClick={() => setAllSubjects((v) => !v)} className="mt-3 w-full rounded-xl border border-dashed border-slate-200 py-2 text-sm font-semibold text-kc-navy transition hover:border-kc-navy/30 hover:bg-kc-sky/40">
+                            {allSubjects ? "Show fewer" : `Show all ${data.performance.length} subjects`}
+                          </button>
+                        )}
+                      </ChartCard>
+                    </div>
+
+                    {/* About */}
+                    <div className="lg:col-span-2">
+                      <section className="rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm sm:p-6">
+                        <h3 className="font-display text-lg font-semibold text-kc-ink sm:text-xl">About {s.firstName}</h3>
+                        <dl className="mt-4 space-y-3.5">
+                          <Detail icon={School} label="School" value={s.school?.name} />
+                          <Detail icon={BookOpen} label="School type" value={s.schoolType ? SCHOOL_TYPES[s.schoolType] || s.schoolType : null} />
+                          <Detail icon={Cake} label="Date of birth" value={s.dateOfBirth ? fmtDate(s.dateOfBirth) : null} />
+                          <Detail icon={Mail} label="Email" value={s.email} href={s.email ? `mailto:${s.email}` : undefined} />
+                          <Detail icon={Phone} label="Phone" value={s.phone} href={s.phone ? `tel:${s.phone.replace(/\s/g, "")}` : undefined} />
+                        </dl>
+                      </section>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-5 lg:grid-cols-2">
+                    <GradesCard rows={data.gradeDistribution} />
+                    <AttendanceCard a={data.attendance} />
+                  </div>
+
+                  {/* Recent */}
+                  <ChartCard title="Recent assessments" subtitle={data.recent.length ? "The latest marks, newest first" : undefined}>
+                    {data.recent.length ? (
+                      <ul className="divide-y divide-slate-100">
+                        {data.recent.map((r) => (
+                          <li key={r._id} className="flex items-center gap-3 py-2.5">
+                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-kc-sky text-kc-navy">
+                              <ClipboardList className="h-4 w-4" aria-hidden="true" />
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-medium text-kc-ink">{r.subject}</span>
+                              <span className="block text-xs text-slate-500">
+                                {typeLabel(r.type)} · {fmtDate(r.date)}
+                              </span>
+                            </span>
+                            <span className="text-right text-sm tabular-nums">
+                              <span className="font-semibold text-kc-ink">
+                                {r.score}/{r.maxScore}
+                              </span>
+                              <span className="block text-xs text-slate-500">{fmtPct(r.percentage)}</span>
+                            </span>
+                            <GradePill grade={r.grade} pct={r.percentage} />
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <ChartEmpty>Marks will appear here as teachers record them.</ChartEmpty>
+                    )}
+                  </ChartCard>
+
+                  <section className="rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm sm:p-6">
+                    <StudentNotebookGallery studentId={studentId} studentName={name} userId={userId} />
+                  </section>
+                </div>
+              )}
+            </div>
+
+            <div className="flex shrink-0 justify-end gap-2 border-t border-slate-200 bg-white px-5 py-3">
+              <button type="button" onClick={onClose} className={btn.primary}>
+                Close
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+
+function HeroChip({ icon: Icon, children }: { icon: ComponentType<{ className?: string }>; children: ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 ring-1 ring-white/20 backdrop-blur-sm">
+      <Icon className="h-3.5 w-3.5 opacity-80" aria-hidden="true" /> {children}
+    </span>
+  );
+}
+
+function Tile({ icon: Icon, label, value, note, tone }: { icon: ComponentType<{ className?: string }>; label: string; value: string; note: string; tone?: string }) {
+  return (
+    <div className="relative overflow-hidden rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
+      <span className="absolute inset-x-0 top-0 h-1" style={{ backgroundColor: tone || "#e2e8f0" }} aria-hidden="true" />
+      <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <Icon className="h-3.5 w-3.5" aria-hidden="true" /> {label}
+      </p>
+      <p className="mt-1.5 text-2xl font-semibold tabular-nums tracking-tight text-kc-ink sm:text-3xl">{value}</p>
+      <p className="mt-0.5 truncate text-xs text-slate-500" title={note}>
+        {note}
+      </p>
+    </div>
+  );
+}
+
+function GradePill({ grade, pct }: { grade: string; pct: number }) {
+  const c = pctColor(pct);
+  return (
+    <span className="inline-flex min-w-[2.25rem] justify-center rounded-full px-2 py-0.5 text-xs font-bold" style={{ backgroundColor: `${c}1f`, color: c === "#f2a600" ? "#8a5a00" : c }}>
+      {grade}
+    </span>
+  );
+}
+
+function Detail({ icon: Icon, label, value, href }: { icon: ComponentType<{ className?: string }>; label: string; value?: string | null; href?: string }) {
+  return (
+    <div className="flex items-start gap-3">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500">
+        <Icon className="h-4 w-4" aria-hidden="true" />
+      </span>
+      <div className="min-w-0">
+        <dt className="text-xs text-slate-500">{label}</dt>
+        <dd className="truncate text-sm font-medium text-kc-ink">
+          {value ? (
+            href ? (
+              <a href={href} className="hover:text-kc-navy hover:underline">
+                {value}
+              </a>
+            ) : (
+              value
+            )
+          ) : (
+            <span className="font-normal text-slate-400">Not added</span>
+          )}
+        </dd>
+      </div>
+    </div>
+  );
+}
+
+function GradesCard({ rows }: { rows: Profile["gradeDistribution"] }) {
+  const total = rows.reduce((n, r) => n + r.count, 0);
+  const segs: Segment[] = rows.map((r, i) => {
+    const color = gradeColor(i, rows.length);
+    return { key: r.grade, label: r.grade, value: r.count, color, textColor: color === "#f2a600" || color === "#6aa6ec" || color === "#5cc463" ? "#13224d" : undefined };
+  });
+  return (
+    <ChartCard
+      title="Grades"
+      subtitle={total ? `${total} assessment${total === 1 ? "" : "s"} on your school's scale` : undefined}
+      table={total ? <DataTable columns={["Grade", "Remark", "Assessments"]} rows={rows.map((r) => [r.grade, r.remark || "—", r.count])} /> : undefined}
+    >
+      {total ? (
+        <>
+          <SegmentedBar segments={segs} label="Grades" />
+          <Legend items={segs.filter((x) => x.value > 0)} withCounts />
+        </>
+      ) : (
+        <ChartEmpty>No grades yet.</ChartEmpty>
+      )}
+    </ChartCard>
+  );
+}
+
+function AttendanceCard({ a }: { a: Profile["attendance"] }) {
+  const segs: Segment[] = [
+    { key: "present", label: "Present", value: a.present, color: STATUS.good },
+    { key: "late", label: "Late", value: a.late, color: STATUS.warning, textColor: "#13224d" },
+    { key: "absent", label: "Absent", value: a.absent, color: STATUS.critical },
+  ];
+  return (
+    <ChartCard title="Attendance" subtitle={a.marked ? `${a.marked} school day${a.marked === 1 ? "" : "s"} marked` : undefined}>
+      {a.marked ? (
+        <>
+          <SegmentedBar segments={segs} label="Attendance" />
+          <Legend items={segs} withCounts />
+        </>
+      ) : (
+        <ChartEmpty>Attendance hasn&apos;t been marked yet.</ChartEmpty>
+      )}
+    </ChartCard>
+  );
+}
+
+/** A small line of percentages, oldest to newest. */
+function Sparkline({ points }: { points: number[] }) {
+  if (points.length < 2) return null;
+  const W = 240;
+  const H = 56;
+  const xy = points.map((p, i) => [(i / (points.length - 1)) * W, H - 4 - (Math.min(100, p) / 100) * (H - 8)]);
+  const d = xy.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+  const last = xy[xy.length - 1];
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-14 w-full" role="img" aria-label={`Scores over time: ${points.map((p) => fmtPct(p)).join(", ")}`}>
+      <path d={`${d} L${W},${H} L0,${H} Z`} fill="#257de0" opacity="0.08" />
+      <path d={d} fill="none" stroke="#257de0" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+      <circle cx={last[0]} cy={last[1]} r="3.5" fill="#257de0" stroke="#fff" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+function SubjectView({ perf, detail, loading, onBack }: { perf: Perf; detail: SubjectDetail | null; loading: boolean; onBack: () => void }) {
+  return (
+    <div className="space-y-5 p-4 sm:p-6">
+      <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 text-sm font-semibold text-kc-navy hover:underline">
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" /> All subjects
+      </button>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h3 className="font-display text-2xl font-semibold text-kc-ink">{perf.subject}</h3>
+          {detail?.description && <p className="mt-1 max-w-xl text-sm text-slate-500">{detail.description}</p>}
         </div>
+        <div className="flex items-center gap-2">
+          <span className="text-3xl font-semibold tabular-nums text-kc-ink">{fmtPct(perf.average)}</span>
+          <GradePill grade={perf.grade} pct={perf.average} />
+        </div>
+      </div>
+
+      {loading || !detail ? (
+        <div className="flex h-40 items-center justify-center">
+          <Loader2 className="h-6 w-6 animate-spin text-kc-navy" aria-hidden="true" />
+        </div>
+      ) : (
+        <>
+          <div className="grid grid-cols-3 gap-3">
+            <Tile icon={ClipboardList} label="Assessments" value={String(detail.count)} note={detail.remark || "Recorded so far"} />
+            <Tile icon={TrendingUp} label="Highest" value={detail.highest === null ? "—" : fmtPct(detail.highest)} note="Best single mark" tone={detail.highest === null ? undefined : pctColor(detail.highest)} />
+            <Tile icon={Sparkles} label="Lowest" value={detail.lowest === null ? "—" : fmtPct(detail.lowest)} note="Lowest single mark" tone={detail.lowest === null ? undefined : pctColor(detail.lowest)} />
+          </div>
+
+          <div className="grid gap-5 lg:grid-cols-2">
+            <ChartCard title="By type of assessment" subtitle="Average percentage for each">
+              {detail.byType.length ? (
+                <ul className="space-y-3">
+                  {detail.byType.map((t) => (
+                    <li key={t.type}>
+                      <div className="mb-1 flex items-center justify-between text-sm">
+                        <span className="text-slate-700">
+                          {t.label} <span className="text-slate-400">· {t.count}</span>
+                        </span>
+                        <span className="font-semibold tabular-nums text-kc-ink">{t.average === null ? "—" : fmtPct(t.average)}</span>
+                      </div>
+                      <span className="relative block h-2 rounded-full" style={{ backgroundColor: TRACK }} aria-hidden="true">
+                        <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `max(${Math.min(100, t.average ?? 0)}%, 6px)`, backgroundColor: pctColor(t.average ?? 0) }} />
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <ChartEmpty>No assessments yet.</ChartEmpty>
+              )}
+            </ChartCard>
+            <ChartCard title="Over time" subtitle={detail.trend.length > 1 ? `${fmtDate(detail.trend[0].date)} to ${fmtDate(detail.trend[detail.trend.length - 1].date)}` : undefined}>
+              {detail.trend.length > 1 ? <Sparkline points={detail.trend.map((t) => t.percentage)} /> : <ChartEmpty>Needs two or more assessments.</ChartEmpty>}
+            </ChartCard>
+          </div>
+
+          <ChartCard title="Every assessment" subtitle="Newest first, with the teacher's remarks">
+            <ul className="divide-y divide-slate-100">
+              {detail.assessments.map((a) => (
+                <li key={a._id} className="flex items-start gap-3 py-2.5">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium text-kc-ink">
+                      {typeLabel(a.type)} <span className="font-normal text-slate-500">· {fmtDate(a.date)}</span>
+                    </span>
+                    {a.remarks && <span className="mt-0.5 block text-sm italic text-slate-600">&ldquo;{a.remarks}&rdquo;</span>}
+                  </span>
+                  <span className="text-right text-sm tabular-nums">
+                    <span className="font-semibold text-kc-ink">
+                      {a.score}/{a.maxScore}
+                    </span>
+                    <span className="block text-xs text-slate-500">{fmtPct(a.percentage)}</span>
+                  </span>
+                  <GradePill grade={a.grade} pct={a.percentage} />
+                </li>
+              ))}
+            </ul>
+          </ChartCard>
+        </>
       )}
     </div>
   );
