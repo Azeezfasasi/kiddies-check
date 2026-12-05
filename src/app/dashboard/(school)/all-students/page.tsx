@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BookOpen, CreditCard, Edit2, Eye, FileSpreadsheet, GraduationCap, MessageSquare, Plus, QrCode, School, Trash2, UserPlus, Users } from "lucide-react";
+import { BookOpen, CreditCard, Edit2, Eye, FileSpreadsheet, GraduationCap, History, MessageSquare, Plus, QrCode, School, Trash2, UserPlus, Users } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuth } from "@/context/AuthContext";
 import StudentModal from "@/app/components/StudentModal";
@@ -119,6 +119,10 @@ export default function AllStudentsPage() {
 
   const actionsFor = (student) =>
     [
+      // Came from another school: their records there, read-only
+      ...(student.transferredIn?.student
+        ? [{ label: "Previous school records", icon: History, onClick: () => router.push(`/dashboard/student-history/${student._id}`) }]
+        : []),
       { label: "Upload notebook", icon: BookOpen, onClick: () => setModal({ kind: "notebook", student }) },
       { label: "Access card", icon: CreditCard, onClick: () => setModal({ kind: "card", student }) },
       ...(canManage
@@ -290,7 +294,7 @@ export default function AllStudentsPage() {
                               <span className="min-w-0">
                                 <span className="block font-semibold text-kc-ink hover:text-kc-navy hover:underline">{fullName(student)}</span>
                                 <span className="block text-xs capitalize text-slate-500">
-                                  {[student.gender, age != null && `${age} yrs`, schoolTypeLabel(student.schoolType)].filter(Boolean).join(" · ") || "—"}
+                                  {[student.gender, age != null && `${age} yrs`, schoolTypeLabel(student.schoolType), student.transferredIn?.student && "transferred in"].filter(Boolean).join(" · ") || "—"}
                                 </span>
                               </span>
                             </button>

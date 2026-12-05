@@ -181,6 +181,9 @@ export async function GET(req: NextRequest) {
     } else {
       query.isActive = true;
     }
+    // Students transferred to another school are inactive here but not deleted: keep them out
+    // of the deleted list (and its Restore button)
+    if (query.isActive === false) query["transferredOut.at"] = { $exists: false };
 
     if (classId) {
       query.class = classId;
