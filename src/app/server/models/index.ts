@@ -50,5 +50,6 @@ import "./Subject";
 import "./TeacherRating";
 import "./Team";
 import "./Testimonial";
+import "./Transfer";
 import "./User";
 import "./WhyRayob";

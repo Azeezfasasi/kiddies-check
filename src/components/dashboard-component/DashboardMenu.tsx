@@ -6,7 +6,7 @@ import Image from 'next/image'
 import {
   LayoutDashboard, NotepadText, Contact, Users, Mails, Images, FileStack, School, GraduationCap,
   UserRoundCog, House, Info, CalendarDays, Trash2, BookOpenText, Wallet, MessageSquare, Baby,
-  UserPlus, MonitorCheck, ScrollText, ChevronDown, X, Presentation, CalendarCheck2,
+  UserPlus, MonitorCheck, ScrollText, ChevronDown, X, Presentation, CalendarCheck2, ArrowRightLeft,
 } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { ALL_ROLES, withFeature } from '@/utils/roles'
@@ -113,6 +113,7 @@ const SECTIONS: MenuSection[] = [
       { href: '/dashboard/manage-registration', label: 'Manage Registrations', icon: FileStack, roles: withFeature(['admin'], 'registrations') },
       { href: '/dashboard/quote-requests', label: 'Demo Requests', icon: CalendarCheck2, roles: withFeature(['admin'], 'contact-responses') },
       { href: '/dashboard/manage-schools', label: 'Manage Schools', icon: School, roles: withFeature(['admin'], 'schools') },
+      { href: '/dashboard/transfers', label: 'Transfers', icon: ArrowRightLeft, roles: ['admin'] },
       { href: '/dashboard/academic-calendar', label: 'Academic Calendar', icon: CalendarDays, roles: withFeature(['admin'], 'calendar') },
       {
         href: '/dashboard/users',

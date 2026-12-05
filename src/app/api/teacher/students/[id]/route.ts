@@ -70,6 +70,11 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
     if (!student) {
       return Response.json({ error: "Student not found" }, { status: 404 });
     }
+    // A transferred-out record belongs to the old school's history; reactivating it would put
+    // the child at two schools at once
+    if (student.transferredOut?.at && updateData.isActive === true) {
+      return Response.json({ error: "This student was transferred to another school, so this record can't be reactivated" }, { status: 409 });
+    }
 
     // Check if new enrollment number conflicts
     if (updateData.enrollmentNo && updateData.enrollmentNo !== student.enrollmentNo) {

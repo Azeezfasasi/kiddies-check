@@ -71,6 +71,34 @@ const studentSchema = new mongoose.Schema(
       default: true,
     },
     admissionDate: Date,
+    // Moved to another school by a platform admin: this record stays with the old school
+    // (inactive, history intact) and points to the new record
+    transferredOut: {
+      type: new mongoose.Schema(
+        {
+          school: { type: mongoose.Schema.Types.ObjectId, ref: "School" },
+          student: { type: mongoose.Schema.Types.ObjectId, ref: "Student" },
+          at: Date,
+          transfer: { type: mongoose.Schema.Types.ObjectId, ref: "Transfer" },
+        },
+        { _id: false }
+      ),
+      default: undefined,
+    },
+    // Came from another school: points back to the old record, whose published report cards
+    // and summaries the new school can read (not edit)
+    transferredIn: {
+      type: new mongoose.Schema(
+        {
+          school: { type: mongoose.Schema.Types.ObjectId, ref: "School" },
+          student: { type: mongoose.Schema.Types.ObjectId, ref: "Student" },
+          at: Date,
+          transfer: { type: mongoose.Schema.Types.ObjectId, ref: "Transfer" },
+        },
+        { _id: false }
+      ),
+      default: undefined,
+    },
     // Parent assignment
     parent: {
       type: mongoose.Schema.Types.ObjectId,
