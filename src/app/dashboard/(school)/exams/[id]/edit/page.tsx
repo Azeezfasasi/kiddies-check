@@ -6,7 +6,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { LoadingBlock, PageHeader } from "@/components/dashboard-ui";
 import toast from "react-hot-toast";
-import ExamForm, { type ExamFormValues } from "../../components/ExamForm";
+import ExamForm, { bankSnapshotOf, type ExamFormValues } from "../../components/ExamForm";
 
 export default function EditExamPage() {
   const router = useRouter();
@@ -47,6 +47,12 @@ export default function EditExamPage() {
             type: q.type,
             marks: q.marks,
             options: q.options.map((o) => ({ _id: o._id, text: o.text, isCorrect: o.isCorrect })),
+            difficulty: q.difficulty || null,
+            topics: q.topics || [],
+            bankItemId: q.bankItem || null,
+            bankSnapshot: q.bankItem ? bankSnapshotOf(q) : undefined,
+            bankCanEdit: q.bankCanEdit,
+            updateBank: q.bankCanEdit === true,
           })),
         });
       } catch (err) {

@@ -72,7 +72,7 @@ async function postHandler(req: NextRequest, { params }: { params: Promise<{ id:
 
     const questions = await ExamQuestion.find({ exam: exam._id })
       .sort({ order: 1 })
-      .select("-options.isCorrect");
+      .select("-options.isCorrect -bankItem -difficulty -topics");
 
     const previousAnswers = Object.fromEntries(attempt.answers.map((a) => [a.question.toString(), a.selectedOptionId?.toString() || null]));
 

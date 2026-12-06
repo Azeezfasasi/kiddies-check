@@ -1,3 +1,5 @@
+import mongoose from "mongoose";
+import { bankUpdatesFrom, cleanTopics, isDifficulty, syncExamToBank } from "@/app/server/lib/questionBank";
 import { withAudit } from "@/app/server/lib/audit";
 import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { verifiedUserId } from "@/app/server/lib/requireAccess";
@@ -119,7 +121,7 @@ async function postHandler(req: NextRequest) {
       status: "draft",
     });
 
-    await ExamQuestion.insertMany(
+    const saved = await ExamQuestion.insertMany(
       questions.map((q, index) => ({
         exam: exam._id,
         order: index,
@@ -128,8 +130,13 @@ async function postHandler(req: NextRequest) {
         type: q.type === "true-false" ? "true-false" : "single-choice",
         options: q.options.map((o) => ({ text: o.text, isCorrect: Boolean(o.isCorrect) })),
         marks: Number(q.marks) || 1,
+        difficulty: isDifficulty(q.difficulty) ? q.difficulty : null,
+        topics: cleanTopics(q.topics),
+        bankItem: mongoose.isValidObjectId(q.bankItemId) ? q.bankItemId : null,
       }))
     );
+    // Every question also goes into the school's question bank
+    await syncExamToBank(exam, saved.map((d) => d.toObject()), user, bankUpdatesFrom(questions)).catch((e) => console.error("[Question bank sync error]", e));
 
     return NextResponse.json({ success: true, exam }, { status: 201 });
   } catch (error) {
