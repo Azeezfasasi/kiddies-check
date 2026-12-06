@@ -20,6 +20,15 @@ const readToken = (): string | null => {
   }
 };
 
+/** The school selected in the dashboard, sent so the server can apply that school's feature switches. */
+const readSchool = (): string | null => {
+  try {
+    return localStorage.getItem("activeSchoolId") || localStorage.getItem("schoolId");
+  } catch {
+    return null;
+  }
+};
+
 const isSameOriginApi = (url: string): boolean => {
   try {
     const parsed = new URL(url, window.location.origin);
@@ -40,8 +49,9 @@ export function installAuthFetch(): void {
     if (!token || !isSameOriginApi(url)) return originalFetch(input, init);
 
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-    if (headers.has("Authorization")) return originalFetch(input, init);
-    headers.set("Authorization", `Bearer ${token}`);
+    const school = readSchool();
+    if (school && !headers.has("X-School-Id")) headers.set("X-School-Id", school);
+    if (!headers.has("Authorization")) headers.set("Authorization", `Bearer ${token}`);
     return originalFetch(input, { ...init, headers });
   };
 
@@ -51,6 +61,8 @@ export function installAuthFetch(): void {
     if (token && isSameOriginApi(url) && !config.headers?.Authorization) {
       config.headers.set("Authorization", `Bearer ${token}`);
     }
+    const school = readSchool();
+    if (token && school && isSameOriginApi(url) && !config.headers?.["X-School-Id"]) config.headers.set("X-School-Id", school);
     return config;
   });
 }

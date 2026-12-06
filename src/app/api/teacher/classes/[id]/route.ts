@@ -1,4 +1,5 @@
 import { withAudit } from "@/app/server/lib/audit";
+import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { verifiedUserId } from "@/app/server/lib/requireAccess";
 import type { NextRequest } from "next/server";
 import Class from "@/app/server/models/Class";
@@ -74,11 +75,15 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
     if (!(await canUseAcademics(user, schoolId))) {
       return Response.json({ error: "Access denied" }, { status: 403 });
     }
-
     // Check class exists
     const classData = await Class.findOne({ _id: id, school: schoolId });
     if (!classData) {
       return Response.json({ error: "Class not found" }, { status: 404 });
+    }
+    // Changing the class teacher is class assignment, which can be switched off per school
+    if (classTeacher !== undefined && String(classTeacher || "") !== String(classData.classTeacher || "")) {
+      const locked = await featureGateFor(req, user, schoolId, "class-assignment");
+      if (locked) return locked;
     }
 
     // Check if new name conflicts
@@ -195,7 +200,6 @@ async function deleteHandler(req: NextRequest, { params }: { params: Promise<{ i
     if (!(await canUseAcademics(user, schoolId))) {
       return Response.json({ error: "Access denied" }, { status: 403 });
     }
-
     const classData = await Class.findOne({ _id: id, school: schoolId });
     if (!classData) {
       return Response.json({ error: "Class not found" }, { status: 404 });

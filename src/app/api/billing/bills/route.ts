@@ -1,3 +1,4 @@
+import { schoolFeatureLevels } from "@/app/server/lib/schoolFeatures";
 import type { NextRequest } from "next/server";
 /**
  * /api/billing/bills
@@ -38,7 +39,10 @@ export async function GET(request: NextRequest) {
       return jsonError("academicSession and a valid term are required", 400);
     }
 
-    await syncMissingBills(schoolId, academicSession, term, auth.user._id);
+    // Creating missing bills is a change, so it's skipped while billing is view-only for the school
+    if ((await schoolFeatureLevels(schoolId)).billing === "on") {
+      await syncMissingBills(schoolId, academicSession, term, auth.user._id);
+    }
 
     const [classes, structures, bills] = await Promise.all([
       Class.find({ school: schoolId, isActive: true }).select("name level section").sort({ name: 1 }).lean(),

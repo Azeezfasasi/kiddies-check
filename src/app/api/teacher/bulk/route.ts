@@ -1,4 +1,5 @@
 import { withAudit } from "@/app/server/lib/audit";
+import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { type NextRequest, NextResponse } from "next/server";
 import { authenticateRequest } from "@/app/server/lib/requireAccess";
 import { canAccessSchool } from "@/app/server/lib/schoolAccess";
@@ -40,6 +41,10 @@ async function postHandler(req: NextRequest) {
     await connectDB();
     if (!isAcademicAdmin(user.role) && !(await canAccessSchool(user, schoolId))) {
       return NextResponse.json({ success: false, message: "You can only upload to your own school" }, { status: 403 });
+    }
+    if (kind === "assessments") {
+      const locked = await featureGateFor(req, user, schoolId, "learning-data");
+      if (locked) return locked;
     }
 
     const ctx = { schoolId, userId: String(user._id), dryRun: body.dryRun !== false };

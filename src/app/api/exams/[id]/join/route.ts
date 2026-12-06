@@ -1,4 +1,5 @@
 import { withAudit } from "@/app/server/lib/audit";
+import { featureGate } from "@/app/server/lib/schoolFeatures";
 import { type NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/utils/db";
 import Exam from "@/app/server/models/Exam";
@@ -24,6 +25,8 @@ async function postHandler(req: NextRequest, { params }: { params: Promise<{ id:
     if (!exam) {
       return NextResponse.json({ success: false, message: "Exam not found" }, { status: 404 });
     }
+    const locked = await featureGate(null, exam.school, "cbt", "write");
+    if (locked) return locked;
 
     if (exam.status !== "published") {
       return NextResponse.json({ success: false, message: "This exam is not currently open" }, { status: 409 });

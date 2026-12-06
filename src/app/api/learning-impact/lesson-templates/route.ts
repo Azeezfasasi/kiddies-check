@@ -1,4 +1,5 @@
 import { withAudit } from "@/app/server/lib/audit";
+import { featureGateForUserId } from "@/app/server/lib/schoolFeatures";
 import { verifiedUserId } from "@/app/server/lib/requireAccess";
 import { type NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/utils/db";
@@ -26,6 +27,8 @@ export async function GET(req: NextRequest) {
     if (!hasAccess) {
       return NextResponse.json({ error: "Access denied: You are not authorized to access this" }, { status: 403 });
     }
+    const locked = await featureGateForUserId(req, userId, schoolId, "learning-data");
+    if (locked) return locked;
 
     const templates = await LessonTemplate.find({ school: schoolId, isActive: true })
       .populate("createdBy", "firstName lastName")
@@ -56,6 +59,8 @@ async function postHandler(req: NextRequest) {
     if (!hasAccess) {
       return NextResponse.json({ error: "Access denied: You are not authorized to access this" }, { status: 403 });
     }
+    const locked = await featureGateForUserId(req, userId, schoolId, "learning-data");
+    if (locked) return locked;
 
     const template = await LessonTemplate.create({
       name,
@@ -94,6 +99,8 @@ async function putHandler(req: NextRequest) {
     if (!hasAccess) {
       return NextResponse.json({ error: "Access denied: You are not authorized to access this" }, { status: 403 });
     }
+    const locked = await featureGateForUserId(req, userId, schoolId, "learning-data");
+    if (locked) return locked;
 
     const template = await LessonTemplate.findOneAndUpdate(
       { _id: templateId, school: schoolId },
@@ -141,6 +148,8 @@ async function deleteHandler(req: NextRequest) {
     if (!hasAccess) {
       return NextResponse.json({ error: "Access denied: You are not authorized to access this" }, { status: 403 });
     }
+    const locked = await featureGateForUserId(req, userId, schoolId, "learning-data");
+    if (locked) return locked;
 
     const template = await LessonTemplate.findOneAndUpdate(
       { _id: templateId, school: schoolId },

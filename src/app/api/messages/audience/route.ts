@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { featureGate } from "@/app/server/lib/schoolFeatures";
 import mongoose from "mongoose";
 import { authenticateRequest } from "@/app/server/lib/requireAccess";
 import { connectDB } from "@/utils/db";
@@ -17,6 +18,8 @@ export async function POST(req: NextRequest) {
     await connectDB();
     const permission = await sendPermission(auth.user, body.schoolId);
     if (!permission.canSend) return NextResponse.json({ success: false, message: "You can't send messages at this school" }, { status: 403 });
+    const locked = await featureGate(auth.user, body.schoolId, "messages", "write");
+    if (locked) return locked;
 
     const audience = {
       roles: Array.isArray(body.roles) ? body.roles.map(String) : [],

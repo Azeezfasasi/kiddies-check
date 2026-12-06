@@ -1,3 +1,4 @@
+import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { withAudit } from "@/app/server/lib/audit";
 import type { NextRequest } from "next/server";
 /**
@@ -95,6 +96,8 @@ export async function GET(request: NextRequest) {
         { status: 403 }
       );
     }
+    const locked = await featureGateFor(request, auth.user, schoolId, "promotion");
+    if (locked) return locked;
 
     // Verify school exists
     const school = await School.findById(schoolId);
@@ -196,6 +199,8 @@ async function postHandler(request: NextRequest) {
         { status: 403 }
       );
     }
+    const locked = await featureGateFor(request, auth.user, schoolId, "promotion");
+    if (locked) return locked;
 
     // Verify school exists
     const school = await School.findById(schoolId);

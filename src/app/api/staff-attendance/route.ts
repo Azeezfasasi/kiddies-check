@@ -1,4 +1,5 @@
 import { withAudit } from "@/app/server/lib/audit";
+import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { type NextRequest, NextResponse } from "next/server";
 import { authenticateRequest } from "@/app/server/lib/requireAccess";
 import { connectDB } from "@/utils/db";
@@ -34,6 +35,8 @@ async function leader(req: NextRequest, schoolId: unknown) {
   if (!(await canManage(auth.user, schoolId))) {
     return { response: NextResponse.json({ success: false, message: "Only school leaders can see the staff register" }, { status: 403 }) };
   }
+  const locked = await featureGateFor(req, auth.user, schoolId, "staff-attendance");
+  if (locked) return { response: locked };
   return { user: auth.user, schoolId };
 }
 

@@ -1,4 +1,5 @@
 import { withAudit } from "@/app/server/lib/audit";
+import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { type NextRequest, NextResponse } from "next/server";
 import { authenticateRequest } from "@/app/server/lib/requireAccess";
 import { canAccessSchool } from "@/app/server/lib/schoolAccess";
@@ -43,6 +44,8 @@ async function postHandler(req: NextRequest) {
     if (!(await canAccessSchool(user, schoolId))) {
       return NextResponse.json({ success: false, message: "You can only change settings for your own school" }, { status: 403 });
     }
+    const locked = await featureGateFor(req, user, schoolId, "report-cards");
+    if (locked) return locked;
 
     const buffer = Buffer.from(await file.arrayBuffer());
     const result = await uploadToCloudinary(buffer, `kiddiescheck/report-card-signoff/${schoolId}/${kind}`);

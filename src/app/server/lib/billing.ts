@@ -1,3 +1,5 @@
+import { allowedAt, type GateMode, modeOf, schoolFeatureLevels } from "@/app/server/lib/schoolFeatures";
+import { featureMessage } from "@/utils/schoolFeatures";
 import mongoose from "mongoose";
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
@@ -35,6 +37,8 @@ export type AuthResult = AuthSuccess | AuthFailure;
 export interface SchoolAccessOptions {
   requireFeeManager?: boolean;
   requireRecorder?: boolean;
+  /** Viewing or changing; decides what a view-only (or switched-off) billing feature allows. Default: change. */
+  mode?: GateMode;
 }
 
 export interface PaymentDetails {
@@ -100,7 +104,7 @@ export async function verifySchoolScope(user: UserDocument, schoolId: Id): Promi
 export async function checkSchoolAccess(
   user: UserDocument,
   schoolId: Id,
-  { requireFeeManager = false, requireRecorder = false }: SchoolAccessOptions = {}
+  { requireFeeManager = false, requireRecorder = false, mode = "write" }: SchoolAccessOptions = {}
 ): Promise<AuthFailure | null> {
   if (requireFeeManager && !canManageFees(user)) {
     return { error: "Only admins, school leaders and school directors can perform this action", status: 403 };
@@ -112,6 +116,9 @@ export async function checkSchoolAccess(
   if (!(await verifySchoolScope(user, schoolId))) {
     return { error: "Forbidden: You do not have access to this school", status: 403 };
   }
+  // KiddiesCheck can switch billing to view-only or off for a school
+  const level = (await schoolFeatureLevels(String(schoolId))).billing;
+  if (!allowedAt(user, "billing", level, mode)) return { error: featureMessage("billing", level), status: 403 };
   return null;
 }
 
@@ -119,7 +126,7 @@ export async function checkSchoolAccess(
 export async function authorizeSchool(req: Request, schoolId: Id, options?: SchoolAccessOptions): Promise<AuthResult> {
   const auth = await verifyBillingUser(req);
   if (auth.error) return auth;
-  const denied = await checkSchoolAccess(auth.user, schoolId, options);
+  const denied = await checkSchoolAccess(auth.user, schoolId, { mode: modeOf(req), ...options });
   return denied || auth;
 }
 

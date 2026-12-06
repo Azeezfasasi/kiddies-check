@@ -1,4 +1,5 @@
 import { withAudit } from "@/app/server/lib/audit";
+import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { verifiedUserId } from "@/app/server/lib/requireAccess";
 import type { NextRequest } from "next/server";
 import ProspectiveStudent from "@/app/server/models/ProspectiveStudent";
@@ -42,6 +43,8 @@ export async function GET(req: NextRequest) {
     if (!hasAccess) {
       return Response.json({ error: "Access denied" }, { status: 403 });
     }
+    const locked = await featureGateFor(req, user, schoolId, "prospective");
+    if (locked) return locked;
 
     // Build filter
     const filter: Record<string, unknown> = { school: schoolId };
@@ -197,6 +200,8 @@ async function putHandler(req: NextRequest) {
     if (!hasAccess) {
       return Response.json({ error: "Access denied" }, { status: 403 });
     }
+    const locked = await featureGateFor(req, user, prospectiveStudent.school, "prospective");
+    if (locked) return locked;
 
     if (action === "approve") {
       // Generate enrollment number

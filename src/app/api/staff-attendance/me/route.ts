@@ -1,4 +1,5 @@
 import { withAudit } from "@/app/server/lib/audit";
+import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { type NextRequest, NextResponse } from "next/server";
 import { authenticateRequest } from "@/app/server/lib/requireAccess";
 import { connectDB } from "@/utils/db";
@@ -39,6 +40,8 @@ async function load(req: NextRequest, schoolId: unknown) {
   if ("response" in auth) return { response: auth.response };
   if (!isId(schoolId)) return { response: NextResponse.json({ success: false, message: "schoolId is required" }, { status: 400 }) };
   await connectDB();
+  const locked = await featureGateFor(req, auth.user, schoolId, "staff-attendance");
+  if (locked) return { response: locked };
   return { user: auth.user, schoolId, staff: await isStaffAt(auth.user, schoolId) };
 }
 

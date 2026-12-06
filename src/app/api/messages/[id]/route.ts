@@ -1,4 +1,5 @@
 import { withAudit } from "@/app/server/lib/audit";
+import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { type NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 import { authenticateRequest } from "@/app/server/lib/requireAccess";
@@ -39,6 +40,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const recipient = await SchoolMessageRecipient.findOne({ message: id, user: user._id });
     const manager = await canManage(user, message);
     if (!recipient && !manager) return fail("Message not found", 404);
+    // Notices from KiddiesCheck itself can always be read
+    if (message.senderRole !== "admin") {
+      const locked = await featureGateFor(req, user, message.school?._id || message.school, "messages");
+      if (locked) return locked;
+    }
 
     if (recipient && !recipient.readAt) {
       recipient.readAt = new Date();
@@ -90,6 +96,8 @@ async function patchHandler(req: NextRequest, { params }: { params: Promise<{ id
     const message = await SchoolMessage.findById(id);
     if (!message) return fail("Message not found", 404);
     if (!(await canManage(auth.user, message))) return fail("You can't change this message", 403);
+    const locked = await featureGateFor(req, auth.user, message.school, "messages");
+    if (locked) return locked;
 
     if (action === "cancel") {
       const updated = await SchoolMessage.findOneAndUpdate({ _id: id, status: "scheduled" }, { $set: { status: "cancelled" } }, { new: true });

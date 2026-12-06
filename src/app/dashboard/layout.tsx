@@ -9,6 +9,8 @@ import { useAuth } from "@/context/AuthContext"
 import { ALL_ROLES } from "@/utils/roles"
 import { usePathname, useRouter } from "next/navigation"
 import { displayFont } from "@/components/home-component/landing/fonts"
+import { SchoolFeaturesProvider } from "@/context/SchoolFeaturesContext"
+import { FeatureGate } from "@/components/dashboard-component/FeatureGate"
 
 const FloatingAIChat = dynamic(() => import("@/components/FloatingAIChat"), {
   ssr: false,
@@ -92,13 +94,14 @@ export default function DashboardLayout({ children }) {
 
   return (
     <ProtectedRoute allowedRoles={ALL_ROLES}>
+      <SchoolFeaturesProvider>
       <div className={`${displayFont.variable} flex h-[100dvh] flex-col overflow-hidden bg-gray-50`}>
         <DashboardHeader onToggleSidebar={toggleSidebar} onToggleMobileMenu={toggleMobileMenu} collapsed={collapsed} />
 
         <div className="flex min-h-0 flex-1">
           <DashboardMenu collapsed={collapsed} mobileOpen={mobileOpen} onClose={closeMobileMenu} onExpand={expandSidebar} />
 
-          <div id="dashboard-scroll" className="relative min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-3 pb-16 md:p-6 md:pb-16">{mustRedirect ? null : children}</div>
+          <div id="dashboard-scroll" className="relative min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-3 pb-16 md:p-6 md:pb-16">{mustRedirect ? null : <FeatureGate>{children}</FeatureGate>}</div>
         </div>
 
         {/* Floating AI Chat - appears on all dashboard pages */}
@@ -107,6 +110,7 @@ export default function DashboardLayout({ children }) {
           studentData={studentData}
         />
       </div>
+      </SchoolFeaturesProvider>
     </ProtectedRoute>
   )
 }

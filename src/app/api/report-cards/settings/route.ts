@@ -1,4 +1,5 @@
 import { withAudit } from "@/app/server/lib/audit";
+import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { type NextRequest, NextResponse } from "next/server";
 import { authenticateRequest } from "@/app/server/lib/requireAccess";
 import { canAccessSchool } from "@/app/server/lib/schoolAccess";
@@ -29,6 +30,8 @@ export async function GET(req: NextRequest) {
     if (!(await canAccessSchool(user, schoolId, "view"))) {
       return NextResponse.json({ success: false, message: "Access denied" }, { status: 403 });
     }
+    const locked = await featureGateFor(req, user, schoolId, "report-cards");
+    if (locked) return locked;
 
     const saved = await ReportCardSettings.findOne({ school: schoolId }).lean();
     const canEdit = canManageSettings(user.role);
@@ -75,6 +78,8 @@ async function putHandler(req: NextRequest) {
     if (!(await canAccessSchool(user, schoolId))) {
       return NextResponse.json({ success: false, message: "You can only change settings for your own school" }, { status: 403 });
     }
+    const locked = await featureGateFor(req, user, schoolId, "report-cards");
+    if (locked) return locked;
 
     // Keep only known groups and fields, with everything else defaulting to on
     const update: Record<string, unknown> = { updatedBy: user._id };

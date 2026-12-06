@@ -8,6 +8,7 @@ import Link from "next/link";
 import { can, hasAllSchoolAccess, isPlatformRole, type Feature } from "@/utils/roles";
 import { Activity, ArrowRight } from "lucide-react";
 import { SectionHeader } from "@/components/dashboard-ui";
+import { PausedFeaturesBanner } from "@/components/dashboard-component/FeatureGate";
 
 // Home-page shortcuts for roles without a school dashboard (media/content managers).
 const CONTENT_LINKS = [
@@ -106,7 +107,12 @@ export default function Dashboard() {
   return (
     <div className="mx-auto max-w-7xl">
       <DashboardWelcome />
-      {["teacher", "school-leader", "learning-specialist", "staff"].includes(user?.role ?? "") && <StaffSignInCard />}
+      {["teacher", "school-leader", "learning-specialist", "staff"].includes(user?.role ?? "") && (
+        <>
+          <PausedFeaturesBanner />
+          <StaffSignInCard />
+        </>
+      )}
 
       {user?.role === 'admin' ? (
         <>

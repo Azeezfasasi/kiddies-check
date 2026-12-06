@@ -1,4 +1,5 @@
 import { withAudit } from "@/app/server/lib/audit";
+import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { verifiedUserId } from "@/app/server/lib/requireAccess";
 import type { NextRequest } from "next/server";
 import Assessment from "@/app/server/models/Assessment";
@@ -67,6 +68,8 @@ async function postHandler(req: NextRequest) {
     if (!(await canUseAcademics(user, schoolId))) {
       return Response.json({ error: "Access denied" }, { status: 403 });
     }
+    const locked = await featureGateFor(req, user, schoolId, "learning-data");
+    if (locked) return locked;
 
     // Check if assessment already exists for this week
     // const existing = await Assessment.findOne({
@@ -176,6 +179,8 @@ export async function GET(req: NextRequest) {
     if (!(await canUseAcademics(user, schoolId, "view"))) {
       return Response.json({ error: "Access denied" }, { status: 403 });
     }
+    const locked = await featureGateFor(req, user, schoolId, "learning-data");
+    if (locked) return locked;
 
     const query: Record<string, unknown> = { school: schoolId };
     if (studentId) query.student = studentId;

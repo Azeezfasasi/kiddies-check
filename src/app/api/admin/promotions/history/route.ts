@@ -1,3 +1,4 @@
+import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import type { NextRequest } from "next/server";
 /**
  * /api/admin/promotions/history
@@ -94,6 +95,8 @@ export async function GET(request: NextRequest) {
         { status: 403 }
       );
     }
+    const locked = await featureGateFor(request, auth.user, schoolId, "promotion");
+    if (locked) return locked;
 
     const query: Record<string, unknown> = {};
     if (schoolId) query.school = schoolId;

@@ -1,4 +1,5 @@
 import { withAudit } from "@/app/server/lib/audit";
+import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { verifiedUserId } from "@/app/server/lib/requireAccess";
 import { type NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/utils/db";
@@ -96,6 +97,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     if (!user || !(await canAccessSchool(user, exam.school.toString(), "view"))) {
       return NextResponse.json({ success: false, message: "Access denied: You are not authorized to access this exam" }, { status: 403 });
     }
+    const locked = await featureGateFor(req, user, exam.school, "cbt");
+    if (locked) return locked;
 
     const questions = await ExamQuestion.find({ exam: id }).sort({ order: 1 });
     const attemptCount = await ExamAttempt.countDocuments({ exam: id });
@@ -128,6 +131,8 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
     if (!user || !(await canAccessSchool(user, exam.school.toString()))) {
       return NextResponse.json({ success: false, message: "Access denied: You are not authorized to access this exam" }, { status: 403 });
     }
+    const locked = await featureGateFor(req, user, exam.school, "cbt");
+    if (locked) return locked;
 
     // With no attempts yet, any exam can be fully edited. After students have started,
     // only corrections that keep question/option ids are allowed (see applyQuestionCorrections).
@@ -236,6 +241,8 @@ async function deleteHandler(req: NextRequest, { params }: { params: Promise<{ i
     if (!user || !(await canAccessSchool(user, exam.school.toString()))) {
       return NextResponse.json({ success: false, message: "Access denied: You are not authorized to access this exam" }, { status: 403 });
     }
+    const locked = await featureGateFor(req, user, exam.school, "cbt");
+    if (locked) return locked;
 
     const attemptCount = await ExamAttempt.countDocuments({ exam: id });
     if (attemptCount > 0) {

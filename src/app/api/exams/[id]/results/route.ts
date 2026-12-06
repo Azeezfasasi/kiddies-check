@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { verifiedUserId } from "@/app/server/lib/requireAccess";
 import { connectDB } from "@/utils/db";
 import Exam from "@/app/server/models/Exam";
@@ -27,6 +28,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     if (!user || !(await canAccessSchool(user, exam.school.toString(), "view"))) {
       return NextResponse.json({ success: false, message: "Access denied: You are not authorized to access this exam" }, { status: 403 });
     }
+    const locked = await featureGateFor(req, user, exam.school, "cbt");
+    if (locked) return locked;
 
     const attempts = await ExamAttempt.find({ exam: id })
       .populate("student", "firstName lastName enrollmentNo")

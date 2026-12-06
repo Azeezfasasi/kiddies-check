@@ -1,4 +1,5 @@
 import { withAudit } from "@/app/server/lib/audit";
+import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { type NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import mongoose from 'mongoose';
@@ -32,6 +33,8 @@ async function postHandler(request: NextRequest, { params }: { params: Promise<{
       .populate<{ user: UserDocument | null }>('user', 'email firstName lastName');
     if (!member) return fail('Member not found', 404);
     if (!(await canActOnSchool(user, member.school))) return fail('You can only manage members of your own school', 403);
+    const locked = await featureGateFor(request, user, member.school, 'invite-members');
+    if (locked) return locked;
     if (member.status !== 'invited') return fail('This person has already accepted their invitation', 409);
     if (!member.user?.email) return fail('This invitation has no email address', 400);
 

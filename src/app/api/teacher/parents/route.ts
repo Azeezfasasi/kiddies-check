@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { verifiedUserId } from "@/app/server/lib/requireAccess";
 import User from "@/app/server/models/User";
 import SchoolMember from "@/app/server/models/SchoolMember";
@@ -47,6 +48,12 @@ export async function GET(req: NextRequest) {
         return Response.json({ error: "Access denied" }, { status: 403 });
       }
     }
+
+    // With the parent list switched off, only the "link a parent" picker works, and only for a name search
+    const listLock = await featureGateFor(req, user, schoolId, "parent-list");
+    const picker = req.nextUrl.searchParams.get("purpose") === "picker";
+    if (listLock && !picker) return listLock;
+    if (listLock && search.trim().length < 2) return Response.json({ parents: [], limited: true }, { status: 200 });
 
     // Build search query
     let searchQuery = {};
@@ -101,6 +108,10 @@ export async function GET(req: NextRequest) {
       };
     });
 
+    if (listLock) {
+      const brief = parents.slice(0, 10).map((p) => ({ _id: p._id, firstName: p.firstName, lastName: p.lastName, email: p.email, role: p.role }));
+      return Response.json({ parents: brief, limited: true }, { status: 200 });
+    }
     return Response.json({ parents }, { status: 200 });
   } catch (error) {
     console.error("[Get Parents Error]", error);

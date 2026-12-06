@@ -44,7 +44,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const bill = await populateBill(StudentBill.findById(id)).lean();
     if (!bill) return jsonError("Bill not found", 404);
 
-    const denied = await checkSchoolAccess(auth.user, bill.school);
+    const denied = await checkSchoolAccess(auth.user, bill.school, { mode: "read" });
     if (denied) return jsonError(denied.error, denied.status);
 
     const history = await StudentBill.find({ student: bill.student?._id || bill.student })

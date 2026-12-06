@@ -1,4 +1,5 @@
 import { withAudit } from "@/app/server/lib/audit";
+import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { verifiedUserId } from "@/app/server/lib/requireAccess";
 import { type NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/utils/db";
@@ -40,6 +41,8 @@ async function postHandler(req: NextRequest) {
     if (!user || !(await canAccessSchool(user, body.schoolId))) {
       return NextResponse.json({ success: false, message: "Access denied" }, { status: 403 });
     }
+    const locked = await featureGateFor(req, user, body.schoolId, "report-cards");
+    if (locked) return locked;
 
     const student = await Student.findOne({ _id: body.studentId, school: body.schoolId });
     if (!student) {
@@ -110,6 +113,8 @@ export async function GET(req: NextRequest) {
     if (!user) {
       return NextResponse.json({ success: false, message: "Access denied" }, { status: 403 });
     }
+    const locked = await featureGateFor(req, user, schoolId, "report-cards");
+    if (locked) return locked;
 
     const query: Record<string, unknown> = { school: schoolId };
 

@@ -1,4 +1,5 @@
 import { withAudit } from "@/app/server/lib/audit";
+import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { type NextRequest, NextResponse } from "next/server";
 import { authenticateRequest } from "@/app/server/lib/requireAccess";
 import { canUseAcademics } from "@/app/server/lib/schoolAccess";
@@ -52,6 +53,8 @@ async function putHandler(req: NextRequest) {
     if (!(await canUseAcademics(auth.user, schoolId))) {
       return NextResponse.json({ success: false, message: "You can only change settings for your own school" }, { status: 403 });
     }
+    const locked = await featureGateFor(req, auth.user, schoolId, "learning-data");
+    if (locked) return locked;
     const update: Record<string, unknown> = { updatedBy: auth.user._id };
     if (maxScores && typeof maxScores === "object") {
       const bad = ASSESSMENT_TYPES.filter((t) => maxScores[t.value] !== undefined && cleanMaxScore(maxScores[t.value]) === null).map((t) => t.label);

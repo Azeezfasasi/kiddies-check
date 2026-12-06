@@ -1,4 +1,5 @@
 import { withAudit } from "@/app/server/lib/audit";
+import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { verifiedUserId } from "@/app/server/lib/requireAccess";
 import { type NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/utils/db";
@@ -39,6 +40,8 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
     if (!user || !(await canAccessSchool(user, exam.school.toString()))) {
       return NextResponse.json({ success: false, message: "Access denied: You are not authorized to access this exam" }, { status: 403 });
     }
+    const locked = await featureGateFor(req, user, exam.school, "cbt");
+    if (locked) return locked;
 
     if (exam.status !== "draft") {
       return NextResponse.json({ success: false, message: "Only a draft exam can be published" }, { status: 409 });
