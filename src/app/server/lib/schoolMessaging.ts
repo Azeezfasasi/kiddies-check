@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { schoolFeatureLevels } from "@/app/server/lib/schoolFeatures";
 import SchoolMessage from "@/app/server/models/SchoolMessage";
 import SchoolMessageRecipient from "@/app/server/models/SchoolMessageRecipient";
 import SchoolMember from "@/app/server/models/SchoolMember";
@@ -227,13 +228,19 @@ export async function dispatchMessage(messageId: unknown) {
 export async function dispatchDueMessages(limit = 5) {
   const due = await SchoolMessage.find({ status: "scheduled", scheduledFor: { $lte: new Date() } })
     .sort({ scheduledFor: 1 })
-    .limit(limit)
-    .select("_id")
+    // Look further ahead than `limit` so held messages (below) can't block the rest of the queue
+    .limit(limit * 10)
+    .select("_id school senderRole")
     .lean();
   let sent = 0;
+  let tried = 0;
   for (const m of due) {
+    if (tried >= limit) break;
+    // A school whose messages are paused keeps its scheduled messages until they're switched back on
+    if (m.senderRole !== "admin" && (await schoolFeatureLevels(String(m.school))).messages !== "on") continue;
+    tried += 1;
     const result = await dispatchMessage(m._id);
     if (result?.status === "sent") sent += 1;
   }
-  return { due: due.length, sent };
+  return { due: tried, sent };
 }

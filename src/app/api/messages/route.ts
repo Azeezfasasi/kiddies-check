@@ -1,4 +1,5 @@
 import { withAudit } from "@/app/server/lib/audit";
+import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { type NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 import { authenticateRequest } from "@/app/server/lib/requireAccess";
@@ -28,6 +29,8 @@ export async function GET(req: NextRequest) {
     await connectDB();
     const permission = await sendPermission(user, schoolId);
     if (!permission.canSend) return fail("You can't send messages at this school", 403);
+    const locked = await featureGateFor(req, user, schoolId, "messages");
+    if (locked) return locked;
 
     await dispatchDueMessages(3);
 
@@ -71,6 +74,8 @@ async function postHandler(req: NextRequest) {
     await connectDB();
     const permission = await sendPermission(user, schoolId);
     if (!permission.canSend) return fail("You can't send messages at this school", 403);
+    const locked = await featureGateFor(req, user, schoolId, "messages");
+    if (locked) return locked;
 
     const subject = String(body.subject || "").trim();
     if (!subject) return fail("Add a subject", 400);

@@ -7,9 +7,11 @@ import {
   LayoutDashboard, NotepadText, Contact, Users, Mails, Images, FileStack, School, GraduationCap,
   UserRoundCog, House, Info, CalendarDays, Trash2, BookOpenText, Wallet, MessageSquare, Baby,
   UserPlus, MonitorCheck, ScrollText, ChevronDown, X, Presentation, CalendarCheck2, ArrowRightLeft, CopyPlus,
-  UserCheck,
+  UserCheck, Lock, Eye, ToggleRight,
 } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
+import { useSchoolFeatures } from '@/context/SchoolFeaturesContext'
+import { featureForPath } from '@/utils/schoolFeatures'
 import { ALL_ROLES, withFeature } from '@/utils/roles'
 
 type IconType = ComponentType<{ className?: string }>
@@ -116,6 +118,7 @@ const SECTIONS: MenuSection[] = [
       { href: '/dashboard/quote-requests', label: 'Demo Requests', icon: CalendarCheck2, roles: withFeature(['admin'], 'contact-responses') },
       { href: '/dashboard/manage-schools', label: 'Manage Schools', icon: School, roles: withFeature(['admin'], 'schools') },
       { href: '/dashboard/transfers', label: 'Transfers', icon: ArrowRightLeft, roles: ['admin'] },
+      { href: '/dashboard/school-features', label: 'School Features', icon: ToggleRight, roles: ['admin'] },
       { href: '/dashboard/copy-school-setup', label: 'Copy School Set-up', icon: CopyPlus, roles: ['admin'] },
       { href: '/dashboard/academic-calendar', label: 'Academic Calendar', icon: CalendarDays, roles: withFeature(['admin'], 'calendar') },
       {
@@ -278,6 +281,19 @@ export default function DashboardMenu({
     return () => { document.body.style.overflow = prev; document.removeEventListener('keydown', onKey) }
   }, [mobileOpen, onClose])
 
+  // Features KiddiesCheck has paused for this school: a lock when off, an eye when view-only
+  const features = useSchoolFeatures()
+  const FeatureMark = ({ href }: { href: string }) => {
+    const key = featureForPath(href)
+    const level = key ? features.levelFor(key) : 'on'
+    if (level === 'on') return null
+    return level === 'off' ? (
+      <Lock className="ml-auto h-3.5 w-3.5 shrink-0 text-blue-200/60" aria-label="Turned off for your school" />
+    ) : (
+      <Eye className="ml-auto h-3.5 w-3.5 shrink-0 text-blue-200/60" aria-label="View only for your school" />
+    )
+  }
+
   const Badge = ({ href, dot = false }: { href: string; dot?: boolean }) =>
     (href === '/dashboard/messages' || href === '/dashboard/school-messages') && unreadMessages > 0 ? (
       dot ? (
@@ -326,7 +342,7 @@ export default function DashboardMenu({
                       >
                         {indicator}
                         <Icon className={`h-5 w-5 shrink-0 ${active ? 'text-kc-sun' : ''}`} />
-                        {compact ? <Badge href={item.href} dot /> : <><span className="truncate">{item.label}</span><Badge href={item.href} /></>}
+                        {compact ? <Badge href={item.href} dot /> : <><span className="truncate">{item.label}</span><Badge href={item.href} /><FeatureMark href={item.href} /></>}
                       </Link>
                     </li>
                   )
@@ -377,6 +393,7 @@ export default function DashboardMenu({
                               >
                                 <span className="truncate">{c.label}</span>
                                 <Badge href={c.href} />
+                                <FeatureMark href={c.href} />
                               </Link>
                             </li>
                           )

@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import mongoose from "mongoose";
 import { authenticateRequest } from "@/app/server/lib/requireAccess";
 import { connectDB } from "@/utils/db";
@@ -16,6 +17,8 @@ export async function GET(req: NextRequest) {
     }
 
     await connectDB();
+    const locked = await featureGateFor(req, auth.user, schoolId, "messages");
+    if (locked) return locked;
     const permission = await sendPermission(auth.user, schoolId);
     const classes = permission.classIds.length
       ? await Class.find({ _id: { $in: permission.classIds } }).select("name section").sort({ name: 1 }).lean()

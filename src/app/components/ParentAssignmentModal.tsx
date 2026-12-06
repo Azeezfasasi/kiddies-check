@@ -28,7 +28,7 @@ export default function ParentAssignmentModal({
       // This should fetch users with role='parent' that belong to the school
       // For now, we'll create a simple API endpoint
       const response = await fetch(
-        `/api/teacher/parents?schoolId=${schoolId}&search=${searchQuery}`,
+        `/api/teacher/parents?schoolId=${schoolId}&purpose=picker&search=${encodeURIComponent(searchQuery)}`,
         {
           headers: { "x-user-id": userId },
         }

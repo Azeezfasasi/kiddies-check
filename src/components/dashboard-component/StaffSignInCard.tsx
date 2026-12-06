@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { BriefcaseMedical, CalendarOff, CheckCircle2, Clock, Loader2, LogOut, MapPin, Plane, Sun, Sunrise, Sunset, Undo2 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuth } from "@/context/AuthContext";
+import { useSchoolFeatures } from "@/context/SchoolFeaturesContext";
 
 type DayRecord = {
   status: "present" | "late" | "away";
@@ -57,6 +58,7 @@ function getFix(): Promise<{ lat: number; lng: number; accuracy: number }> {
 /** Staff sign in when they arrive, out when they leave, or tell the school they're away. */
 export default function StaffSignInCard() {
   const { user } = useAuth();
+  const features = useSchoolFeatures();
   const [schoolId, setSchoolId] = useState<string | null>(null);
   const [me, setMe] = useState<Me | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -84,6 +86,8 @@ export default function StaffSignInCard() {
     return () => clearInterval(t);
   }, []);
 
+  // Hidden while KiddiesCheck has staff attendance paused for the school
+  if (features.levelFor("staff-attendance") !== "on") return null;
   if (!me?.isStaff || !me.today || !me.settings) return null;
   const { today, settings, week = [] } = me;
   const rec = today.record;

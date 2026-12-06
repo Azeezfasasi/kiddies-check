@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { verifiedUserId } from "@/app/server/lib/requireAccess";
 import { connectDB } from "@/utils/db";
 import Assessment from "@/app/server/models/Assessment";
@@ -68,6 +69,8 @@ export async function GET(req: NextRequest) {
     if (!user || !(await canAccessSchool(user, schoolId, "view"))) {
       return NextResponse.json({ success: false, message: "Access denied" }, { status: 403 });
     }
+    const locked = await featureGateFor(req, user, schoolId, "report-cards");
+    if (locked) return locked;
 
     const student = await Student.findOne({ _id: studentId, school: schoolId });
     if (!student) {

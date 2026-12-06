@@ -1,3 +1,7 @@
+import mongoose from "mongoose";
+import Student from "@/app/server/models/Student";
+import { bypassesSchoolFeatures, schoolsAllowing } from "@/app/server/lib/schoolFeatures";
+import { featureMessage, type SchoolFeatureKey } from "@/utils/schoolFeatures";
 import OpenAI from "openai";
 import type { ChatCompletionMessageParam, ChatCompletionTool } from "openai/resources/chat/completions";
 import type { AiScope } from "@/app/server/ai/scope";
@@ -32,6 +36,32 @@ export function sanitizeHistory(messages: unknown): ChatTurn[] {
     .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_MESSAGE_CHARS) }));
 }
 
+// Tools that read a feature KiddiesCheck can pause per school (see utils/schoolFeatures.ts)
+const TOOL_FEATURES: Record<string, SchoolFeatureKey> = {
+  get_attendance_summary: "student-attendance",
+  get_staff_attendance: "staff-attendance",
+  get_performance_summary: "learning-data",
+  get_billing_summary: "billing",
+  list_report_cards: "report-cards",
+  list_exams: "cbt",
+  list_prospective_students: "prospective",
+  get_promotion_history: "promotion",
+};
+
+/** A message when the feature behind this tool is switched off at every school the question could be about. */
+async function pausedFor(scope: AiScope, name: string, args: Record<string, unknown>): Promise<string | null> {
+  const key = TOOL_FEATURES[name];
+  if (!key || bypassesSchoolFeatures(scope.user)) return null;
+  let schools: string[] = [];
+  if (typeof args.schoolId === "string" && mongoose.isValidObjectId(args.schoolId)) schools = [args.schoolId];
+  else if (scope.activeSchool?._id) schools = [String(scope.activeSchool._id)];
+  else if (scope.role === "parent") schools = (await Student.find({ _id: { $in: scope.childIds } }).distinct("school")).map(String);
+  else schools = scope.schoolIds;
+  if (!schools.length) return null;
+  if ((await schoolsAllowing(scope.user, schools, key, "read")).length) return null;
+  return featureMessage(key, "off");
+}
+
 async function runTool(scope: AiScope, tools: AiTool[], name: string, rawArgs: string, trace?: string[]): Promise<string> {
   const tool = tools.find((t) => t.name === name);
   if (!tool) return JSON.stringify({ error: `Tool "${name}" is not available to this user.` });
@@ -40,6 +70,11 @@ async function runTool(scope: AiScope, tools: AiTool[], name: string, rawArgs: s
     args = rawArgs ? JSON.parse(rawArgs) : {};
   } catch {
     return JSON.stringify({ error: "Invalid tool arguments." });
+  }
+  const paused = await pausedFor(scope, name, args);
+  if (paused) {
+    trace?.push(`${name} PAUSED`);
+    return JSON.stringify({ error: paused });
   }
   try {
     const started = Date.now();

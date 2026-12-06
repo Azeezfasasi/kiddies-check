@@ -1,4 +1,5 @@
 import { withAudit } from "@/app/server/lib/audit";
+import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { authenticateRequest } from "@/app/server/lib/requireAccess";
 import { canActOnSchool, canManageMembers, isViewOnlyMemberAccess, syncAccountRoleWithMembership } from "@/app/server/lib/schoolMembers";
 import { type NextRequest, NextResponse } from 'next/server';
@@ -55,6 +56,8 @@ async function postHandler(request: NextRequest) {
     if (!(await canActOnSchool(inviter, schoolId))) {
       return NextResponse.json({ success: false, error: 'You do not have access to this school' }, { status: 403 });
     }
+    const locked = await featureGateFor(request, inviter, schoolId, 'invite-members');
+    if (locked) return locked;
 
     // Check if school exists
     const school = await School.findById(schoolId);

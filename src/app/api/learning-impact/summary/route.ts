@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { featureGateForUserId } from "@/app/server/lib/schoolFeatures";
 import { verifiedUserId } from "@/app/server/lib/requireAccess";
 import mongoose from "mongoose";
 import { connectDB } from "@/utils/db";
@@ -30,6 +31,8 @@ export async function GET(req: NextRequest) {
     if (!hasAccess) {
       return NextResponse.json({ error: "Access denied: You are not authorized to access this" }, { status: 403 });
     }
+    const locked = await featureGateForUserId(req, userId, schoolId, "learning-data");
+    if (locked) return locked;
 
     const [
       lessonObjectiveStats,

@@ -13,6 +13,7 @@ import "./Assessment";
 import "./AssessmentSettings";
 import "./StaffAttendance";
 import "./StaffAttendanceSettings";
+import "./SchoolFeatureSettings";
 import "./AssessmentTrend";
 import "./Attendance";
 import "./Blog";

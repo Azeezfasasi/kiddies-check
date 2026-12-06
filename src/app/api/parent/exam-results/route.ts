@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { verifiedUserId } from "@/app/server/lib/requireAccess";
 import Student from "@/app/server/models/Student";
 import ExamAttempt from "@/app/server/models/ExamAttempt";
@@ -26,6 +27,8 @@ export async function GET(req: NextRequest) {
     if (user.role !== "parent") {
       return Response.json({ error: "Only parents can access this resource" }, { status: 403 });
     }
+    const locked = await featureGateFor(req, user, schoolId, "cbt");
+    if (locked) return locked;
 
     await connectDB();
 

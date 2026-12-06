@@ -1,4 +1,5 @@
 import { withAudit } from "@/app/server/lib/audit";
+import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { verifiedUserId } from "@/app/server/lib/requireAccess";
 import { type NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/utils/db";
@@ -43,9 +44,11 @@ export async function GET(req: NextRequest) {
     await connectDB();
 
     const user = await User.findById(userId);
-    if (!user || !(await canAccessSchool(user, schoolId), "view")) {
+    if (!user || !(await canAccessSchool(user, schoolId, "view"))) {
       return NextResponse.json({ success: false, message: "Access denied - you are not authorized to access this" }, { status: 403 });
     }
+    const locked = await featureGateFor(req, user, schoolId, "cbt");
+    if (locked) return locked;
 
     const query: Record<string, unknown> = { school: schoolId };
     if (classId) query.class = classId;
@@ -87,6 +90,8 @@ async function postHandler(req: NextRequest) {
     if (!user || !(await canAccessSchool(user, schoolId))) {
       return NextResponse.json({ success: false, message: "Access denied - you are not authorized to access this" }, { status: 403 });
     }
+    const locked = await featureGateFor(req, user, schoolId, "cbt");
+    if (locked) return locked;
 
     const schoolClass = await Class.findOne({ _id: classId, school: schoolId });
     if (!schoolClass) {

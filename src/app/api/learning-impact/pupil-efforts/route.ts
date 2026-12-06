@@ -1,4 +1,5 @@
 import { withAudit } from "@/app/server/lib/audit";
+import { featureGateForUserId } from "@/app/server/lib/schoolFeatures";
 import { verifiedUserId } from "@/app/server/lib/requireAccess";
 import { type NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/utils/db";
@@ -33,6 +34,8 @@ export async function GET(req: NextRequest) {
     if (!hasAccess) {
       return NextResponse.json({ error: "Access denied: You are not authorized to access this" }, { status: 403 });
     }
+    const locked = await featureGateForUserId(req, userId, schoolId, "learning-data");
+    if (locked) return locked;
 
     const query: Record<string, unknown> = { school: schoolId };
     if (studentId) query.student = studentId;
@@ -85,6 +88,8 @@ async function postHandler(req: NextRequest) {
     if (!hasAccess) {
       return NextResponse.json({ error: "Access denied: You are not authorized to access this" }, { status: 403 });
     }
+    const locked = await featureGateForUserId(req, userId, schoolId, "learning-data");
+    if (locked) return locked;
 
     const effort = await PupilEffort.create({
       student: studentId,
@@ -143,6 +148,8 @@ async function putHandler(req: NextRequest) {
     if (!hasAccess) {
       return NextResponse.json({ error: "Access denied: You are not authorized to access this" }, { status: 403 });
     }
+    const locked = await featureGateForUserId(req, userId, schoolId, "learning-data");
+    if (locked) return locked;
 
     const effort = await PupilEffort.findOneAndUpdate(
       { _id: effortId, school: schoolId },
@@ -186,6 +193,8 @@ async function deleteHandler(req: NextRequest) {
     if (!hasAccess) {
       return NextResponse.json({ error: "Access denied: You are not authorized to access this" }, { status: 403 });
     }
+    const locked = await featureGateForUserId(req, userId, schoolId, "learning-data");
+    if (locked) return locked;
 
     const effort = await PupilEffort.findOneAndDelete({
       _id: effortId,

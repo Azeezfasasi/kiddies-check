@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { featureGate } from "@/app/server/lib/schoolFeatures";
 import { connectDB } from "@/utils/db";
 import Exam from "@/app/server/models/Exam";
 import Student from "@/app/server/models/Student";
@@ -18,6 +19,9 @@ export async function GET(req: NextRequest) {
     if (!exam) {
       return NextResponse.json({ success: false, message: "No open exam found for that code" }, { status: 404 });
     }
+    // Starting an exam counts as a change, so view-only schools can't open new attempts
+    const locked = await featureGate(null, exam.school, "cbt", "write");
+    if (locked) return locked;
 
     const now = new Date();
     if (exam.availableFrom && now < exam.availableFrom) {

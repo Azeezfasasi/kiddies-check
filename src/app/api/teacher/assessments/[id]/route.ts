@@ -1,4 +1,5 @@
 import { withAudit } from "@/app/server/lib/audit";
+import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { verifiedUserId } from "@/app/server/lib/requireAccess";
 import type { NextRequest } from "next/server";
 import Assessment from "@/app/server/models/Assessment";
@@ -78,6 +79,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     if (!(await canUseAcademics(user, schoolId, "view"))) {
       return Response.json({ error: "Access denied" }, { status: 403 });
     }
+    const locked = await featureGateFor(req, user, schoolId, "learning-data");
+    if (locked) return locked;
 
     const assessment = await Assessment.findOne({ _id: id, school: schoolId })
       .populate("student", "firstName lastName")
@@ -126,6 +129,8 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
     if (!(await canUseAcademics(user, schoolId))) {
       return Response.json({ error: "Access denied" }, { status: 403 });
     }
+    const locked = await featureGateFor(req, user, schoolId, "learning-data");
+    if (locked) return locked;
 
     // Check assessment exists
     const assessment = await Assessment.findOne({ _id: id, school: schoolId });
@@ -233,6 +238,8 @@ async function deleteHandler(req: NextRequest, { params }: { params: Promise<{ i
     if (!(await canUseAcademics(user, schoolId))) {
       return Response.json({ error: "Access denied" }, { status: 403 });
     }
+    const locked = await featureGateFor(req, user, schoolId, "learning-data");
+    if (locked) return locked;
 
     const assessment = await Assessment.findOne({ _id: id, school: schoolId });
     if (!assessment) {

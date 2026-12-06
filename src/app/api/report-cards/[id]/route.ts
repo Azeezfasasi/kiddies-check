@@ -1,4 +1,5 @@
 import { withAudit } from "@/app/server/lib/audit";
+import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { verifiedUserId } from "@/app/server/lib/requireAccess";
 import { type NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/utils/db";
@@ -62,6 +63,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     } else if (!(await canAccessSchool(user, reportCard.school.toString(), "view"))) {
       return NextResponse.json({ success: false, message: "Access denied" }, { status: 403 });
     }
+    const locked = await featureGateFor(req, user, reportCard.school, "report-cards");
+    if (locked) return locked;
 
     return NextResponse.json({ success: true, reportCard }, { status: 200 });
   } catch (error) {
@@ -91,6 +94,8 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
     if (!user || !(await canAccessSchool(user, existing.school.toString()))) {
       return NextResponse.json({ success: false, message: "Access denied" }, { status: 403 });
     }
+    const locked = await featureGateFor(req, user, existing.school, "report-cards");
+    if (locked) return locked;
 
     const term = body.term || existing.term;
     const academicYear = body.academicYear || existing.academicYear;
@@ -168,6 +173,8 @@ async function deleteHandler(req: NextRequest, { params }: { params: Promise<{ i
     if (!user || !(await canAccessSchool(user, reportCard.school.toString()))) {
       return NextResponse.json({ success: false, message: "Access denied" }, { status: 403 });
     }
+    const locked = await featureGateFor(req, user, reportCard.school, "report-cards");
+    if (locked) return locked;
 
     if (!canDeleteReportCards(user.role)) {
       return NextResponse.json({ success: false, message: "Only school leaders can delete report cards" }, { status: 403 });
