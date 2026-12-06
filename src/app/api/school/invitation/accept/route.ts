@@ -12,7 +12,7 @@ import { syncAccountRoleWithMembership } from '@/app/server/lib/schoolMembers';
 import { explainMissingInvitation } from '@/app/server/lib/invitationStatus';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key';
-const JWT_EXPIRE = process.env.JWT_EXPIRE || '7d';
+const JWT_EXPIRE = process.env.JWT_EXPIRE || '30d';
 
 const generateToken = (userId) => {
   return jwt.sign({ id: userId }, JWT_SECRET, { expiresIn: JWT_EXPIRE });
