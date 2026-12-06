@@ -59,6 +59,7 @@ const UserChart = dynamic(() => import("@/components/dashboard-component/UserCha
   loading: () => <div className="h-80 rounded-xl bg-white shadow-sm animate-pulse" />,
 });
 
+const StaffSignInCard = dynamic(() => import("@/components/dashboard-component/StaffSignInCard"), { ssr: false });
 const TeacherAttendanceActivityChart = dynamic(() => import("@/components/dashboard-component/TeacherAttendanceActivityChart"), {
   ssr: false,
   loading: () => <div className="h-80 rounded-xl bg-white shadow-sm animate-pulse" />,
@@ -105,6 +106,7 @@ export default function Dashboard() {
   return (
     <div className="mx-auto max-w-7xl">
       <DashboardWelcome />
+      {["teacher", "school-leader", "learning-specialist", "staff"].includes(user?.role ?? "") && <StaffSignInCard />}
 
       {user?.role === 'admin' ? (
         <>
