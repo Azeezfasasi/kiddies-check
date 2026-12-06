@@ -14,6 +14,8 @@ import "./AssessmentSettings";
 import "./StaffAttendance";
 import "./StaffAttendanceSettings";
 import "./SchoolFeatureSettings";
+import "./QuestionBankItem";
+import "./QuestionBankMeta";
 import "./AssessmentTrend";
 import "./Attendance";
 import "./Blog";

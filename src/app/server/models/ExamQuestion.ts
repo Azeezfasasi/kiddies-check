@@ -63,6 +63,23 @@ const examQuestionSchema = new mongoose.Schema(
       default: 1,
       min: 1,
     },
+    // Optional tags that also go to the question bank
+    difficulty: {
+      type: String,
+      enum: ["easy", "medium", "hard", null],
+      default: null,
+    },
+    topics: {
+      type: [String],
+      default: [],
+    },
+    // The question bank entry this question came from or was saved to
+    bankItem: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "QuestionBankItem",
+      default: null,
+      index: true,
+    },
   },
   { timestamps: true }
 );

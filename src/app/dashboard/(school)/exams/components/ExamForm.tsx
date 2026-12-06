@@ -2,8 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Trash2, Loader, ImagePlus, X } from "lucide-react";
+import { Plus, Trash2, Loader, ImagePlus, X, BookMarked } from "lucide-react";
 import toast from "react-hot-toast";
+import { type BankItem, DIFFICULTY, type Difficulty, TopicsInput } from "./bankUi";
+import QuestionBankPicker from "./QuestionBankPicker";
 
 type OptionDraft = { _id?: string; text: string; isCorrect: boolean };
 
@@ -15,7 +17,18 @@ type QuestionDraft = {
   type: string;
   marks: number | string;
   options: OptionDraft[];
+  difficulty?: Difficulty | null;
+  topics?: string[];
+  // Set when the question came from (or was saved to) the school's question bank
+  bankItemId?: string | null;
+  bankSnapshot?: string;
+  bankCanEdit?: boolean;
+  updateBank?: boolean;
 };
+
+/** What a question looked like when it came from the bank, to tell whether it's been edited. */
+export const bankSnapshotOf = (q: { text: string; type: string; options: { text: string; isCorrect: boolean }[]; imagePublicId?: string | null }) =>
+  JSON.stringify([q.text.trim(), q.type, q.options.map((o) => [o.text.trim(), !!o.isCorrect]), q.imagePublicId || null]);
 
 const emptyOption = (): OptionDraft => ({ text: "", isCorrect: false });
 
@@ -26,6 +39,8 @@ const emptyQuestion = (): QuestionDraft => ({
   type: "single-choice",
   marks: 1,
   options: [emptyOption(), emptyOption(), emptyOption(), emptyOption()],
+  difficulty: null,
+  topics: [],
 });
 
 const trueFalseOptions = () => [
@@ -63,6 +78,7 @@ export default function ExamForm({ initialValues, submitLabel, lockStructure = f
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploadingIndex, setUploadingIndex] = useState<number | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   const [classId, setClassId] = useState(initialValues?.classId || "");
   const [subjectId, setSubjectId] = useState(initialValues?.subjectId || "");
@@ -227,6 +243,30 @@ export default function ExamForm({ initialValues, submitLabel, lockStructure = f
   };
 
   const addQuestion = () => setQuestions((prev) => [...prev, emptyQuestion()]);
+
+  // Questions picked from the bank become this exam's own copies
+  const addFromBank = (items: BankItem[]) => {
+    const drafts: QuestionDraft[] = items.map((i) => ({
+      text: i.text,
+      imageUrl: i.imageUrl,
+      imagePublicId: i.imagePublicId,
+      type: i.type,
+      marks: i.marks,
+      options: i.options.map((o) => ({ text: o.text, isCorrect: o.isCorrect })),
+      difficulty: i.difficulty,
+      topics: i.topics,
+      bankItemId: i._id,
+      bankSnapshot: bankSnapshotOf(i),
+      bankCanEdit: i.canEdit,
+      updateBank: i.canEdit,
+    }));
+    setQuestions((prev) => {
+      const blank = prev.length === 1 && !prev[0].text.trim() && prev[0].options.every((o) => !o.text.trim() || prev[0].type === "true-false") && !prev[0].imageUrl;
+      return blank ? drafts : [...prev, ...drafts];
+    });
+    setPickerOpen(false);
+    toast.success(`Added ${items.length} question${items.length === 1 ? "" : "s"} from the bank`);
+  };
   const removeQuestion = (index) => {
     if (questions.length <= 1) return;
     discardUnsavedImage(questions[index]?.imagePublicId);
@@ -351,9 +391,14 @@ export default function ExamForm({ initialValues, submitLabel, lockStructure = f
             </p>
           </div>
           {!lockStructure && (
-            <button type="button" onClick={addQuestion} className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-kc-navy transition hover:border-kc-navy/30">
-              <Plus className="h-4 w-4" /> Add question
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => setPickerOpen(true)} className="inline-flex items-center gap-1.5 rounded-full border border-kc-navy/20 bg-kc-sky px-4 py-2 text-sm font-semibold text-kc-navy transition hover:border-kc-navy/40">
+                <BookMarked className="h-4 w-4" /> Add from question bank
+              </button>
+              <button type="button" onClick={addQuestion} className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-kc-navy transition hover:border-kc-navy/30">
+                <Plus className="h-4 w-4" /> Write a new question
+              </button>
+            </div>
           )}
         </div>
 
@@ -419,7 +464,49 @@ export default function ExamForm({ initialValues, submitLabel, lockStructure = f
                 Marks
                 <input type="number" min="1" value={q.marks} onChange={(e) => updateQuestion(qIndex, { marks: e.target.value })} className="w-16 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm" />
               </label>
+              <label className="flex items-center gap-2 text-sm text-slate-500">
+                Difficulty
+                <select
+                  value={q.difficulty || ""}
+                  onChange={(e) => updateQuestion(qIndex, { difficulty: (e.target.value || null) as Difficulty | null })}
+                  className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm"
+                >
+                  <option value="">Not set</option>
+                  {(Object.keys(DIFFICULTY) as Difficulty[]).map((d) => (
+                    <option key={d} value={d}>
+                      {DIFFICULTY[d].label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {q.bankItemId && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-kc-sky px-2.5 py-1 text-xs font-semibold text-kc-navy" title="This question came from or is saved in your school's question bank">
+                  <BookMarked className="h-3.5 w-3.5" aria-hidden="true" /> In the question bank
+                </span>
+              )}
             </div>
+
+            <div className="mb-3 pl-11">
+              <label className="mb-1 block text-xs font-medium text-slate-500" htmlFor={`topics-${qIndex}`}>
+                Topics <span className="font-normal text-slate-400">(optional, helps teachers find it in the bank)</span>
+              </label>
+              <TopicsInput id={`topics-${qIndex}`} value={q.topics || []} onChange={(topics) => updateQuestion(qIndex, { topics })} />
+            </div>
+
+            {q.bankItemId && q.bankSnapshot && q.bankSnapshot !== bankSnapshotOf(q) && (
+              <div className="mb-3 ml-11 rounded-xl border border-kc-navy/15 bg-kc-sky/40 px-3 py-2 text-sm text-slate-700">
+                {q.bankCanEdit === false ? (
+                  <p>You&apos;ve changed this bank question. Your version will be saved to the bank as a new question; the original stays as it is.</p>
+                ) : (
+                  <label className="flex items-start gap-2">
+                    <input type="checkbox" checked={!!q.updateBank} onChange={(e) => updateQuestion(qIndex, { updateBank: e.target.checked })} className="mt-0.5 h-4 w-4 accent-kc-navy" />
+                    <span>
+                      <strong className="font-semibold">Also update the question bank&apos;s copy.</strong> Leave unticked to keep the original in the bank and save your version as a new question. Other exams always keep their own copies.
+                    </span>
+                  </label>
+                )}
+              </div>
+            )}
 
             <div className="space-y-2 pl-11">
               {q.options.map((option, oIndex) => (
@@ -461,10 +548,29 @@ export default function ExamForm({ initialValues, submitLabel, lockStructure = f
             onClick={addQuestion}
             className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 py-4 text-sm font-semibold text-kc-navy transition hover:border-kc-navy/40 hover:bg-white"
           >
-            <Plus className="h-4 w-4" /> Add another question
+            <Plus className="h-4 w-4" /> Write another question
+          </button>
+        )}
+        {!lockStructure && (
+          <button
+            type="button"
+            onClick={() => setPickerOpen(true)}
+            className="flex w-full items-center justify-center gap-2 rounded-2xl border border-kc-navy/15 bg-kc-sky/40 py-3 text-sm font-semibold text-kc-navy transition hover:bg-kc-sky"
+          >
+            <BookMarked className="h-4 w-4" /> Add questions from the question bank
           </button>
         )}
       </div>
+
+      {pickerOpen && schoolId && (
+        <QuestionBankPicker
+          schoolId={schoolId}
+          subjectId={subjectId}
+          exclude={questions.map((q) => q.bankItemId).filter(Boolean) as string[]}
+          onClose={() => setPickerOpen(false)}
+          onAdd={addFromBank}
+        />
+      )}
 
       <div className="sticky bottom-0 z-30 -mx-3 border-t border-slate-200 bg-white/95 px-3 py-3 backdrop-blur md:-mx-6 md:px-6">
         <div className="flex items-center justify-between gap-3">

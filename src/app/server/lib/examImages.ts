@@ -1,3 +1,4 @@
+import QuestionBankItem from "@/app/server/models/QuestionBankItem";
 import ExamQuestion from "@/app/server/models/ExamQuestion";
 import { deleteFromCloudinary } from "@/app/server/utils/cloudinaryService";
 
@@ -22,6 +23,8 @@ export async function deleteUnusedExamImages(publicIds: (string | null | undefin
   for (const publicId of candidates) {
     try {
       if (await ExamQuestion.exists({ imagePublicId: publicId })) continue;
+      // The question bank may still use it (a question reused from or saved to the bank)
+      if (await QuestionBankItem.exists({ imagePublicId: publicId })) continue;
       await deleteFromCloudinary(publicId);
     } catch (error) {
       console.error("[Exam image cleanup error]", publicId, error);

@@ -76,6 +76,7 @@ const SECTIONS: MenuSection[] = [
         children: [
           { href: '/dashboard/exams/create', label: 'Create Exam', roles: withFeature(STAFF, 'cbt', 'edit') },
           { href: '/dashboard/exams', label: 'All Exams', roles: withFeature(STAFF, 'cbt') },
+          { href: '/dashboard/exams/question-bank', label: 'Question Bank', roles: withFeature(STAFF, 'cbt') },
         ],
       },
     ],

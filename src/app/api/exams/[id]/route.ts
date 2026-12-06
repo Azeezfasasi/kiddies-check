@@ -1,3 +1,6 @@
+import mongoose from "mongoose";
+import { bankUpdatesFrom, canEditBankItem, cleanTopics, isDifficulty, syncExamToBank } from "@/app/server/lib/questionBank";
+import QuestionBankItem from "@/app/server/models/QuestionBankItem";
 import { withAudit } from "@/app/server/lib/audit";
 import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { verifiedUserId } from "@/app/server/lib/requireAccess";
@@ -63,6 +66,8 @@ async function applyQuestionCorrections(examId, incoming, replacedImageIds: stri
     current.imageUrl = imageUrl;
     current.imagePublicId = imagePublicId;
     current.marks = Number(q.marks) || 1;
+    current.difficulty = isDifficulty(q.difficulty) ? q.difficulty : null;
+    current.topics = cleanTopics(q.topics);
     current.options.forEach((option, oi) => {
       option.text = q.options[oi].text;
       option.isCorrect = Boolean(q.options[oi].isCorrect);
@@ -100,8 +105,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const locked = await featureGateFor(req, user, exam.school, "cbt");
     if (locked) return locked;
 
-    const questions = await ExamQuestion.find({ exam: id }).sort({ order: 1 });
+    const docs = await ExamQuestion.find({ exam: id }).sort({ order: 1 }).lean();
     const attemptCount = await ExamAttempt.countDocuments({ exam: id });
+    // Whether this person may also update each question's copy in the question bank
+    const bankItems = await QuestionBankItem.find({ _id: { $in: docs.map((q) => q.bankItem).filter(Boolean) } }).select("createdBy school").lean();
+    const editable = new Set<string>();
+    for (const b of bankItems) if (await canEditBankItem(user, b)) editable.add(String(b._id));
+    const questions = docs.map((q) => ({ ...q, bankCanEdit: q.bankItem ? editable.has(String(q.bankItem)) : undefined }));
 
     return NextResponse.json({ success: true, exam, questions, attemptCount }, { status: 200 });
   } catch (error) {
@@ -190,6 +200,9 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
             type: q.type === "true-false" ? "true-false" : "single-choice",
             options: q.options.map((o) => ({ text: o.text, isCorrect: Boolean(o.isCorrect) })),
             marks: Number(q.marks) || 1,
+            difficulty: isDifficulty(q.difficulty) ? q.difficulty : null,
+            topics: cleanTopics(q.topics),
+            bankItem: mongoose.isValidObjectId(q.bankItemId) ? q.bankItemId : null,
           }))
         );
       }
@@ -203,6 +216,12 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
     exam.instructions = body.instructions ?? exam.instructions;
 
     await exam.save();
+
+    // Keep the school's question bank up to date with this exam's questions
+    if (body.questions) {
+      const saved = await ExamQuestion.find({ exam: id }).sort({ order: 1 }).lean();
+      await syncExamToBank(exam, saved, user, bankUpdatesFrom(body.questions)).catch((e) => console.error("[Question bank sync error]", e));
+    }
 
     // Remove diagrams that were dropped or replaced in this edit
     await deleteUnusedExamImages(replacedImageIds);
