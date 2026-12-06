@@ -27,7 +27,8 @@ const MIN_PASSWORD_LENGTH = 6;
 
 // JWT Secret
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key";
-const JWT_EXPIRE = process.env.JWT_EXPIRE || "7d";
+// Sign-ins last 30 days: most people use KiddiesCheck every day from the installed app
+const JWT_EXPIRE = process.env.JWT_EXPIRE || "30d";
 
 // Email configuration
 const transporter = nodemailer.createTransport({

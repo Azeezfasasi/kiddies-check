@@ -77,6 +77,15 @@ export default function RootLayout({ children }) {
         <meta name="apple-mobile-web-app-title" content="KiddiesCheck" />
         
         <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        {/* The installed app opens on the dashboard. Phones that installed it when it opened on the
+            landing page still launch at "/", so send the first page of each app launch there too.
+            Runs before the page draws; normal browser tabs are never redirected. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var app=(window.matchMedia&&(matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches))||navigator.standalone===true;if(!app)return;if(sessionStorage.getItem('kcAppLaunched'))return;sessionStorage.setItem('kcAppLaunched','1');if(location.pathname==='/'){location.replace('/dashboard')}}catch(e){}})();`,
+          }}
+        />
         <link rel="manifest" href="/manifest.json" />
         <link rel="icon" type="image/png" href="/kid.png" />
         <link rel="apple-touch-icon" href="/apple-icon.png" />

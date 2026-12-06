@@ -120,7 +120,7 @@ NEXT_PUBLIC_BASE_URL=http://localhost:3000
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 FRONTEND_URL=http://localhost:3000
 JWT_SECRET=replace-with-a-long-random-secret
-JWT_EXPIRE=7d
+JWT_EXPIRE=30d
 
 # Media uploads
 CLOUDINARY_CLOUD_NAME=your-cloud-name
