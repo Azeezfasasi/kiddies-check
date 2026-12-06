@@ -31,6 +31,7 @@ import Blog from "@/app/server/models/Blog";
 import Gallery from "@/app/server/models/Gallery";
 import FeeStructure from "@/app/server/models/FeeStructure";
 import { Subscriber, Campaign } from "@/app/server/models/Newsletter";
+import { addDays, isStaffAt, localParts, getSettings, staffRegister } from "@/app/server/lib/staffAttendance";
 
 export interface AiTool {
   name: string;
@@ -53,6 +54,10 @@ const isParent = (scope: AiScope) => scope.role === "parent";
 const hasSchoolData = (scope: AiScope) =>
   !isParent(scope) && ["academics", "school-manager", "billing", "schools", "report-cards", "cbt", "prospective", "promotion"].some((f) => scope.canRead(f as never));
 
+const lateAfter = (start: string, grace: number) => {
+  const m = Number(start.slice(0, 2)) * 60 + Number(start.slice(3, 5)) + grace;
+  return `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+};
 const noAccess = (what = "that") => ({ error: `You do not have access to ${what}.` });
 
 /** Loads a student the user may see (parents: own children; staff: in-scope schools). */
@@ -294,7 +299,7 @@ export const AI_TOOLS: AiTool[] = [
   {
     name: "get_attendance_summary",
     description:
-      "Pupil attendance totals and rate over a recent period, for a school, a class or a student. For school-level questions it also breaks attendance down per class (with class teacher) and per class teacher, lowest first. Staff attendance itself is not recorded on the platform.",
+      "Pupil attendance totals and rate over a recent period, for a school, a class or a student. For school-level questions it also breaks attendance down per class (with class teacher) and per class teacher, lowest first. For staff sign-in (teachers and staff arriving, lateness, hours) use get_staff_attendance.",
     parameters: {
       type: "object",
       properties: {
@@ -362,9 +367,84 @@ export const AI_TOOLS: AiTool[] = [
           .map(([teacher, t]) => ({ teacher, classes: t.classes, pupilAttendanceRate: round((t.present / t.total) * 100), records: t.total }))
           .sort((a, b) => a.pupilAttendanceRate - b.pupilAttendanceRate)
           .slice(0, 20);
-        result.note = "Only pupil attendance is recorded; there is no staff attendance register.";
       }
       return result;
+    },
+  },
+
+  {
+    name: "get_staff_attendance",
+    description:
+      "Staff sign-in register: which teachers and staff signed in, were late (against the school's start time and grace period), were away (sick, leave, official duty) or didn't sign in, and hours on site. School leaders and admins see everyone at the school; other staff see only their own record. Covers today or the last N days.",
+    parameters: {
+      type: "object",
+      properties: {
+        schoolId: { type: "string" },
+        days: { type: "number", description: "Days to cover, counting back from today (default 1 = today only, max 93)" },
+        name: { type: "string", description: "Only staff whose name contains this" },
+      },
+    },
+    available: (s) => !isParent(s) && (s.isAdmin || ["school-leader", "learning-specialist", "teacher", "staff"].includes(s.role)),
+    async run(scope, { schoolId, days, name }) {
+      const leader = scope.isAdmin || scope.role === "school-leader";
+      const requested = isId(schoolId) ? schoolId : scope.activeSchool?._id;
+      const schools = resolveSchools(scope, requested);
+      if (schools && schools.length === 0) return noAccess("that school");
+      const ids = schools ?? (await School.find({}).select("_id").limit(5).lean<Loose[]>()).map((x) => String(x._id));
+      if (!ids.length) return { note: "No schools found." };
+      const span = Math.min(Math.max(Math.round(Number(days) || 1), 1), 93);
+      const q = typeof name === "string" ? name.trim().toLowerCase() : "";
+      const names = new Map((await School.find({ _id: { $in: ids.slice(0, 5).map(oid) } }).select("name").lean<Loose[]>()).map((x) => [String(x._id), x.name]));
+      const out = [];
+      for (const id of ids.slice(0, 5)) {
+        const me = String(scope.user._id);
+        if (!leader && !(await isStaffAt(scope.user as never, id))) continue;
+        const settings = await getSettings(id);
+        const to = localParts(settings.timezone).day;
+        const reg = await staffRegister(id, addDays(to, -(span - 1)), to);
+        const staff = reg.staff.filter((st) => (leader ? true : st.id === me) && (!q || st.name.toLowerCase().includes(q)));
+        const fmt = (iso: unknown) => (iso ? new Date(iso as string).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: settings.timezone }) : null);
+        const todayOf = (uid: string) => {
+          const r = reg.records.find((x) => x.user === uid && x.day === reg.today);
+          if (!r) return { status: "not signed in" };
+          return r.status === "away"
+            ? { status: "away", reason: r.awayReason, note: r.note || undefined }
+            : { status: r.status === "late" ? `late by ${r.minutesLate} min` : "on time", signedIn: fmt(r.signInAt), signedOut: fmt(r.signOutAt) };
+        };
+        out.push({
+          school: names.get(id),
+          rules: { startTime: settings.startTime, graceMinutes: settings.graceMinutes, lateAfter: lateAfter(settings.startTime, settings.graceMinutes), lateOnlyOnSchoolDays: true, schoolDays: settings.schoolDays.map((d) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d]), locationCheck: settings.locationCheck.enabled },
+          today: new Date(`${reg.today}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }),
+          todayIsSchoolDay: settings.schoolDays.includes(localParts(settings.timezone).weekday),
+          period: { from: reg.from, to: reg.to, schoolDays: reg.schoolDays.length },
+          trackedSince: reg.trackingFrom,
+          staff: staff.slice(0, 60).map((st) => {
+            const sum = reg.summary.find((x) => x.user === st.id);
+            const late = reg.records.filter((x) => x.user === st.id && x.status === "late");
+            return {
+              name: st.name,
+              role: st.role,
+              today: todayOf(st.id),
+              ...(span > 1 && sum
+                ? {
+                    onTimeDays: sum.present,
+                    lateDays: sum.late,
+                    awayDays: sum.away,
+                    notSignedInDays: sum.absent,
+                    attendanceRate: sum.rate,
+                    hoursOnSite: round(sum.minutes / 60),
+                    averageMinutesLate: late.length ? Math.round(late.reduce((n, x) => n + x.minutesLate, 0) / late.length) : null,
+                  }
+                : {}),
+            };
+          }),
+        });
+      }
+      if (!out.length) return noAccess("staff attendance for that school");
+      return {
+        schools: out,
+        note: "Days before a school's first staff sign-in are not counted as missed. Attendance rate = school days signed in / school days so far.",
+      };
     },
   },
 

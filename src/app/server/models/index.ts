@@ -11,6 +11,8 @@ import "./AcademicObjectiveRating";
 import "./ActivityLog";
 import "./Assessment";
 import "./AssessmentSettings";
+import "./StaffAttendance";
+import "./StaffAttendanceSettings";
 import "./AssessmentTrend";
 import "./Attendance";
 import "./Blog";

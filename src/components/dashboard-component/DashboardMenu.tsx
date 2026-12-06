@@ -7,6 +7,7 @@ import {
   LayoutDashboard, NotepadText, Contact, Users, Mails, Images, FileStack, School, GraduationCap,
   UserRoundCog, House, Info, CalendarDays, Trash2, BookOpenText, Wallet, MessageSquare, Baby,
   UserPlus, MonitorCheck, ScrollText, ChevronDown, X, Presentation, CalendarCheck2, ArrowRightLeft, CopyPlus,
+  UserCheck,
 } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { ALL_ROLES, withFeature } from '@/utils/roles'
@@ -92,6 +93,7 @@ const SECTIONS: MenuSection[] = [
           { href: '/dashboard/assign-class', label: 'Class Assignment', roles: withFeature(LEADERS, 'school-manager') },
         ],
       },
+      { href: '/dashboard/staff-attendance', label: 'Staff Attendance', icon: UserCheck, roles: ['admin', 'school-leader'] },
       { href: '/dashboard/prospective-students', label: 'Prospective Students', icon: UserPlus, roles: withFeature(LEADERS, 'prospective') },
       { href: '/dashboard/grade-promotion', label: 'Grade Promotion', icon: GraduationCap, roles: withFeature(LEADERS, 'promotion') },
       {
