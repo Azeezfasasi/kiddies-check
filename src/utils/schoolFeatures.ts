@@ -26,6 +26,7 @@ export const SCHOOL_FEATURES = [
   { key: "prospective", plural: true, label: "Prospective students", short: "Prospect­ive", description: "Enquiries and applications from new families" },
   { key: "promotion", label: "Grade promotion", short: "Promo­tion", description: "Moving students up to their next class" },
   { key: "billing", label: "Billing", short: "Billing", description: "Fees, bills, payments and reminders" },
+  { key: "stars", plural: true, label: "Stars of the week", short: "Stars", description: "Teacher and student of the week on the dashboard, and the Monday announcements" },
 ] as const;
 
 export type SchoolFeatureKey = (typeof SCHOOL_FEATURES)[number]["key"];

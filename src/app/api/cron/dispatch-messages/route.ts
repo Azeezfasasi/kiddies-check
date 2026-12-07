@@ -1,11 +1,13 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/utils/db";
 import { dispatchDueMessages } from "@/app/server/lib/schoolMessaging";
+import { announceAllStars } from "@/app/server/lib/weeklyStars";
 
 export const maxDuration = 60;
 
 /**
- * GET /api/cron/dispatch-messages — sends scheduled school messages that are due.
+ * GET /api/cron/dispatch-messages — sends scheduled school messages that are due, and on
+ * Mondays announces each school's teacher and student of the week.
  * Called by Vercel Cron (which sends `Authorization: Bearer $CRON_SECRET`) or an external
  * pinger such as cron-job.org with the same header. Refused without the secret.
  */
@@ -17,7 +19,9 @@ export async function GET(req: NextRequest) {
   try {
     await connectDB();
     const result = await dispatchDueMessages(20);
-    return NextResponse.json({ success: true, ...result });
+    // Mondays (Tuesday as catch-up): tell last week's teacher and student of the week
+    const stars = await announceAllStars().catch((error) => ({ error: error.message }));
+    return NextResponse.json({ success: true, ...result, stars });
   } catch (error) {
     console.error("[Cron dispatch-messages error]", error);
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });

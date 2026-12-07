@@ -60,6 +60,7 @@ const UserChart = dynamic(() => import("@/components/dashboard-component/UserCha
   loading: () => <div className="h-80 rounded-xl bg-white shadow-sm animate-pulse" />,
 });
 
+const StarsOfTheWeek = dynamic(() => import("@/components/dashboard-component/StarsOfTheWeek"), { ssr: false });
 const StaffSignInCard = dynamic(() => import("@/components/dashboard-component/StaffSignInCard"), { ssr: false });
 const TeacherAttendanceActivityChart = dynamic(() => import("@/components/dashboard-component/TeacherAttendanceActivityChart"), {
   ssr: false,
@@ -111,8 +112,11 @@ export default function Dashboard() {
         <>
           <PausedFeaturesBanner />
           <StaffSignInCard />
+          <StarsOfTheWeek />
         </>
       )}
+      {/* Admins and KiddiesCheck staff see the stars of the school they've switched to */}
+      {(user?.role === "admin" || isPlatformRole(user?.role)) && <StarsOfTheWeek />}
 
       {user?.role === 'admin' ? (
         <>
@@ -151,6 +155,7 @@ export default function Dashboard() {
         </>
       ) : user?.role === 'parent' ? (
         <div className="mt-8">
+          <StarsOfTheWeek parent />
           <ParentDashboard />
         </div>
       ) : isPlatformRole(user?.role) ? (
