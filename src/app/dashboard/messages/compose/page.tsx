@@ -25,7 +25,7 @@ interface Attachment {
   publicId: string;
 }
 
-const MAX_FILES = 5;
+const MAX_FILES = 10;
 const MAX_FILE_BYTES = 3 * 1024 * 1024; // the upload goes through a 4.5MB request limit as base64
 const ACCEPT = ".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx";
 
