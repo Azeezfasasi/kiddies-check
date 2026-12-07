@@ -10,6 +10,7 @@ import type { UserDocument } from "@/app/server/models/User";
 import { roleLabel } from "@/utils/roles";
 import { fromKey, type ResolvedPeriod } from "./period";
 import type { SpotlightScope } from "./scope";
+import { loadStaff, staffDetail } from "./staff";
 
 /**
  * KPI maths for Spotlight. Each view runs a handful of grouped queries over
@@ -21,13 +22,15 @@ import type { SpotlightScope } from "./scope";
  *                     when fewer than half the pupils were marked, so a few marked
  *                     classes can't read as a perfect day; the detail then shows coverage.
  *   attendanceMarked  records marked, out of active pupils x working days
+ *   staffPresent      staff-days signed in, out of expected staff-days less approved
+ *                     absence (see staff.ts). staffOnTime: on-time sign-ins out of sign-ins.
  *   assessments       teachers who recorded >= 1 assessment in the period,
  *                     out of the scope's teachers. At arm level (and for arm
  *                     rows) it is pupils with >= 1 assessment, out of pupils,
  *                     because an arm has no teacher roster to measure against.
  */
 
-export type KpiKey = "assessments" | "present" | "attendanceMarked";
+export type KpiKey = "assessments" | "present" | "attendanceMarked" | "staffPresent" | "staffOnTime";
 export type Level = "network" | "school" | "arm";
 
 type Id = Types.ObjectId;
@@ -57,6 +60,12 @@ const MIN_PRESENT_COVERAGE = 50;
 const fullName = (u?: { firstName?: string; lastName?: string } | null) =>
   u ? `${u.firstName ?? ""} ${u.lastName ?? ""}`.trim() || null : null;
 const str = (v: unknown) => String(v);
+
+/** First and last day keys any part of the view needs (for the staff register, keyed by day). */
+function dayRange(period: ResolvedPeriod): [string | null, string | null] {
+  const all = [...period.days, ...(period.comparison?.days ?? []), ...period.series.flatMap((b) => b.days)].sort();
+  return [all[0] ?? null, all[all.length - 1] ?? null];
+}
 
 function windowOf(period: ResolvedPeriod) {
   const all = [...period.days, ...(period.comparison?.days ?? []), ...period.series.flatMap((b) => b.days)].sort();
@@ -140,7 +149,7 @@ function kpiBlock(
   const current = value(new Set(period.days));
   const previous = period.comparison ? value(new Set(period.comparison.days)) : null;
   const series = period.series.map((b) => ({ key: b.key, label: b.label, values: value(new Set(b.days)) }));
-  const keys: KpiKey[] = ["assessments", "present", "attendanceMarked"];
+  const keys: KpiKey[] = ["assessments", "present", "attendanceMarked", "staffPresent", "staffOnTime"];
   return Object.fromEntries(
     keys.map((k) => [
       k,
@@ -173,7 +182,7 @@ export async function networkView(user: UserDocument, scope: SpotlightScope, per
   const schoolIds = scope.schoolIds;
   const window = windowOf(period);
 
-  const [schools, pupils, arms, teachers, leaders, tallies, assessed] = await Promise.all([
+  const [schools, pupils, arms, teachers, leaders, tallies, assessed, staff] = await Promise.all([
     School.find({ _id: { $in: schoolIds } }).select("name location principal").populate("principal", "firstName lastName").lean(),
     Student.aggregate([{ $match: { school: { $in: schoolIds }, isActive: true } }, { $group: { _id: "$school", n: { $sum: 1 } } }]),
     Class.aggregate([{ $match: { school: { $in: schoolIds }, isActive: true } }, { $group: { _id: "$school", n: { $sum: 1 } } }]),
@@ -194,6 +203,7 @@ export async function networkView(user: UserDocument, scope: SpotlightScope, per
           { $group: { _id: { row: "$school", actor: "$teacher", day: dayKey } } },
         ])
       : [],
+    loadStaff(schoolIds, ...dayRange(period)),
   ]);
 
   const calc = calculator(
@@ -207,15 +217,19 @@ export async function networkView(user: UserDocument, scope: SpotlightScope, per
 
   const kpis = kpiBlock(period, (days) => {
     const att = calc.attendance(days, null, totalPupils);
-    const staff = recordingCoverage(calc.actors(days, null, null), allTeachers);
+    const recording = recordingCoverage(calc.actors(days, null, null), allTeachers);
+    const sf = staff.figures(days);
     return {
-      assessments: staff.value,
+      assessments: recording.value,
       present: att.present,
       attendanceMarked: att.attendanceMarked,
+      staffPresent: sf.staffPresent,
+      staffOnTime: sf.staffOnTime,
       detail: {
-        assessments: [{ label: "Teachers recording", value: `${fmtCount(staff.recorded)} of ${fmtCount(staff.total)}` }],
+        assessments: [{ label: "Teachers recording", value: `${fmtCount(recording.recorded)} of ${fmtCount(recording.total)}` }],
         present: presentDetail(att),
         attendanceMarked: [{ label: "Records marked", value: `${fmtCount(att.marked)} of ${fmtCount(att.expected)}` }],
+        ...staffDetail(sf),
       },
     };
   });
@@ -233,6 +247,7 @@ export async function networkView(user: UserDocument, scope: SpotlightScope, per
     const head = principal ? { id: str(principal._id), name: fullName(principal) } : leaderBySchool.get(id) ?? null;
     const schoolTeachers = teachers.get(id) ?? new Set<string>();
     const att = calc.attendance(periodDays, new Set([id]), pupilsBySchool.get(id) ?? 0);
+    const sf = staff.figures(periodDays, new Set([id]));
     return {
       id,
       name: s.name,
@@ -242,6 +257,8 @@ export async function networkView(user: UserDocument, scope: SpotlightScope, per
         assessments: recordingCoverage(calc.actors(periodDays, new Set([id]), null), schoolTeachers).value,
         present: att.present,
         attendanceMarked: att.attendanceMarked,
+        staffPresent: sf.staffPresent,
+        staffOnTime: sf.staffOnTime,
       },
     };
   });
@@ -253,9 +270,16 @@ export async function networkView(user: UserDocument, scope: SpotlightScope, per
       const school = schools.find((s) => str(s._id) === r.id)!;
       const principal = school.principal as unknown as { _id: unknown } | null;
       const head = principal ? { id: str(principal._id), name: r.subtitle } : leaderBySchool.get(r.id);
-      return head?.name
-        ? { id: head.id, name: head.name, subtitle: `Head Teacher, ${r.name}`, href: { level: "school" as Level, id: r.id }, kpis: rowById.get(r.id)!.kpis }
-        : null;
+      if (!head?.name) return null;
+      // School figures, with the head teacher's own sign-ins for the staff KPIs
+      const own = staff.figures(periodDays, new Set([r.id]), new Set([head.id]));
+      return {
+        id: head.id,
+        name: head.name,
+        subtitle: `Head Teacher, ${r.name}`,
+        href: { level: "school" as Level, id: r.id },
+        kpis: { ...rowById.get(r.id)!.kpis, staffPresent: own.staffPresent, staffOnTime: own.staffOnTime },
+      };
     })
     .filter((r): r is ViewRow => r !== null);
 
@@ -291,7 +315,7 @@ export async function networkView(user: UserDocument, scope: SpotlightScope, per
 export async function schoolView(schoolId: Id, period: ResolvedPeriod) {
   const window = windowOf(period);
 
-  const [school, classes, pupils, teachers, leaders, tallies, rowAssessed, teacherAssessed] = await Promise.all([
+  const [school, classes, pupils, teachers, leaders, tallies, rowAssessed, teacherAssessed, staff] = await Promise.all([
     School.findById(schoolId).select("name email phone location principal").populate("principal", "firstName lastName email").lean(),
     Class.find({ school: schoolId, isActive: true }).select("name section level classTeacher").populate("classTeacher", "firstName lastName").sort({ name: 1 }).lean(),
     Student.aggregate([{ $match: { school: schoolId, isActive: true } }, { $group: { _id: "$class", n: { $sum: 1 } } }]),
@@ -319,6 +343,7 @@ export async function schoolView(schoolId: Id, period: ResolvedPeriod) {
           { $group: { _id: { row: "$class", actor: "$teacher", day: dayKey } } },
         ])
       : [],
+    loadStaff([schoolId], ...dayRange(period)),
   ]);
   if (!school) return null;
 
@@ -332,15 +357,19 @@ export async function schoolView(schoolId: Id, period: ResolvedPeriod) {
 
   const kpis = kpiBlock(period, (days) => {
     const att = byClass.attendance(days, null, totalPupils);
-    const staff = recordingCoverage(byTeacher.actors(days, null, null), schoolTeachers);
+    const recording = recordingCoverage(byTeacher.actors(days, null, null), schoolTeachers);
+    const sf = staff.figures(days);
     return {
-      assessments: staff.value,
+      assessments: recording.value,
       present: att.present,
       attendanceMarked: att.attendanceMarked,
+      staffPresent: sf.staffPresent,
+      staffOnTime: sf.staffOnTime,
       detail: {
-        assessments: [{ label: "Teachers recording", value: `${staff.recorded} of ${staff.total}` }],
+        assessments: [{ label: "Teachers recording", value: `${recording.recorded} of ${recording.total}` }],
         present: presentDetail(att),
         attendanceMarked: [{ label: "Records marked", value: `${fmtCount(att.marked)} of ${fmtCount(att.expected)}` }],
+        ...staffDetail(sf),
       },
     };
   });
@@ -350,6 +379,9 @@ export async function schoolView(schoolId: Id, period: ResolvedPeriod) {
     const id = str(c._id);
     const classPupils = pupilsByClass.get(id) ?? 0;
     const att = byClass.attendance(periodDays, new Set([id]), classPupils);
+    // Staff KPIs for an arm are its class teacher's sign-ins
+    const teacherId = (c.classTeacher as unknown as { _id?: unknown } | null)?._id;
+    const sf = teacherId ? staff.figures(periodDays, null, new Set([str(teacherId)])) : null;
     return {
       id,
       name: [c.name, c.section].filter(Boolean).join(" "),
@@ -359,6 +391,8 @@ export async function schoolView(schoolId: Id, period: ResolvedPeriod) {
         assessments: pct(byClass.actors(periodDays, new Set([id]), null).size, classPupils),
         present: att.present,
         attendanceMarked: att.attendanceMarked,
+        staffPresent: sf?.staffPresent ?? null,
+        staffOnTime: sf?.staffOnTime ?? null,
       },
     };
   });
@@ -372,6 +406,7 @@ export async function schoolView(schoolId: Id, period: ResolvedPeriod) {
     const id = str(t._id);
     const ownClass = classes.find((c) => str((c.classTeacher as unknown as { _id?: unknown })?._id) === id);
     const classRow = ownClass ? rows.find((r) => r.id === str(ownClass._id)) : undefined;
+    const sf = staff.figures(periodDays, null, new Set([id]));
     return {
       id,
       name: fullName(t) ?? t.email,
@@ -381,6 +416,8 @@ export async function schoolView(schoolId: Id, period: ResolvedPeriod) {
         assessments: recordedTeachers.has(id) ? 100 : 0,
         present: classRow?.kpis.present ?? null,
         attendanceMarked: classRow?.kpis.attendanceMarked ?? null,
+        staffPresent: sf.staffPresent,
+        staffOnTime: sf.staffOnTime,
       },
     };
   }).sort((a, b) => a.name.localeCompare(b.name));
@@ -429,7 +466,8 @@ export async function armView(classId: Id, period: ResolvedPeriod) {
   const students = await Student.find({ class: classId, isActive: true }).select("firstName lastName enrollmentNo").sort({ lastName: 1 }).lean();
   const studentIds = students.map((s) => s._id);
 
-  const [tallies, assessed, assessors] = await Promise.all([
+  const armSchool = (cls.school as unknown as { _id: Id })._id;
+  const [tallies, assessed, assessors, staff] = await Promise.all([
     window
       ? Attendance.aggregate([
           { $match: { student: { $in: studentIds }, date: window } },
@@ -448,7 +486,11 @@ export async function armView(classId: Id, period: ResolvedPeriod) {
           { $group: { _id: "$teacher", n: { $sum: 1 } } },
         ])
       : [],
+    loadStaff([armSchool], ...dayRange(period)),
   ]);
+  // The arm's staff: its class teacher plus everyone who recorded assessments for it
+  const armClassTeacher = (cls.classTeacher as unknown as { _id?: unknown } | null)?._id;
+  const armStaff = new Set([...(armClassTeacher ? [str(armClassTeacher)] : []), ...assessors.map((a) => str(a._id))]);
 
   const calc = calculator(
     tallies.map((t) => ({ row: str(t._id.row), day: t._id.day, marked: t.marked, present: t.present, late: t.late })),
@@ -458,14 +500,18 @@ export async function armView(classId: Id, period: ResolvedPeriod) {
   const kpis = kpiBlock(period, (days) => {
     const att = calc.attendance(days, null, students.length);
     const assessedPupils = calc.actors(days, null, null).size;
+    const sf = staff.figures(days, null, armStaff);
     return {
       assessments: pct(assessedPupils, students.length),
       present: att.present,
       attendanceMarked: att.attendanceMarked,
+      staffPresent: sf.staffPresent,
+      staffOnTime: sf.staffOnTime,
       detail: {
         assessments: [{ label: "Pupils assessed", value: `${assessedPupils} of ${students.length}` }],
         present: presentDetail(att),
         attendanceMarked: [{ label: "Records marked", value: `${fmtCount(att.marked)} of ${fmtCount(att.expected)}` }],
+        ...staffDetail(sf),
       },
     };
   });
@@ -483,6 +529,8 @@ export async function armView(classId: Id, period: ResolvedPeriod) {
         assessments: calc.actors(periodDays, new Set([id]), null).size ? 100 : 0,
         present: att.present,
         attendanceMarked: att.attendanceMarked,
+        staffPresent: null,
+        staffOnTime: null,
       },
     };
   });
@@ -495,14 +543,17 @@ export async function armView(classId: Id, period: ResolvedPeriod) {
   const people = new Map<string, { name: string; email?: string }>();
   if (classTeacher) people.set(str(classTeacher._id), { name: fullName(classTeacher) ?? "", email: classTeacher.email });
   assessorUsers.forEach((u) => people.set(str(u._id), { name: fullName(u) ?? u.email, email: u.email }));
-  const team: ViewRow[] = [...people.entries()].map(([id, p]) => ({
-    id,
-    name: p.name,
-    subtitle: classTeacher && str(classTeacher._id) === id ? "Class teacher" : "Subject teacher",
-    href: null,
-    kpis: { assessments: countBy.get(id) ? 100 : 0, present: null, attendanceMarked: null },
-    detail: `${countBy.get(id) ?? 0} assessments recorded`,
-  }));
+  const team: ViewRow[] = [...people.entries()].map(([id, p]) => {
+    const sf = staff.figures(periodDays, null, new Set([id]));
+    return {
+      id,
+      name: p.name,
+      subtitle: classTeacher && str(classTeacher._id) === id ? "Class teacher" : "Subject teacher",
+      href: null,
+      kpis: { assessments: countBy.get(id) ? 100 : 0, present: null, attendanceMarked: null, staffPresent: sf.staffPresent, staffOnTime: sf.staffOnTime },
+      detail: `${countBy.get(id) ?? 0} assessments recorded`,
+    };
+  });
 
   const school = cls.school as unknown as { _id: unknown; name: string };
   return {
