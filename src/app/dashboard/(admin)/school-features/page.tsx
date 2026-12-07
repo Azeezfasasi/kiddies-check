@@ -119,7 +119,7 @@ export default function SchoolFeaturesPage() {
           <p className="p-8 text-center text-sm text-slate-500">{schools.length ? "No schools match." : "No schools yet."}</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[66rem] table-fixed text-sm">
+            <table className="w-full min-w-[64rem] table-fixed text-sm">
               <caption className="sr-only">Features per school</caption>
               <thead>
                 <tr className="text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
@@ -127,7 +127,7 @@ export default function SchoolFeaturesPage() {
                     School
                   </th>
                   {SCHOOL_FEATURES.map((f) => (
-                    <th key={f.key} scope="col" className="w-[4.5rem] px-0.5 py-3 text-center align-bottom leading-tight" title={`${f.label}: ${f.description}`}>
+                    <th key={f.key} scope="col" className="w-[4.1rem] px-0.5 py-3 text-center align-bottom leading-tight" title={`${f.label}: ${f.description}`}>
                       {f.short}
                     </th>
                   ))}
@@ -138,9 +138,9 @@ export default function SchoolFeaturesPage() {
                   const pending = Object.keys(staged[r._id] || {}).length;
                   return (
                     <tr key={r._id} className={pending ? "bg-kc-sky/30" : "hover:bg-slate-50/60"}>
-                      <th scope="row" className={`sticky left-0 z-10 w-48 px-3 py-2.5 text-left align-top font-normal ${pending ? "bg-[#eef5ff]" : "bg-white"}`}>
-                        <span className="block max-w-[11rem] truncate font-semibold text-kc-ink">{r.name}</span>
-                        <span className="flex max-w-[11rem] items-center gap-1.5 text-xs text-slate-500">
+                      <th scope="row" className={`sticky left-0 z-10 w-44 px-3 py-2.5 text-left align-top font-normal ${pending ? "bg-[#eef5ff]" : "bg-white"}`}>
+                        <span className="block max-w-[10rem] truncate font-semibold text-kc-ink">{r.name}</span>
+                        <span className="flex max-w-[10rem] items-center gap-1.5 text-xs text-slate-500">
                           <span className="truncate">{pausedCount(r) ? `${pausedCount(r)} paused` : "All on"}</span>
                           <span aria-hidden="true">·</span>
                           <select
@@ -177,7 +177,7 @@ export default function SchoolFeaturesPage() {
                               onChange={(e) => stage(r, f.key, e.target.value as FeatureLevel)}
                               aria-label={`${f.label} at ${r.name}`}
                               title={d?.until ? `${LEVEL_LABEL[d.level]} until ${fmtDate(d.until)}${d.reason ? ` · ${d.reason}` : ""}` : d?.reason || f.label}
-                              className={`w-[4.25rem] cursor-pointer appearance-none rounded-full px-1 py-1 text-center text-[11px] font-semibold ring-1 transition focus:outline-none focus:ring-2 focus:ring-kc-navy ${CELL[v]} ${changed ? "outline outline-2 outline-offset-1 outline-kc-navy" : ""}`}
+                              className={`w-[3.85rem] cursor-pointer appearance-none rounded-full px-1 py-1 text-center text-[11px] font-semibold ring-1 transition focus:outline-none focus:ring-2 focus:ring-kc-navy ${CELL[v]} ${changed ? "outline outline-2 outline-offset-1 outline-kc-navy" : ""}`}
                             >
                               {(["on", "read-only", "off"] as FeatureLevel[]).map((l) => (
                                 <option key={l} value={l}>
