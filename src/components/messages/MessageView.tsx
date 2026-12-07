@@ -1,6 +1,8 @@
 "use client";
 
-import { CalendarDays, Clock, MapPin, Paperclip, FileText, Image as ImageIcon } from "lucide-react";
+import { useState } from "react";
+import { CalendarDays, Clock, Expand, MapPin, Paperclip, FileText } from "lucide-react";
+import ImageLightbox from "./ImageLightbox";
 
 export interface MessageAttachment {
   url: string;
@@ -57,17 +59,49 @@ export function EventBox({ event }: { event?: MessageEvent | null }) {
   );
 }
 
+const isImageAttachment = (a: MessageAttachment) => (a.type || "").startsWith("image/") || /\.(png|jpe?g|gif|webp|avif)(\?|$)/i.test(a.url);
+
+/** Pictures show as thumbnails that open a full-screen viewer; other files are download links. */
 export function AttachmentList({ attachments }: { attachments?: MessageAttachment[] }) {
+  const [viewing, setViewing] = useState<number | null>(null);
   if (!attachments?.length) return null;
+  const images = attachments.filter(isImageAttachment);
+  const files = attachments.filter((a) => !isImageAttachment(a));
   return (
     <div className="mt-6 border-t border-slate-100 pt-4">
-      <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
+      <p className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-700">
         <Paperclip className="h-4 w-4" aria-hidden="true" /> Attachments ({attachments.length})
+        {images.length > 0 && <span className="font-normal text-slate-500">· tap a picture to view it full screen</span>}
       </p>
-      <ul className="grid gap-2 sm:grid-cols-2">
-        {attachments.map((a, i) => {
-          const isImage = (a.type || "").startsWith("image/") || /\.(png|jpe?g|gif|webp)$/i.test(a.url);
-          return (
+
+      {images.length > 0 && (
+        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+          {images.map((a, i) => (
+            <li key={`${a.url}-${i}`}>
+              <button
+                type="button"
+                onClick={() => setViewing(i)}
+                className="group relative block aspect-[4/3] w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100 text-left focus:outline-none focus:ring-2 focus:ring-kc-navy"
+                aria-label={`View ${a.name || `picture ${i + 1}`} full screen`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={a.url} alt="" loading="lazy" className="h-full w-full object-cover object-top transition duration-300 group-hover:scale-[1.03]" />
+                <span className="absolute inset-0 flex items-center justify-center bg-kc-ink/0 transition group-hover:bg-kc-ink/30">
+                  <Expand className="h-6 w-6 text-white opacity-0 drop-shadow transition group-hover:opacity-100" aria-hidden="true" />
+                </span>
+                <span className="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-gradient-to-t from-black/70 to-transparent px-2 pb-1.5 pt-5 text-[11px] text-white">
+                  <span className="min-w-0 flex-1 truncate">{a.name || "Picture"}</span>
+                  {a.size ? <span className="shrink-0 opacity-80">{formatSize(a.size)}</span> : null}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {files.length > 0 && (
+        <ul className={`grid gap-2 sm:grid-cols-2 ${images.length ? "mt-3" : ""}`}>
+          {files.map((a, i) => (
             <li key={`${a.url}-${i}`}>
               <a
                 href={a.url}
@@ -75,18 +109,16 @@ export function AttachmentList({ attachments }: { attachments?: MessageAttachmen
                 rel="noopener noreferrer"
                 className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm hover:border-kc-navy/20 hover:bg-kc-sky/60"
               >
-                {isImage ? (
-                  <ImageIcon className="h-5 w-5 shrink-0 text-slate-500" aria-hidden="true" />
-                ) : (
-                  <FileText className="h-5 w-5 shrink-0 text-slate-500" aria-hidden="true" />
-                )}
+                <FileText className="h-5 w-5 shrink-0 text-slate-500" aria-hidden="true" />
                 <span className="min-w-0 flex-1 truncate font-medium text-kc-ink">{a.name || "Attachment"}</span>
                 {a.size ? <span className="shrink-0 text-xs text-slate-500">{formatSize(a.size)}</span> : null}
               </a>
             </li>
-          );
-        })}
-      </ul>
+          ))}
+        </ul>
+      )}
+
+      {viewing !== null && <ImageLightbox images={images.map((a) => ({ url: a.url, name: a.name }))} startIndex={viewing} onClose={() => setViewing(null)} />}
     </div>
   );
 }

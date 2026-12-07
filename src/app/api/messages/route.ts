@@ -14,6 +14,8 @@ import { checkAudience, dispatchDueMessages, dispatchMessage, sendPermission } f
 // Sending to a whole school (inbox entries + emails) can take a little while
 export const maxDuration = 60;
 
+// Up to 10 files per message (the compose page uses the same limit)
+const MAX_ATTACHMENTS = 10;
 const fail = (message: string, status: number) => NextResponse.json({ success: false, message }, { status });
 const isId = (v: unknown) => typeof v === "string" && mongoose.Types.ObjectId.isValid(v);
 
@@ -99,7 +101,7 @@ async function postHandler(req: NextRequest) {
     };
     if (event.date && isNaN(event.date.getTime())) return fail("The event date isn't valid", 400);
 
-    const attachments = (Array.isArray(body.attachments) ? body.attachments : []).slice(0, 5).map((a) => ({
+    const attachments = (Array.isArray(body.attachments) ? body.attachments : []).slice(0, MAX_ATTACHMENTS).map((a) => ({
       url: String(a?.url || ""),
       name: String(a?.name || "Attachment").slice(0, 200),
       type: String(a?.type || "").slice(0, 100),
