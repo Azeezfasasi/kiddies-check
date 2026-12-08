@@ -18,6 +18,7 @@ import "./QuestionBankItem";
 import "./QuestionBankMeta";
 import "./WeeklyStars";
 import "./WeeklyNetworkStars";
+import "./StarsRulesSettings";
 import "./AssessmentTrend";
 import "./Attendance";
 import "./Blog";
