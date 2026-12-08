@@ -8,6 +8,8 @@ import SchoolMember from "@/app/server/models/SchoolMember";
 import User from "@/app/server/models/User";
 import { fromKey, type ResolvedPeriod } from "./period";
 import { loadStaff } from "./staff";
+import { rulesFor } from "@/app/server/lib/starsRules";
+import { describeRules, type StarsRules } from "@/utils/starsRules";
 
 /**
  * "Of the week" highlights for Spotlight: the best school, teacher and student in the
@@ -19,10 +21,6 @@ type Id = Types.ObjectId;
 type Level = "network" | "school" | "arm";
 const str = (v: unknown) => String(v);
 const pct = (num: number, den: number) => (den > 0 ? Math.round((num / den) * 1000) / 10 : null);
-const avg = (xs: (number | null)[]) => {
-  const v = xs.filter((x): x is number => typeof x === "number");
-  return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : null;
-};
 const fullName = (u?: { firstName?: string; lastName?: string } | null) => (u ? `${u.firstName ?? ""} ${u.lastName ?? ""}`.trim() : "");
 const fmtPct = (v: number | null) => (v === null ? "–" : `${Math.round(v)}%`);
 
@@ -41,21 +39,27 @@ export interface Award {
   empty: string;
 }
 
-export const RULES = {
-  school:
-    "Average of the week's five KPIs: pupils present, attendance marked, assessment records, staff present and staff on time. A school needs at least three of them, and at least half of its attendance marked.",
-  teacher:
-    "Average of their own attendance, punctuality, how much of their class's attendance they marked, and how many assessments they recorded compared with the most active teacher. Needs at least two of these and some activity in the week.",
-  student:
-    "Highest average assessment score in the week, with at least two assessments and at least 80% attendance on the days marked. Ties go to more assessments, then better attendance.",
-};
+/** Weighted average of the values that have data; `available` counts the weighted ones with data. */
+function weighted(parts: [number | null, number][]) {
+  let sum = 0, weight = 0, available = 0;
+  for (const [v, w] of parts) {
+    if (w <= 0 || v === null) continue;
+    sum += v * w;
+    weight += w;
+    available += 1;
+  }
+  return { score: weight ? Math.round((sum / weight) * 10) / 10 : 0, available };
+}
 
 function rank<T extends { score: number }>(xs: T[], tie: (a: T, b: T) => number) {
   return [...xs].sort((a, b) => b.score - a.score || tie(a, b));
 }
 
 /** Everything the three awards need, for the schools and (optionally) the one class in view. */
-export async function weekHighlights(level: Level, schoolIds: Id[], classId: Id | null, period: ResolvedPeriod) {
+export async function weekHighlights(level: Level, schoolIds: Id[], classId: Id | null, period: ResolvedPeriod, rulesOverride?: StarsRules) {
+  // The rules in force for this week (an admin's draft when previewing)
+  const rules = rulesOverride ?? (await rulesFor(period.start));
+  const text = describeRules(rules);
   const days = new Set(period.days);
   const first = period.days[0] ?? null;
   const last = period.days[period.days.length - 1] ?? null;
@@ -73,7 +77,7 @@ export async function weekHighlights(level: Level, schoolIds: Id[], classId: Id 
         ])
       : [],
     window
-      ? Assessment.find({ ...scopeMatch, date: window }).select("student teacher class school score maxScore").lean<{ student: unknown; teacher?: unknown; class?: unknown; school: unknown; score: number; maxScore: number }[]>()
+      ? Assessment.find({ ...scopeMatch, date: window }).select("student teacher class school score maxScore assessmentType").lean<{ student: unknown; teacher?: unknown; class?: unknown; school: unknown; score: number; maxScore: number; assessmentType?: string }[]>()
       : [],
     loadStaff(schoolIds, first, last),
   ]);
@@ -99,8 +103,10 @@ export async function weekHighlights(level: Level, schoolIds: Id[], classId: Id 
 
   // ---------------- Student of the week
   const byStudent = new Map<string, { total: number; n: number }>();
+  const types = new Set<string>(rules.student.types);
   for (const a of assessments) {
     if (!a.maxScore || !studentById.has(str(a.student))) continue;
+    if (types.size && !types.has(a.assessmentType ?? "")) continue;
     const e = byStudent.get(str(a.student)) ?? { total: 0, n: 0 };
     e.total += (a.score / a.maxScore) * 100;
     e.n += 1;
@@ -113,8 +119,15 @@ export async function weekHighlights(level: Level, schoolIds: Id[], classId: Id 
       const attendanceRate = a ? pct(a.present, a.marked) : null;
       return { id, s, average: Math.round((e.total / e.n) * 10) / 10, n: e.n, attendanceRate, score: Math.round((e.total / e.n) * 10) / 10 };
     })
-    .filter((c) => c.n >= 2 && (c.attendanceRate === null || c.attendanceRate >= 80));
-  const students3 = rank(studentCandidates, (a, b) => b.n - a.n || (b.attendanceRate ?? 0) - (a.attendanceRate ?? 0)).slice(0, 3);
+    .filter((c) => c.n >= rules.student.minAssessments && (c.attendanceRate === null || c.attendanceRate >= rules.student.minAttendance));
+  const studentTie = (a: (typeof studentCandidates)[number], b: (typeof studentCandidates)[number]) => {
+    for (const t of rules.student.ties) {
+      const d = t === "assessments" ? b.n - a.n : (b.attendanceRate ?? 0) - (a.attendanceRate ?? 0);
+      if (d) return d;
+    }
+    return 0;
+  };
+  const students3 = rank(studentCandidates, studentTie).slice(0, 3);
   const studentPick = (c: (typeof students3)[number]): Pick => ({
     id: c.id,
     name: fullName(c.s),
@@ -164,12 +177,25 @@ export async function weekHighlights(level: Level, schoolIds: Id[], classId: Id 
       const marking = ownClass && pupils && days.size ? Math.min(100, pct(markedByClass.get(str(ownClass._id)) ?? 0, pupils * days.size) ?? 0) : null;
       const count = assessedBy.get(id) ?? 0;
       const assessing = mostAssessments > 0 ? pct(count, mostAssessments) : null;
-      const parts = [sf.staffPresent, sf.staffOnTime, marking, assessing];
-      const available = parts.filter((p) => p !== null).length;
+      const w = rules.teacher.weights;
+      const { score, available } = weighted([
+        [sf.staffPresent, w.signedIn],
+        [sf.staffOnTime, w.onTime],
+        [marking, w.marking],
+        [assessing, w.assessing],
+      ]);
       const active = count > 0 || sf.signedIn > 0 || (marking ?? 0) > 0;
-      return { id, ownClass, sf, marking, count, available, active, score: avg(parts) ?? 0 };
+      return { id, ownClass, sf, marking, count, available, active, score };
     })
-    .filter((c) => c.active && c.available >= 2);
+    .filter(
+      (c) =>
+        c.active &&
+        c.available >= rules.teacher.minMeasures &&
+        c.sf.signedIn >= rules.teacher.minSignInDays &&
+        c.count >= rules.teacher.minAssessments &&
+        (rules.teacher.maxAwayDays === null || c.sf.away <= rules.teacher.maxAwayDays) &&
+        (!rules.teacher.classTeachersOnly || !!c.ownClass)
+    );
   const teachers3 = rank(teacherCandidates, (a, b) => b.count - a.count).slice(0, 3);
   const teacherPick = (c: (typeof teachers3)[number]): Pick => {
     const school = teacherSchool.get(c.id);
@@ -226,11 +252,17 @@ export async function weekHighlights(level: Level, schoolIds: Id[], classId: Id 
         const roster = new Set([...(teachersBySchool.get(id) ?? []), ...recorders]);
         const assessing = pct(recorders.size, roster.size);
         const sf = staff.figures(days, new Set([id]));
-        const parts = [present, marked, assessing, sf.staffPresent, sf.staffOnTime];
-        const available = parts.filter((p) => p !== null).length;
-        return { id, pupils, present, marked, assessing, sf, available, score: avg(parts) ?? 0 };
+        const w = rules.school.weights;
+        const { score, available } = weighted([
+          [present, w.present],
+          [marked, w.marked],
+          [assessing, w.assessing],
+          [sf.staffPresent, w.staffPresent],
+          [sf.staffOnTime, w.staffOnTime],
+        ]);
+        return { id, pupils, present, marked, assessing, sf, available, score };
       })
-      .filter((c) => c.available >= 3 && (c.marked ?? 0) >= 50);
+      .filter((c) => c.available >= rules.school.minMeasures && (rules.school.minMarked === 0 || (c.marked ?? 0) >= rules.school.minMarked));
     const schools3 = rank(schoolCandidates, (a, b) => b.pupils - a.pupils).slice(0, 3);
     const schoolPick = (c: (typeof schools3)[number]): Pick => ({
       id: c.id,
@@ -249,7 +281,7 @@ export async function weekHighlights(level: Level, schoolIds: Id[], classId: Id 
     schoolAward = {
       winner: schools3[0] ? schoolPick(schools3[0]) : null,
       runnersUp: schools3.slice(1).map(schoolPick),
-      rule: RULES.school,
+      rule: text.school,
       empty: "No school has enough attendance and assessment data for this week yet.",
     };
   }
@@ -259,13 +291,13 @@ export async function weekHighlights(level: Level, schoolIds: Id[], classId: Id 
     teacher: {
       winner: teachers3[0] ? teacherPick(teachers3[0]) : null,
       runnersUp: teachers3.slice(1).map(teacherPick),
-      rule: RULES.teacher,
+      rule: text.teacher,
       empty: "No teacher has enough sign-ins, register marking or assessments recorded this week yet.",
     } satisfies Award,
     student: {
       winner: students3[0] ? studentPick(students3[0]) : null,
       runnersUp: students3.slice(1).map(studentPick),
-      rule: RULES.student,
+      rule: text.student,
       empty: "No pupil has two or more assessments recorded this week yet.",
     } satisfies Award,
   };
