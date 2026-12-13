@@ -151,6 +151,10 @@ export async function GET(req: NextRequest) {
     }
 
     if (!isAcademicAdmin(user.role, "view")) {
+      // Only staff who take attendance can read the register (not parents, bursars or other roles)
+      if (!ATTENDANCE_ROLES.includes(user.role)) {
+        return Response.json({ error: "Access denied" }, { status: 403 });
+      }
       const hasAccess =
         (user.schoolId && user.schoolId.toString() === schoolId) ||
         (user.managedSchools && user.managedSchools.some(sid => sid.toString() === schoolId));

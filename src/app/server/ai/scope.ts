@@ -36,6 +36,7 @@ const ORIGINAL_ROLE_FEATURES: Record<string, Feature[]> = {
   ],
   "school-leader": ["academics", "report-cards", "cbt", "prospective", "promotion", "billing", "school-manager", "calendar", "logs"],
   teacher: ["academics", "report-cards", "cbt", "calendar"],
+  bursar: ["billing"],
   parent: [],
 };
 

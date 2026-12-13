@@ -60,6 +60,7 @@ const UserChart = dynamic(() => import("@/components/dashboard-component/UserCha
   loading: () => <div className="h-80 rounded-xl bg-white shadow-sm animate-pulse" />,
 });
 
+const BursarDashboard = dynamic(() => import("@/components/dashboard-component/BursarDashboard"), { ssr: false });
 const StarsOfTheWeek = dynamic(() => import("@/components/dashboard-component/StarsOfTheWeek"), { ssr: false });
 const StaffSignInCard = dynamic(() => import("@/components/dashboard-component/StaffSignInCard"), { ssr: false });
 const TeacherAttendanceActivityChart = dynamic(() => import("@/components/dashboard-component/TeacherAttendanceActivityChart"), {
@@ -108,7 +109,7 @@ export default function Dashboard() {
   return (
     <div className="mx-auto max-w-7xl">
       <DashboardWelcome />
-      {["teacher", "school-leader", "learning-specialist", "staff"].includes(user?.role ?? "") && (
+      {["teacher", "school-leader", "learning-specialist", "staff", "bursar"].includes(user?.role ?? "") && (
         <>
           <PausedFeaturesBanner />
           <StaffSignInCard />
@@ -153,6 +154,8 @@ export default function Dashboard() {
             </div>
           </section>
         </>
+      ) : user?.role === 'bursar' ? (
+        <BursarDashboard />
       ) : user?.role === 'parent' ? (
         <div className="mt-8">
           <StarsOfTheWeek parent />

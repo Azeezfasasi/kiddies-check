@@ -13,7 +13,7 @@ import { sendBulkEmail } from "@/app/server/utils/emailService";
 import emailTemplates from "@/app/server/templates/emailTemplates";
 import { can } from "@/utils/roles";
 
-export const MESSAGE_ROLES = ["teacher", "learning-specialist", "school-leader", "parent", "staff"] as const;
+export const MESSAGE_ROLES = ["teacher", "learning-specialist", "school-leader", "parent", "staff", "bursar"] as const;
 export type MessageRole = (typeof MESSAGE_ROLES)[number];
 export const MESSAGE_ROLE_LABELS: Record<MessageRole, string> = {
   teacher: "Teachers",
@@ -21,6 +21,7 @@ export const MESSAGE_ROLE_LABELS: Record<MessageRole, string> = {
   "school-leader": "School leaders",
   parent: "Parents",
   staff: "Other staff",
+  bursar: "Bursars",
 };
 
 // Teachers may message these roles, for classes they teach
@@ -55,6 +56,16 @@ export async function sendPermission(user: UserDocument, schoolId: string): Prom
 
   if (isLeader(user.role)) {
     if (!(await canActOnSchool(user, schoolId))) return none;
+    const classes = await Class.find({ school: schoolId, isActive: { $ne: false } }).select("_id").lean();
+    return { canSend: true, scope: "school", roles: [...MESSAGE_ROLES], classIds: classes.map((c) => String(c._id)) };
+  }
+
+  // Bursars message the whole school's parents and staff (fees, payment deadlines)
+  if (user.role === "bursar") {
+    const inSchool =
+      (user.schoolId && String(user.schoolId) === schoolId) ||
+      !!(await SchoolMember.exists({ user: user._id, school: schoolId, role: "bursar", status: "active" }));
+    if (!inSchool) return none;
     const classes = await Class.find({ school: schoolId, isActive: { $ne: false } }).select("_id").lean();
     return { canSend: true, scope: "school", roles: [...MESSAGE_ROLES], classIds: classes.map((c) => String(c._id)) };
   }
@@ -118,7 +129,7 @@ export async function resolveAudience(schoolId: string, audience: Audience, send
     }
   }
 
-  for (const role of ["learning-specialist", "school-leader", "staff"] as MessageRole[]) {
+  for (const role of ["learning-specialist", "school-leader", "staff", "bursar"] as MessageRole[]) {
     if (audience.roles.includes(role)) await addStaff(role);
   }
 

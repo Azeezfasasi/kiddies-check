@@ -13,6 +13,7 @@ const MEMBER_ROLES = [
   { value: 'parent', label: 'Parent', color: 'bg-rose-50 text-rose-700' },
   { value: 'learning-specialist', label: 'Learning specialist', color: 'bg-teal-50 text-teal-700' },
   { value: 'school-leader', label: 'School leader', color: 'bg-kc-sky text-kc-navy' },
+  { value: 'bursar', label: 'Bursar / Accountant', color: 'bg-amber-50 text-amber-800' },
 ];
 const roleMeta = (role: string) => MEMBER_ROLES.find((r) => r.value === role) || { value: role, label: role, color: 'bg-slate-100 text-slate-700' };
 

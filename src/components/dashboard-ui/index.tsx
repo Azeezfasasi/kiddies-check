@@ -49,6 +49,7 @@ export function StatTile({
   icon: Icon,
   label,
   value,
+  prefix,
   suffix,
   note,
   tone = "navy",
@@ -59,6 +60,8 @@ export function StatTile({
   icon: ComponentType<{ className?: string }>;
   label: string;
   value: number | string;
+  /** Shown before the number, e.g. "₦" */
+  prefix?: string;
   suffix?: string;
   note?: string;
   tone?: Tone;
@@ -82,6 +85,7 @@ export function StatTile({
           <span className="h-9 w-16 animate-pulse rounded-lg bg-slate-100" aria-label="Loading" />
         ) : (
           <span className="font-display text-3xl font-semibold tracking-tight text-kc-ink tabular-nums sm:text-[2rem]">
+            {prefix && <span className="mr-0.5 text-xl text-slate-400">{prefix}</span>}
             <AnimatedNumber value={value} decimals={decimals} />
             {suffix && <span className="ml-0.5 text-xl text-slate-400">{suffix}</span>}
           </span>

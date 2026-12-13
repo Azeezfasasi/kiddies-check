@@ -16,9 +16,9 @@ import { can } from "@/utils/roles";
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key";
 
 // Who can view bills and record payments.
-export const BILLING_ROLES = ["admin", "school-leader", "learning-specialist"];
+export const BILLING_ROLES = ["admin", "school-leader", "learning-specialist", "bursar"];
 // Who can set class fees, give discounts, waive fees and void payments.
-export const FEE_MANAGER_ROLES = ["admin", "school-leader"];
+export const FEE_MANAGER_ROLES = ["admin", "school-leader", "bursar"];
 
 export const TERMS = ["first", "second", "third"] as const;
 export const PAYMENT_METHODS = ["cash", "bank-transfer", "pos", "cheque", "online", "other"] as const;
@@ -93,7 +93,7 @@ export async function verifySchoolScope(user: UserDocument, schoolId: Id): Promi
   const membership = await SchoolMember.findOne({
     user: user._id,
     school: schoolId,
-    role: { $in: ["school-leader", "learning-specialist"] },
+    role: { $in: ["school-leader", "learning-specialist", "bursar"] },
     status: "active",
   });
   return !!membership;

@@ -7,7 +7,7 @@
  * so existing checks read: `["admin", ...].includes(role) || can(role, feature, level)`.
  */
 
-export type OriginalRole = "admin" | "learning-specialist" | "school-leader" | "teacher" | "parent";
+export type OriginalRole = "admin" | "learning-specialist" | "school-leader" | "teacher" | "parent" | "bursar";
 export type PlatformRole =
   | "support-staff"
   | "it-support"
@@ -51,6 +51,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   "school-leader": "School Leader",
   teacher: "Teacher",
   parent: "Parent",
+  bursar: "Bursar / Accountant",
   "support-staff": "Support Staff",
   "it-support": "IT Support",
   "school-director": "School Director",
@@ -61,7 +62,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   viewer: "Viewer",
 };
 
-export const ORIGINAL_ROLES: OriginalRole[] = ["admin", "learning-specialist", "school-leader", "teacher", "parent"];
+export const ORIGINAL_ROLES: OriginalRole[] = ["admin", "learning-specialist", "school-leader", "teacher", "parent", "bursar"];
 export const PLATFORM_ROLES: PlatformRole[] = [
   "support-staff",
   "it-support",

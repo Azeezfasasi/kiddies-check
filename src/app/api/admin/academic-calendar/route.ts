@@ -54,7 +54,8 @@ const verifyRead = async (req) => {
     await connectDB();
     const user = await User.findById(decoded.id);
 
-    if (!user || !(["admin", "learning-specialist", "school-leader", "teacher"].includes(user.role) || hasAllSchoolAccess(user.role))) {
+    // Bursars read the terms too: billing runs per term (they can't change the calendar)
+    if (!user || !(["admin", "learning-specialist", "school-leader", "teacher", "bursar"].includes(user.role) || hasAllSchoolAccess(user.role))) {
       return { error: "Forbidden: Insufficient permissions", status: 403 };
     }
 

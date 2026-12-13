@@ -13,6 +13,7 @@ const ROLE_GROUPS = [
       { value: "teacher", label: "Teacher" },
       { value: "school-leader", label: "School leader" },
       { value: "learning-specialist", label: "Learning specialist" },
+      { value: "bursar", label: "Bursar / Accountant" },
       { value: "parent", label: "Parent" },
     ],
   },

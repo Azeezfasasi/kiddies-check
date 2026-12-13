@@ -37,7 +37,8 @@ export async function GET(req: NextRequest) {
     await dispatchDueMessages(3);
 
     const query: Record<string, unknown> = { school: schoolId };
-    if (permission.scope === "class") query.sender = user._id;
+    // Teachers and bursars see the messages they sent; leaders see the whole school's
+    if (permission.scope === "class" || user.role === "bursar") query.sender = user._id;
 
     const messages = await SchoolMessage.find(query)
       .select("-bodyHtml")
