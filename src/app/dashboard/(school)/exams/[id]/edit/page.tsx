@@ -39,6 +39,9 @@ export default function EditExamPage() {
           academicYear: exam.academicYear || "",
           durationMinutes: exam.durationMinutes ?? 30,
           instructions: exam.instructions || "",
+          shuffleQuestions: exam.shuffleQuestions ?? true,
+          shuffleOptions: exam.shuffleOptions ?? true,
+          format: exam.format === "mixed" ? "mixed" : "objective",
           questions: questions.map((q) => ({
             _id: q._id,
             text: q.text,
@@ -47,6 +50,7 @@ export default function EditExamPage() {
             type: q.type,
             marks: q.marks,
             options: q.options.map((o) => ({ _id: o._id, text: o.text, isCorrect: o.isCorrect })),
+            markingGuide: q.markingGuide || "",
             difficulty: q.difficulty || null,
             topics: q.topics || [],
             bankItemId: q.bankItem || null,

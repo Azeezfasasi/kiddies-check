@@ -29,6 +29,7 @@ export async function presentItems(items: ItemDoc[], user: Parameters<typeof can
       imagePublicId: i.imagePublicId || null,
       type: i.type,
       options: i.options,
+      markingGuide: i.type === "theory" ? i.markingGuide || "" : "",
       marks: i.marks,
       difficulty: i.difficulty || null,
       topics: i.topics || [],
@@ -50,11 +51,11 @@ export async function presentItems(items: ItemDoc[], user: Parameters<typeof can
 /** Validates and normalises a question from the bank editor. */
 export async function readQuestion(body: Record<string, unknown>, schoolId: string) {
   const options = Array.isArray(body.options) ? (body.options as { text?: unknown; isCorrect?: unknown }[]) : [];
-  const type = body.type === "true-false" ? "true-false" : "single-choice";
+  const type = body.type === "true-false" ? "true-false" : body.type === "theory" ? "theory" : "single-choice";
   const question = {
     text: String(body.text ?? "").trim(),
     type,
-    options: options.map((o) => ({ text: String(o.text ?? "").trim(), isCorrect: !!o.isCorrect })),
+    options: type === "theory" ? [] : options.map((o) => ({ text: String(o.text ?? "").trim(), isCorrect: !!o.isCorrect })),
     marks: Number(body.marks ?? 1),
   };
   const problem = validateQuestion(question);
@@ -64,6 +65,7 @@ export async function readQuestion(body: Record<string, unknown>, schoolId: stri
   const { imageUrl, imagePublicId } = questionImageFields(body);
   return {
     ...question,
+    markingGuide: type === "theory" ? String(body.markingGuide ?? "").trim().slice(0, 4000) : "",
     marks: Math.round(question.marks),
     imageUrl,
     imagePublicId,

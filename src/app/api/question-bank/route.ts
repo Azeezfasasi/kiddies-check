@@ -7,6 +7,7 @@ import { canAccessSchool } from "@/app/server/lib/schoolAccess";
 import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import QuestionBankItem from "@/app/server/models/QuestionBankItem";
 import { type ItemDoc, presentItems, readQuestion } from "@/app/server/lib/questionBankView";
+import { theoryGate } from "@/app/server/lib/examQuestionInput";
 import { ensureBankBackfilled, isDifficulty, QuestionBankError } from "@/app/server/lib/questionBank";
 
 const isId = (v: unknown): v is string => typeof v === "string" && mongoose.isValidObjectId(v);
@@ -52,6 +53,9 @@ export async function GET(req: NextRequest) {
     if (p.get("difficulty") === "none") filter.difficulty = null;
     if (p.get("topic")) filter.topics = p.get("topic");
     if (p.get("mine") === "1") filter.createdBy = ctx.user._id;
+    // kind=theory: theory questions only; kind=objective: everything else
+    if (p.get("kind") === "theory") filter.type = "theory";
+    if (p.get("kind") === "objective") filter.type = { $ne: "theory" };
     const range: Record<string, Date> = {};
     if (p.get("from") && !Number.isNaN(Date.parse(p.get("from")!))) range.$gte = new Date(`${p.get("from")}T00:00:00`);
     if (p.get("to") && !Number.isNaN(Date.parse(p.get("to")!))) range.$lte = new Date(`${p.get("to")}T23:59:59`);
@@ -98,6 +102,8 @@ async function postHandler(req: NextRequest) {
     const ctx = await context(req, body.schoolId, "edit");
     if ("response" in ctx) return ctx.response;
     const item = await readQuestion(body, ctx.schoolId);
+    const theoryLocked = await theoryGate(ctx.user, ctx.schoolId, [item]);
+    if (theoryLocked) return theoryLocked;
     const existing = await QuestionBankItem.findOne({ school: ctx.schoolId, fingerprint: item.fingerprint }).select("archived").lean<{ archived?: boolean } | null>();
     if (existing) {
       throw new QuestionBankError(

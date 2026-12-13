@@ -21,9 +21,11 @@ export type BrowserFilters = {
   to: string;
   sort: string;
   archived: boolean;
+  // "", "objective" or "theory"
+  kind: string;
 };
 
-const EMPTY: BrowserFilters = { q: "", subjectId: "", classId: "", difficulty: "", topic: "", term: "", academicYear: "", mine: false, from: "", to: "", sort: "newest", archived: false };
+const EMPTY: BrowserFilters = { q: "", subjectId: "", classId: "", difficulty: "", topic: "", term: "", academicYear: "", mine: false, from: "", to: "", sort: "newest", archived: false, kind: "" };
 const field = "w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-kc-ink focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15";
 
 /**
@@ -39,6 +41,7 @@ export default function QuestionBankBrowser({
   onPick,
   onEdit,
   refreshKey = 0,
+  fixedKind,
 }: {
   schoolId: string;
   mode: "pick" | "manage";
@@ -47,6 +50,8 @@ export default function QuestionBankBrowser({
   onPick?: (items: BankItem[]) => void;
   onEdit?: (item: BankItem) => void;
   refreshKey?: number;
+  /** Always limit to this kind (e.g. an objective-only exam can't take theory questions) */
+  fixedKind?: "objective" | "theory";
 }) {
   const [filters, setFilters] = useState<BrowserFilters>({ ...EMPTY, ...initial });
   const [query, setQuery] = useState(initial?.q || "");
@@ -88,6 +93,8 @@ export default function QuestionBankBrowser({
       if (filters.mine) qs.set("mine", "1");
       if (filters.archived) qs.set("archived", "1");
       if (excludeKey) qs.set("exclude", excludeKey);
+      const kind = fixedKind || filters.kind;
+      if (kind) qs.set("kind", kind);
       const res = await fetch(`/api/question-bank?${qs}`);
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.message || "Couldn't load the question bank");
@@ -97,7 +104,7 @@ export default function QuestionBankBrowser({
     } finally {
       setLoading(false);
     }
-  }, [schoolId, page, filters, excludeKey]);
+  }, [schoolId, page, filters, excludeKey, fixedKind]);
   useEffect(() => {
     load();
   }, [load, refreshKey]);
@@ -196,6 +203,16 @@ export default function QuestionBankBrowser({
 
         {moreOpen && (
           <div className="kc-anim-drop grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-3 sm:grid-cols-4">
+            {!fixedKind && (
+              <label className="text-xs font-medium text-slate-600">
+                Question type
+                <select value={filters.kind} onChange={(e) => set({ kind: e.target.value })} className={`${field} mt-1`}>
+                  <option value="">Objective and theory</option>
+                  <option value="objective">Objective only</option>
+                  <option value="theory">Theory only</option>
+                </select>
+              </label>
+            )}
             <label className="text-xs font-medium text-slate-600">
               Class
               <select value={filters.classId} onChange={(e) => set({ classId: e.target.value })} className={`${field} mt-1`}>
@@ -329,7 +346,7 @@ export default function QuestionBankBrowser({
                         ))}
                         <span className="ml-auto text-slate-400">
                           {item.marks} mark{item.marks === 1 ? "" : "s"}
-                          {item.type === "true-false" ? " · True/False" : ""}
+                          {item.type === "true-false" ? " · True/False" : item.type === "theory" ? " · Theory" : ""}
                         </span>
                       </div>
                       <p className="mt-2 whitespace-pre-line font-medium text-kc-ink">{item.text}</p>
@@ -337,7 +354,13 @@ export default function QuestionBankBrowser({
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={item.imageUrl} alt="Question diagram" className="mt-2 max-h-36 rounded-lg border border-slate-200" />
                       )}
-                      <ol className="mt-2 grid gap-1 sm:grid-cols-2">
+                      {item.type === "theory" && (
+                        <div className="mt-2 rounded-lg bg-violet-50 px-3 py-2 text-sm text-violet-900">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-violet-700">Theory · marked by a teacher</p>
+                          {item.markingGuide ? <p className="mt-1 line-clamp-3 whitespace-pre-line">Guide: {item.markingGuide}</p> : <p className="mt-1 text-violet-700/80">No marking guide yet</p>}
+                        </div>
+                      )}
+                      <ol className={`mt-2 grid gap-1 sm:grid-cols-2 ${item.type === "theory" ? "hidden" : ""}`}>
                         {item.options.map((o, i) => (
                           <li key={i} className={`flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm ${o.isCorrect ? "bg-emerald-50 font-medium text-emerald-800" : "text-slate-600"}`}>
                             {o.isCorrect ? <CheckCircle2 className="h-4 w-4 shrink-0" aria-label="Correct answer" /> : <span className="w-4 shrink-0 text-center text-xs text-slate-400">{String.fromCharCode(65 + i)}</span>}

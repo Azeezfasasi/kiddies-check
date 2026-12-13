@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { theoryGate } from "@/app/server/lib/examQuestionInput";
 import mongoose from "mongoose";
 import { withAudit } from "@/app/server/lib/audit";
 import { authenticateRequest } from "@/app/server/lib/requireAccess";
@@ -36,6 +37,8 @@ async function patchHandler(req: NextRequest, { params }: { params: Promise<{ id
       await item.save();
     } else {
       const next = await readQuestion(body, String(item.school));
+      const theoryLocked = await theoryGate(auth.user, item.school, [next]);
+      if (theoryLocked) return theoryLocked;
       const clash = await QuestionBankItem.exists({ school: item.school, fingerprint: next.fingerprint, _id: { $ne: item._id } });
       if (clash) throw new QuestionBankError("Another question in the bank is exactly the same", 409);
       const oldImage = item.imagePublicId;

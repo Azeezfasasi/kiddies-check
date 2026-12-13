@@ -1,5 +1,4 @@
-import mongoose from "mongoose";
-import { bankUpdatesFrom, cleanTopics, isDifficulty, syncExamToBank } from "@/app/server/lib/questionBank";
+import { bankUpdatesFrom, syncExamToBank } from "@/app/server/lib/questionBank";
 import { withAudit } from "@/app/server/lib/audit";
 import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { verifiedUserId } from "@/app/server/lib/requireAccess";
@@ -7,27 +6,15 @@ import { type NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/utils/db";
 import Exam from "@/app/server/models/Exam";
 import ExamQuestion from "@/app/server/models/ExamQuestion";
+import ExamAttempt from "@/app/server/models/ExamAttempt";
 import Class from "@/app/server/models/Class";
 import Subject from "@/app/server/models/Subject";
 import User from "@/app/server/models/User";
 import { canAccessSchool } from "@/app/server/lib/schoolAccess";
-import { questionImageFields } from "@/app/server/lib/examImages";
+import { examQuestionDoc, readFormat, theoryGate, validateExamQuestions } from "@/app/server/lib/examQuestionInput";
 
 function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function validateQuestions(questions) {
-  if (!Array.isArray(questions) || questions.length === 0) {
-    return "At least one question is required";
-  }
-  for (const q of questions) {
-    if (!q.text || !q.text.trim()) return "Every question needs text";
-    if (!Array.isArray(q.options) || q.options.length < 2) return "Every question needs at least two options";
-    if (q.options.filter((o) => o.isCorrect).length !== 1) return "Every question needs exactly one correct option";
-    if (q.options.some((o) => !o.text || !o.text.trim())) return "Every option needs text";
-  }
-  return null;
 }
 
 export async function GET(req: NextRequest) {
@@ -62,9 +49,17 @@ export async function GET(req: NextRequest) {
       .populate("class", "name level section")
       .populate("subject", "name")
       .populate("createdBy", "firstName lastName")
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .lean();
 
-    return NextResponse.json({ success: true, exams }, { status: 200 });
+    // Students whose theory answers are waiting to be marked, per exam
+    const waiting = await ExamAttempt.aggregate<{ _id: unknown; n: number }>([
+      { $match: { exam: { $in: exams.map((e) => e._id) }, status: "submitted" } },
+      { $group: { _id: "$exam", n: { $sum: 1 } } },
+    ]);
+    const toMark = new Map(waiting.map((w) => [String(w._id), w.n]));
+
+    return NextResponse.json({ success: true, exams: exams.map((e) => ({ ...e, toMark: toMark.get(String(e._id)) || 0 })) }, { status: 200 });
   } catch (error) {
     console.error("[Exams GET Error]", error);
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
@@ -75,13 +70,14 @@ async function postHandler(req: NextRequest) {
   try {
     const userId = await verifiedUserId(req);
     const body = await req.json();
-    const { schoolId, classId, subjectId, title, term, academicYear, durationMinutes, instructions, questions } = body;
+    const { schoolId, classId, subjectId, title, term, academicYear, durationMinutes, instructions, questions, shuffleQuestions, shuffleOptions } = body;
+    const format = readFormat(body.format);
 
     if (!userId || !schoolId || !classId || !subjectId || !title || !term || !academicYear || !durationMinutes) {
       return NextResponse.json({ success: false, message: "Missing required fields" }, { status: 400 });
     }
 
-    const questionError = validateQuestions(questions);
+    const questionError = validateExamQuestions(questions, format);
     if (questionError) {
       return NextResponse.json({ success: false, message: questionError }, { status: 400 });
     }
@@ -92,7 +88,7 @@ async function postHandler(req: NextRequest) {
     if (!user || !(await canAccessSchool(user, schoolId))) {
       return NextResponse.json({ success: false, message: "Access denied - you are not authorized to access this" }, { status: 403 });
     }
-    const locked = await featureGateFor(req, user, schoolId, "cbt");
+    const locked = (await featureGateFor(req, user, schoolId, "cbt")) || (await theoryGate(user, schoolId, questions));
     if (locked) return locked;
 
     const schoolClass = await Class.findOne({ _id: classId, school: schoolId });
@@ -118,22 +114,14 @@ async function postHandler(req: NextRequest) {
       durationMinutes,
       totalMarks,
       instructions: instructions || "",
+      shuffleQuestions: shuffleQuestions !== false,
+      shuffleOptions: shuffleOptions !== false,
+      format,
       status: "draft",
     });
 
     const saved = await ExamQuestion.insertMany(
-      questions.map((q, index) => ({
-        exam: exam._id,
-        order: index,
-        text: q.text,
-        ...questionImageFields(q),
-        type: q.type === "true-false" ? "true-false" : "single-choice",
-        options: q.options.map((o) => ({ text: o.text, isCorrect: Boolean(o.isCorrect) })),
-        marks: Number(q.marks) || 1,
-        difficulty: isDifficulty(q.difficulty) ? q.difficulty : null,
-        topics: cleanTopics(q.topics),
-        bankItem: mongoose.isValidObjectId(q.bankItemId) ? q.bankItemId : null,
-      }))
+      questions.map((q, index) => examQuestionDoc(q, exam._id, index))
     );
     // Every question also goes into the school's question bank
     await syncExamToBank(exam, saved.map((d) => d.toObject()), user, bankUpdatesFrom(questions)).catch((e) => console.error("[Question bank sync error]", e));

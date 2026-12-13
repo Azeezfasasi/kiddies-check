@@ -15,6 +15,7 @@ export type FeatureLevel = (typeof FEATURE_LEVELS)[number];
 
 export const SCHOOL_FEATURES = [
   { key: "cbt", plural: true, label: "CBT exams", short: "CBT", description: "Creating, taking and marking computer-based exams" },
+  { key: "cbt-theory", plural: true, label: "Theory questions in CBT", short: "CBT theory", description: "Theory questions in CBT exams, typed by students and marked by teachers" },
   { key: "report-cards", plural: true, label: "Report cards", short: "Report cards", description: "Writing, publishing and printing report cards" },
   { key: "messages", plural: true, label: "Messages", short: "Messages", description: "Sending and reading school messages" },
   { key: "student-attendance", label: "Pupil attendance", short: "Pupil attend.", description: "Marking pupils present, late or absent" },

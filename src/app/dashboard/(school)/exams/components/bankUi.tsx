@@ -15,8 +15,9 @@ export type BankItem = {
   text: string;
   imageUrl: string | null;
   imagePublicId: string | null;
-  type: "single-choice" | "true-false";
+  type: "single-choice" | "true-false" | "theory";
   options: { text: string; isCorrect: boolean }[];
+  markingGuide?: string;
   marks: number;
   difficulty: Difficulty | null;
   topics: string[];

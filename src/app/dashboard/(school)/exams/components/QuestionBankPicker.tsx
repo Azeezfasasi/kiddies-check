@@ -10,12 +10,15 @@ export default function QuestionBankPicker({
   schoolId,
   subjectId,
   exclude,
+  kind,
   onClose,
   onAdd,
 }: {
   schoolId: string;
   subjectId?: string;
   exclude: string[];
+  /** "objective": an objective-only exam, so theory questions aren't offered */
+  kind?: "objective";
   onClose: () => void;
   onAdd: (items: BankItem[]) => void;
 }) {
@@ -49,7 +52,7 @@ export default function QuestionBankPicker({
           </button>
         </div>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 pt-4">
-          <QuestionBankBrowser schoolId={schoolId} mode="pick" initial={{ subjectId: subjectId || "" }} exclude={exclude} onPick={onAdd} />
+          <QuestionBankBrowser schoolId={schoolId} mode="pick" initial={{ subjectId: subjectId || "" }} exclude={exclude} onPick={onAdd} fixedKind={kind} />
         </div>
       </div>
     </div>

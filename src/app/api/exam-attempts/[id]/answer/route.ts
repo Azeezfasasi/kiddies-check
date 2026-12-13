@@ -1,7 +1,11 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/utils/db";
 import ExamAttempt from "@/app/server/models/ExamAttempt";
+import ExamQuestion from "@/app/server/models/ExamQuestion";
 import { verifyAttemptToken } from "@/app/server/lib/examAttemptToken";
+
+/** Longest theory answer kept (characters). */
+const MAX_THEORY_ANSWER = 10000;
 
 // POST /api/exam-attempts/[id]/answer — autosaves a single answer during a timed sitting.
 // Authorized purely by the short-lived attempt token issued at /join, not a user session.
@@ -9,7 +13,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   try {
     const { id } = await params;
     const token = req.headers.get("authorization")?.replace("Bearer ", "");
-    const { questionId, selectedOptionId } = await req.json();
+    const { questionId, selectedOptionId, text } = await req.json();
 
     if (!token) {
       return NextResponse.json({ success: false, message: "Missing attempt token" }, { status: 401 });
@@ -39,11 +43,23 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return NextResponse.json({ success: false, message: "This exam has already been submitted" }, { status: 409 });
     }
 
+    // The question must belong to this exam (theory answers are typed text, objective ones an option)
+    const question = await ExamQuestion.findOne({ _id: questionId, exam: attempt.exam }).select("type options._id").lean<{ type?: string; options: { _id: unknown }[] } | null>();
+    if (!question) {
+      return NextResponse.json({ success: false, message: "That question isn't part of this exam" }, { status: 400 });
+    }
+    const theory = question.type === "theory";
+    if (!theory && selectedOptionId && !question.options.some((o) => String(o._id) === String(selectedOptionId))) {
+      return NextResponse.json({ success: false, message: "That option isn't part of this question" }, { status: 400 });
+    }
+    const typed = theory ? String(text ?? "").slice(0, MAX_THEORY_ANSWER) : null;
+
     const existingIndex = attempt.answers.findIndex((a) => a.question.toString() === questionId);
     if (existingIndex >= 0) {
-      attempt.answers[existingIndex].selectedOptionId = selectedOptionId || null;
+      if (theory) attempt.answers[existingIndex].text = typed;
+      else attempt.answers[existingIndex].selectedOptionId = selectedOptionId || null;
     } else {
-      attempt.answers.push({ question: questionId, selectedOptionId: selectedOptionId || null });
+      attempt.answers.push(theory ? { question: questionId, text: typed } : { question: questionId, selectedOptionId: selectedOptionId || null });
     }
 
     await attempt.save();

@@ -50,12 +50,16 @@ type QuestionLike = {
   imagePublicId?: unknown;
 };
 
-/** Same wording, options, answer and diagram → same fingerprint (case and spacing ignored). */
+/**
+ * Same wording, options, answer and diagram → same fingerprint (case and spacing ignored).
+ * Theory questions are matched on wording and diagram; the marking guide can be improved
+ * without making a new bank entry.
+ */
 export function fingerprintOf(q: QuestionLike) {
   const norm = (s: unknown) => squash(s).toLowerCase();
   const body = [
     norm(q.text),
-    q.type === "true-false" ? "tf" : "sc",
+    q.type === "true-false" ? "tf" : q.type === "theory" ? "th" : "sc",
     ...(q.options || []).map((o) => `${o.isCorrect ? "*" : ""}${norm(o.text)}`),
     q.imagePublicId ? String(q.imagePublicId) : "",
   ].join("␟");
@@ -64,12 +68,13 @@ export function fingerprintOf(q: QuestionLike) {
 
 export function validateQuestion(q: QuestionLike & { marks?: unknown }) {
   if (!squash(q.text)) return "The question needs text";
+  const marks = Number(q.marks ?? 1);
+  if (!Number.isFinite(marks) || marks < 1 || marks > 100) return "Marks must be between 1 and 100";
+  if (q.type === "theory") return null;
   if (!Array.isArray(q.options) || q.options.length < 2) return "The question needs at least two options";
   if (q.options.length > 8) return "A question can have up to 8 options";
   if (q.options.filter((o) => o.isCorrect).length !== 1) return "Mark exactly one option as the correct answer";
   if (q.options.some((o) => !squash(o.text))) return "Every option needs text";
-  const marks = Number(q.marks ?? 1);
-  if (!Number.isFinite(marks) || marks < 1 || marks > 100) return "Marks must be between 1 and 100";
   return null;
 }
 
@@ -93,6 +98,7 @@ type SavedQuestion = {
   type: string;
   options: { text: string; isCorrect: boolean }[];
   marks: number;
+  markingGuide?: string;
   imageUrl?: string | null;
   imagePublicId?: string | null;
   difficulty?: string | null;
@@ -123,7 +129,8 @@ export async function syncExamToBank(exam: ExamLike, questions: SavedQuestion[],
         linked.set({
           text: q.text,
           type: q.type,
-          options: q.options.map((o) => ({ text: o.text, isCorrect: !!o.isCorrect })),
+          options: q.type === "theory" ? [] : q.options.map((o) => ({ text: o.text, isCorrect: !!o.isCorrect })),
+          markingGuide: q.type === "theory" ? q.markingGuide || "" : "",
           marks: q.marks,
           imageUrl: q.imageUrl ?? null,
           imagePublicId: q.imagePublicId ?? null,
@@ -151,8 +158,9 @@ export async function syncExamToBank(exam: ExamLike, questions: SavedQuestion[],
             term: exam.term || "",
             academicYear: exam.academicYear || "",
             text: q.text,
-            type: q.type === "true-false" ? "true-false" : "single-choice",
-            options: q.options.map((o) => ({ text: o.text, isCorrect: !!o.isCorrect })),
+            type: q.type === "true-false" ? "true-false" : q.type === "theory" ? "theory" : "single-choice",
+            options: q.type === "theory" ? [] : q.options.map((o) => ({ text: o.text, isCorrect: !!o.isCorrect })),
+            markingGuide: q.type === "theory" ? q.markingGuide || "" : "",
             marks: q.marks || 1,
             imageUrl: q.imageUrl ?? null,
             imagePublicId: q.imagePublicId ?? null,
@@ -204,7 +212,8 @@ export async function ensureBankBackfilled(schoolId: string) {
 export async function bankStats(itemIds: unknown[]) {
   const out: Record<string, { answered: number; correct: number; rate: number | null }> = {};
   if (!itemIds.length) return out;
-  const copies = await ExamQuestion.find({ bankItem: { $in: itemIds } }).select("bankItem options").lean<{ _id: unknown; bankItem: unknown; options: { _id: unknown; isCorrect: boolean }[] }[]>();
+  // Theory answers have no right option, so they aren't part of the "answered correctly" rate
+  const copies = await ExamQuestion.find({ bankItem: { $in: itemIds }, type: { $ne: "theory" } }).select("bankItem options").lean<{ _id: unknown; bankItem: unknown; options: { _id: unknown; isCorrect: boolean }[] }[]>();
   if (!copies.length) return out;
   const itemOf = new Map(copies.map((c) => [String(c._id), String(c.bankItem)]));
   const correctOf = new Map(copies.map((c) => [String(c._id), String(c.options.find((o) => o.isCorrect)?._id ?? "")]));

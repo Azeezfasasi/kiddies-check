@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { BookMarked, ImagePlus, Loader2, Plus, Trash2, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { type BankItem, DIFFICULTY, type Difficulty, TopicsInput } from "./bankUi";
+import { useSchoolFeatures } from "@/context/SchoolFeaturesContext";
+
+type QType = "single-choice" | "true-false" | "theory";
 
 type Option = { _id: string; name: string; section?: string };
 const field = "w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-kc-ink focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15";
@@ -29,8 +32,11 @@ export default function BankQuestionEditor({
   const [term, setTerm] = useState(item?.term || "");
   const [academicYear, setAcademicYear] = useState(item?.academicYear || "");
   const [text, setText] = useState(item?.text || "");
-  const [type, setType] = useState<"single-choice" | "true-false">(item?.type || "single-choice");
-  const [options, setOptions] = useState(item?.options?.map((o) => ({ ...o })) || [0, 1, 2, 3].map(() => ({ text: "", isCorrect: false })));
+  const [type, setType] = useState<QType>(item?.type || "single-choice");
+  const [options, setOptions] = useState(item?.options?.length ? item.options.map((o) => ({ ...o })) : [0, 1, 2, 3].map(() => ({ text: "", isCorrect: false })));
+  const [markingGuide, setMarkingGuide] = useState(item?.markingGuide || "");
+  const { levelFor } = useSchoolFeatures();
+  const theoryAllowed = levelFor("cbt-theory") === "on";
   const [marks, setMarks] = useState<number | string>(item?.marks ?? 1);
   const [difficulty, setDifficulty] = useState<Difficulty | "">(item?.difficulty || "");
   const [topics, setTopics] = useState<string[]>(item?.topics || []);
@@ -84,16 +90,17 @@ export default function BankQuestionEditor({
     }
   };
 
-  const changeType = (t: "single-choice" | "true-false") => {
+  const changeType = (t: QType) => {
     setType(t);
     setOptions(t === "true-false" ? [{ text: "True", isCorrect: true }, { text: "False", isCorrect: false }] : [0, 1, 2, 3].map(() => ({ text: "", isCorrect: false })));
+    if (t === "theory" && Number(marks) === 1) setMarks(5);
   };
 
   const save = async () => {
     if (uploading) return toast.error("Wait for the image to finish uploading");
     setSaving(true);
     try {
-      const body = { schoolId, subjectId, classId: classId || null, term, academicYear, text, type, options, marks: Number(marks), difficulty: difficulty || null, topics, imageUrl: image.url, imagePublicId: image.publicId };
+      const body = { schoolId, subjectId, classId: classId || null, term, academicYear, text, type, options: type === "theory" ? [] : options, markingGuide: type === "theory" ? markingGuide : "", marks: Number(marks), difficulty: difficulty || null, topics, imageUrl: image.url, imagePublicId: image.publicId };
       const res = await fetch(item ? `/api/question-bank/${item._id}` : "/api/question-bank", {
         method: item ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
@@ -199,9 +206,10 @@ export default function BankQuestionEditor({
           <div className="flex flex-wrap gap-3">
             <label className="flex items-center gap-2 text-sm text-slate-600">
               Type
-              <select value={type} onChange={(e) => changeType(e.target.value as "single-choice" | "true-false")} className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm">
+              <select value={type} onChange={(e) => changeType(e.target.value as QType)} className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm">
                 <option value="single-choice">Single choice</option>
                 <option value="true-false">True / False</option>
+                {(theoryAllowed || type === "theory") && <option value="theory">Theory (marked by a teacher)</option>}
               </select>
             </label>
             <label className="flex items-center gap-2 text-sm text-slate-600">
@@ -210,7 +218,21 @@ export default function BankQuestionEditor({
             </label>
           </div>
 
-          <fieldset className="space-y-2">
+          {type === "theory" && (
+            <label className="block text-sm font-medium text-kc-ink">
+              Marking guide <span className="font-normal text-slate-400">(optional; only teachers see it)</span>
+              <textarea
+                value={markingGuide}
+                onChange={(e) => setMarkingGuide(e.target.value)}
+                rows={4}
+                maxLength={4000}
+                className={`${field} mt-1`}
+                placeholder="The model answer, or the points to look for and how many marks each is worth"
+              />
+            </label>
+          )}
+
+          <fieldset className={`space-y-2 ${type === "theory" ? "hidden" : ""}`}>
             <legend className="mb-1 text-sm font-medium text-kc-ink">Options: tick the correct answer</legend>
             {options.map((o, i) => (
               <div key={i} className={`flex items-center gap-2 rounded-xl p-1 ${o.isCorrect ? "bg-emerald-50 ring-1 ring-emerald-200" : ""}`}>

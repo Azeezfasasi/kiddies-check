@@ -12,6 +12,12 @@ const answerSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       default: null,
     },
+    // Theory questions: what the student typed, and the teacher's marking
+    text: { type: String, default: null },
+    marksAwarded: { type: Number, default: null },
+    feedback: { type: String, default: "" },
+    markedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    markedAt: { type: Date, default: null },
   },
   { _id: false }
 );
@@ -40,6 +46,13 @@ const examAttemptSchema = new mongoose.Schema(
       type: [answerSchema],
       default: [],
     },
+    // This student's order, fixed when they start so it stays the same if they reload.
+    // Absent on attempts started before shuffling existed: they keep the exam's order.
+    shuffle: {
+      seed: { type: Number, default: null },
+      questions: { type: Boolean, default: false },
+      options: { type: Boolean, default: false },
+    },
     startedAt: {
       type: Date,
       required: true,
@@ -58,6 +71,13 @@ const examAttemptSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    // Exams with theory: the parts of the score. While theory is being marked the attempt is
+    // "submitted" (awaiting marking); it becomes "graded" when every answer has a mark.
+    objectiveScore: { type: Number, default: null },
+    objectiveMax: { type: Number, default: null },
+    theoryScore: { type: Number, default: null },
+    theoryMax: { type: Number, default: null },
+    markedAt: { type: Date, default: null },
     status: {
       type: String,
       enum: ["in-progress", "submitted", "graded"],

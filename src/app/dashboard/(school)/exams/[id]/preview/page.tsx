@@ -119,12 +119,22 @@ export default function ExamPreviewPage() {
                 {q.text}
                 <span className="ml-2 text-xs font-normal text-slate-400">
                   {q.marks} mark{q.marks === 1 ? "" : "s"}
+                  {q.type === "theory" ? " · Theory" : ""}
                 </span>
               </p>
             </div>
             {q.imageUrl && (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={q.imageUrl} alt={`Diagram for question ${index + 1}`} className="mb-3 ml-11 max-h-80 max-w-[calc(100%-2.75rem)] rounded-xl border border-slate-200" />
+            )}
+            {q.type === "theory" && (
+              <div className="ml-11 space-y-2">
+                <div className="h-20 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-400">Students type their answer here (marked by a teacher)</div>
+                <div className="rounded-xl border border-violet-200 bg-violet-50/70 px-3 py-2 text-sm text-violet-950">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-violet-800">Marking guide · only staff see this</p>
+                  <p className="mt-1 whitespace-pre-wrap">{q.markingGuide || "No marking guide"}</p>
+                </div>
+              </div>
             )}
             <ul className="ml-11 space-y-2">
               {q.options.map((option, oi) => (
