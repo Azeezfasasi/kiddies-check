@@ -9,6 +9,7 @@ import { subscribeToNewsletter } from '@/app/server/controllers/newsletterContro
 import jwt from 'jsonwebtoken';
 import { verifiedUserId } from '@/app/server/lib/requireAccess';
 import { syncAccountRoleWithMembership } from '@/app/server/lib/schoolMembers';
+import { linkWaitingChildren } from '@/app/server/lib/parentLinking';
 import { explainMissingInvitation } from '@/app/server/lib/invitationStatus';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key';
@@ -102,6 +103,7 @@ async function postHandler(request: NextRequest) {
       }
 
       if (user) await syncAccountRoleWithMembership(user._id, member.role, member.school?._id || member.school);
+      if (user) await linkWaitingChildren(user._id).catch((e) => console.error('Error linking children on accept:', e));
 
       return NextResponse.json(
         {
@@ -159,6 +161,7 @@ async function postHandler(request: NextRequest) {
       user = await User.findById(user);
     }
 
+    const invitedEmail = user?.email;
     if (user) {
       // Update existing pending user
       user.firstName = firstName;
@@ -203,6 +206,8 @@ async function postHandler(request: NextRequest) {
 
     // Give the account the role they were invited with
     await syncAccountRoleWithMembership(user._id, schoolMember.role, schoolId);
+    // Children the school added with the invited email (it may have been changed on the form)
+    await linkWaitingChildren(user._id, invitedEmail ? [invitedEmail] : []).catch((e) => console.error('Error linking children on accept:', e));
 
     // Mark invitation as accepted
     schoolMember.status = 'active';

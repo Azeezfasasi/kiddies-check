@@ -1,13 +1,14 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Baby, Edit2, Eye, Lock, LockOpen, Mail, School, Trash2, UserMinus, Users } from 'lucide-react';
+import { Baby, Edit2, Eye, Link2, Lock, LockOpen, Mail, School, Trash2, UserMinus, Users } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import ParentDetailsModal from '@/app/components/ParentDetailsModal';
 import EditParentModal from '@/app/components/EditParentModal';
 import ParentChildrenModal from '@/app/components/ParentChildrenModal';
 import MessageParentModal from '@/app/components/MessageParentModal';
+import ParentMatchesModal from '@/app/components/ParentMatchesModal';
 import { useAuth } from '@/context/AuthContext';
 import { can, withFeature } from '@/utils/roles';
 import { ActionMenu, btn, ConfirmDialog, EmptyState, inputClass, LoadingBlock, PageHeader, Pager, SearchInput, StatTile } from '@/components/dashboard-ui';
@@ -35,6 +36,7 @@ export default function SchoolParentList() {
   const [page, setPage] = useState(1);
   const [modal, setModal] = useState<Modal>(null);
   const [busy, setBusy] = useState(false);
+  const [matching, setMatching] = useState(false);
 
   const fetchParents = useCallback(async (school: string) => {
     setLoading(true);
@@ -152,7 +154,18 @@ export default function SchoolParentList() {
   return (
     <ProtectedRoute allowedRoles={withFeature(['admin', 'school-leader', 'learning-specialist'], 'school-manager')}>
       <div className="mx-auto max-w-7xl">
-        <PageHeader eyebrow="School" title="Parents" subtitle="Parents linked to your school, and the children they follow" />
+        <PageHeader
+          eyebrow="School"
+          title="Parents"
+          subtitle="Parents linked to your school, and the children they follow"
+          actions={
+            !noSchool && (
+              <button type="button" onClick={() => setMatching(true)} className={btn.secondary}>
+                <Link2 className="h-4 w-4" aria-hidden="true" /> Find parent matches
+              </button>
+            )
+          }
+        />
 
         {noSchool ? (
           <EmptyState icon={School} title="Choose a school first" text="Pick a school with the school switcher at the top of the page to see its parents." />
@@ -245,6 +258,16 @@ export default function SchoolParentList() {
             userId={userId}
             onChildrenChange={(count) => updateParent(modal.parent._id, { childrenCount: count })}
             onClose={() => setModal(null)}
+          />
+        )}
+        {matching && (
+          <ParentMatchesModal
+            schoolId={schoolId}
+            onClose={() => setMatching(false)}
+            onLinked={() => {
+              setMatching(false);
+              fetchParents(schoolId);
+            }}
           />
         )}
         {modal?.kind === 'message' && <MessageParentModal parent={modal.parent} onClose={() => setModal(null)} />}

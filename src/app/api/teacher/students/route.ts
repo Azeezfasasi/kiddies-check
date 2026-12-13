@@ -7,6 +7,7 @@ import Class from "@/app/server/models/Class";
 import { connectDB } from "@/utils/db";
 import crypto from "crypto";
 import { canUseAcademics } from "@/app/server/lib/schoolAccess";
+import { applyGuardianEmail, normalizeEmail, type GuardianResult } from "@/app/server/lib/parentLinking";
 
 // Helper function to find the next available enrollment number
 async function getNextAvailableEnrollmentNo(schoolId, startingNumber = 1) {
@@ -40,6 +41,7 @@ async function postHandler(req: NextRequest) {
       medicalInfo,
       photo,
       schoolType,
+      inviteParent = true,
     } = await req.json();
 
     if (!userId || !schoolId || !classId) {
@@ -116,7 +118,7 @@ async function postHandler(req: NextRequest) {
       gender,
       class: classId,
       school: schoolId,
-      guardian,
+      guardian: guardian && typeof guardian === "object" ? { ...guardian, email: normalizeEmail(guardian.email) || undefined } : undefined,
       address,
       phone,
       medicalInfo,
@@ -131,7 +133,18 @@ async function postHandler(req: NextRequest) {
     newStudent.qrCode = qrCodeString;
     await newStudent.save();
 
+    // Link the parent's account through the parent / guardian email, or invite them
+    let guardianResult: GuardianResult = { status: "none" };
+    if (normalizeEmail(guardian?.email)) {
+      try {
+        guardianResult = await applyGuardianEmail({ studentId: newStudent._id, schoolId, actor: user, invite: inviteParent !== false });
+      } catch (linkError) {
+        console.error("[Student Parent Link Error]", linkError);
+      }
+    }
+
     await newStudent.populate("class", "name level section");
+    await newStudent.populate("parent", "firstName lastName email phone avatar");
 
     // Prepare response message
     const wasEnrollmentAutoAssigned = enrollmentNo && enrollmentNo !== generatedEnrollmentNo;
@@ -145,7 +158,8 @@ async function postHandler(req: NextRequest) {
         message,
         student: newStudent,
         enrollmentNoAutoAssigned: wasEnrollmentAutoAssigned,
-        assignedEnrollmentNo: generatedEnrollmentNo
+        assignedEnrollmentNo: generatedEnrollmentNo,
+        guardianResult,
       },
       { status: 201 }
     );

@@ -217,4 +217,6 @@ export interface BulkResult {
   /** Rows that need fixing before they can be imported. */
   errors: RowIssue[];
   message?: string;
+  /** Students uploaded: how many were linked to a parent account by the guardian email. */
+  parentsLinked?: number;
 }
