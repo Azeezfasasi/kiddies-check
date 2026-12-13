@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { BarChart3, CheckCircle2, Clock, Copy, ExternalLink, Eye, FileQuestion, Loader2, MonitorCheck, Pencil, Plus, School, Trash2, XCircle } from "lucide-react";
+import { BarChart3, CheckCircle2, Clock, Copy, ExternalLink, Eye, FileQuestion, Loader2, MonitorCheck, Pencil, PenLine, Plus, School, Trash2, XCircle } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuth } from "@/context/AuthContext";
 import { can } from "@/utils/roles";
@@ -270,6 +270,11 @@ export default function ExamsPage() {
                               {exam.status !== "draft" && (
                                 <Link href={`/dashboard/exams/${exam._id}/results`} className={btn.ghost}>
                                   <BarChart3 className="h-4 w-4" aria-hidden="true" /> Results
+                                </Link>
+                              )}
+                              {exam.toMark > 0 && (
+                                <Link href={`/dashboard/exams/${exam._id}/marking`} className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1.5 text-sm font-semibold text-amber-800 ring-1 ring-amber-200 transition hover:bg-amber-100">
+                                  <PenLine className="h-4 w-4" aria-hidden="true" /> {exam.toMark} to mark
                                 </Link>
                               )}
                               {canEdit && exam.status === "draft" && (

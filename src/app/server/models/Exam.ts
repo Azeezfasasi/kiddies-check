@@ -68,6 +68,13 @@ const examSchema = new mongoose.Schema(
       type: String,
       trim: true,
     },
+    // Each student gets the questions, and each question's options, in their own order,
+    // so students sitting side by side can't copy by number or letter
+    shuffleQuestions: { type: Boolean, default: true },
+    // "objective": every question is marked automatically. "mixed": objective and theory
+    // questions; theory answers are marked by a teacher before the result is released.
+    format: { type: String, enum: ["objective", "mixed"], default: "objective" },
+    shuffleOptions: { type: Boolean, default: true },
   },
   { timestamps: true }
 );

@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Trash2, Loader, ImagePlus, X, BookMarked } from "lucide-react";
+import { Plus, Trash2, Loader, ImagePlus, X, BookMarked, PenLine, ListChecks } from "lucide-react";
 import toast from "react-hot-toast";
 import { type BankItem, DIFFICULTY, type Difficulty, TopicsInput } from "./bankUi";
 import QuestionBankPicker from "./QuestionBankPicker";
+import { useSchoolFeatures } from "@/context/SchoolFeaturesContext";
 
 type OptionDraft = { _id?: string; text: string; isCorrect: boolean };
 
@@ -17,6 +18,8 @@ type QuestionDraft = {
   type: string;
   marks: number | string;
   options: OptionDraft[];
+  // Theory questions: the model answer or points to look for (staff only)
+  markingGuide?: string;
   difficulty?: Difficulty | null;
   topics?: string[];
   // Set when the question came from (or was saved to) the school's question bank
@@ -27,8 +30,8 @@ type QuestionDraft = {
 };
 
 /** What a question looked like when it came from the bank, to tell whether it's been edited. */
-export const bankSnapshotOf = (q: { text: string; type: string; options: { text: string; isCorrect: boolean }[]; imagePublicId?: string | null }) =>
-  JSON.stringify([q.text.trim(), q.type, q.options.map((o) => [o.text.trim(), !!o.isCorrect]), q.imagePublicId || null]);
+export const bankSnapshotOf = (q: { text: string; type: string; options: { text: string; isCorrect: boolean }[]; imagePublicId?: string | null; markingGuide?: string }) =>
+  JSON.stringify([q.text.trim(), q.type, q.options.map((o) => [o.text.trim(), !!o.isCorrect]), q.imagePublicId || null, q.type === "theory" ? (q.markingGuide || "").trim() : ""]);
 
 const emptyOption = (): OptionDraft => ({ text: "", isCorrect: false });
 
@@ -43,6 +46,8 @@ const emptyQuestion = (): QuestionDraft => ({
   topics: [],
 });
 
+const theoryQuestion = (): QuestionDraft => ({ ...emptyQuestion(), type: "theory", marks: 5, options: [], markingGuide: "" });
+
 const trueFalseOptions = () => [
   { text: "True", isCorrect: true },
   { text: "False", isCorrect: false },
@@ -56,6 +61,9 @@ export type ExamFormValues = {
   academicYear: string;
   durationMinutes: number | string;
   instructions: string;
+  format: "objective" | "mixed";
+  shuffleQuestions: boolean;
+  shuffleOptions: boolean;
   questions: QuestionDraft[];
 };
 
@@ -87,6 +95,13 @@ export default function ExamForm({ initialValues, submitLabel, lockStructure = f
   const [academicYear, setAcademicYear] = useState(initialValues?.academicYear || "");
   const [durationMinutes, setDurationMinutes] = useState<number | string>(initialValues?.durationMinutes ?? 30);
   const [instructions, setInstructions] = useState(initialValues?.instructions || "");
+  const [shuffleQuestions, setShuffleQuestions] = useState(initialValues?.shuffleQuestions ?? true);
+  const [shuffleOptions, setShuffleOptions] = useState(initialValues?.shuffleOptions ?? true);
+  const [format, setFormat] = useState<"objective" | "mixed">(initialValues?.format === "mixed" ? "mixed" : "objective");
+  // Theory questions can be switched off for a school by KiddiesCheck
+  const { levelFor } = useSchoolFeatures();
+  const theoryAllowed = levelFor("cbt-theory") === "on";
+  const mixed = format === "mixed";
   const [questions, setQuestions] = useState<QuestionDraft[]>(
     initialValues?.questions?.length ? initialValues.questions : [emptyQuestion()]
   );
@@ -212,8 +227,17 @@ export default function ExamForm({ initialValues, submitLabel, lockStructure = f
   const changeQuestionType = (index, type) => {
     updateQuestion(index, {
       type,
-      options: type === "true-false" ? trueFalseOptions() : [emptyOption(), emptyOption()],
+      options: type === "true-false" ? trueFalseOptions() : type === "theory" ? [] : [emptyOption(), emptyOption()],
+      ...(type === "theory" ? { markingGuide: questions[index]?.markingGuide || "" } : {}),
     });
+  };
+
+  const chooseFormat = (next: "objective" | "mixed") => {
+    if (next === "objective" && questions.some((q) => q.type === "theory")) {
+      toast.error("Remove the theory questions first, or keep this exam as Objective + Theory");
+      return;
+    }
+    setFormat(next);
   };
 
   const updateOption = (qIndex, oIndex, text) => {
@@ -243,6 +267,7 @@ export default function ExamForm({ initialValues, submitLabel, lockStructure = f
   };
 
   const addQuestion = () => setQuestions((prev) => [...prev, emptyQuestion()]);
+  const addTheoryQuestion = () => setQuestions((prev) => [...prev, theoryQuestion()]);
 
   // Questions picked from the bank become this exam's own copies
   const addFromBank = (items: BankItem[]) => {
@@ -252,7 +277,8 @@ export default function ExamForm({ initialValues, submitLabel, lockStructure = f
       imagePublicId: i.imagePublicId,
       type: i.type,
       marks: i.marks,
-      options: i.options.map((o) => ({ text: o.text, isCorrect: o.isCorrect })),
+      options: i.type === "theory" ? [] : i.options.map((o) => ({ text: o.text, isCorrect: o.isCorrect })),
+      markingGuide: i.markingGuide || "",
       difficulty: i.difficulty,
       topics: i.topics,
       bankItemId: i._id,
@@ -261,7 +287,7 @@ export default function ExamForm({ initialValues, submitLabel, lockStructure = f
       updateBank: i.canEdit,
     }));
     setQuestions((prev) => {
-      const blank = prev.length === 1 && !prev[0].text.trim() && prev[0].options.every((o) => !o.text.trim() || prev[0].type === "true-false") && !prev[0].imageUrl;
+      const blank = prev.length === 1 && !prev[0].text.trim() && prev[0].options.every((o) => !o.text.trim() || prev[0].type === "true-false") && !prev[0].imageUrl && !prev[0].markingGuide?.trim();
       return blank ? drafts : [...prev, ...drafts];
     });
     setPickerOpen(false);
@@ -289,6 +315,13 @@ export default function ExamForm({ initialValues, submitLabel, lockStructure = f
         toast.error(`Question ${index + 1} needs text`);
         return;
       }
+      if (q.type === "theory") {
+        if (!mixed) {
+          toast.error(`Question ${index + 1} is a theory question. Choose "Objective + Theory" as the exam type.`);
+          return;
+        }
+        continue;
+      }
       if (q.options.filter((o) => o.isCorrect).length !== 1) {
         toast.error(`Question ${index + 1} needs exactly one correct option`);
         return;
@@ -311,6 +344,9 @@ export default function ExamForm({ initialValues, submitLabel, lockStructure = f
           academicYear,
           durationMinutes: Number(durationMinutes),
           instructions,
+          format,
+          shuffleQuestions,
+          shuffleOptions,
           questions,
         },
         userId
@@ -380,6 +416,51 @@ export default function ExamForm({ initialValues, submitLabel, lockStructure = f
         <label className="mb-1.5 block text-sm font-medium text-slate-700">Instructions (optional)</label>
         <textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={2} placeholder="Shown to students before they start" className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" />
       </div>
+
+      {(theoryAllowed || mixed) && (
+        <fieldset>
+          <legend className="mb-1.5 block text-sm font-medium text-slate-700">Exam type</legend>
+          <div className="grid gap-3 sm:grid-cols-2" role="radiogroup">
+            {[
+              { value: "objective" as const, icon: ListChecks, title: "Objective only", text: "Multiple choice and True / False. Marked automatically the moment students submit." },
+              { value: "mixed" as const, icon: PenLine, title: "Objective + Theory", text: "Add theory questions students answer in their own words. Teachers mark them, then the result is released." },
+            ].map((o) => {
+              const on = format === o.value;
+              const disabled = lockStructure || (o.value === "mixed" && !theoryAllowed && !mixed);
+              return (
+                <label key={o.value} className={`flex items-start gap-3 rounded-xl border px-3.5 py-3 transition ${on ? "border-kc-navy/40 bg-kc-sky/50 ring-1 ring-kc-navy/20" : "border-slate-200 bg-white"} ${disabled ? "cursor-not-allowed opacity-70" : "cursor-pointer"}`}>
+                  <input type="radio" name="exam-format" value={o.value} checked={on} disabled={disabled} onChange={() => chooseFormat(o.value)} className="mt-0.5 h-4 w-4 shrink-0 accent-kc-navy" />
+                  <o.icon className={`mt-0.5 h-4 w-4 shrink-0 ${on ? "text-kc-navy" : "text-slate-400"}`} aria-hidden="true" />
+                  <span>
+                    <span className="block text-sm font-semibold text-kc-ink">{o.title}</span>
+                    <span className="mt-0.5 block text-xs text-slate-500">{o.text}</span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+          {lockStructure && <p className="mt-2 text-xs text-slate-500">Students have taken this exam, so its type can&apos;t change.</p>}
+        </fieldset>
+      )}
+
+      <fieldset>
+        <legend className="mb-1.5 block text-sm font-medium text-slate-700">Stop copying</legend>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {[
+            { on: shuffleQuestions, set: setShuffleQuestions, title: "Mix up the question order", text: "Each student gets the questions in a different order, so question numbers don't match the person beside them." },
+            { on: shuffleOptions, set: setShuffleOptions, title: "Mix up the answer options", text: "Options appear in a different order for each student. True / False and \"All of the above\" stay in place." },
+          ].map((s) => (
+            <label key={s.title} className={`flex cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-3 transition ${s.on ? "border-kc-navy/30 bg-kc-sky/40" : "border-slate-200 bg-white"}`}>
+              <input type="checkbox" checked={s.on} onChange={(e) => s.set(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-kc-navy focus:ring-kc-navy" />
+              <span>
+                <span className="block text-sm font-semibold text-kc-ink">{s.title}</span>
+                <span className="mt-0.5 block text-xs text-slate-500">{s.text}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+        <p className="mt-2 text-xs text-slate-500">Each student keeps the same order if they reload. Marking isn&apos;t affected.</p>
+      </fieldset>
       </section>
 
       <div className="space-y-4">
@@ -387,7 +468,8 @@ export default function ExamForm({ initialValues, submitLabel, lockStructure = f
           <div>
             <h2 className="font-display text-xl font-semibold text-kc-ink">Questions</h2>
             <p className="text-sm text-slate-500">
-              {questions.length} question{questions.length === 1 ? "" : "s"} · {questions.reduce((n, q) => n + (Number(q.marks) || 0), 0)} marks in total. Tick the correct answer for each.
+              {questions.length} question{questions.length === 1 ? "" : "s"} · {questions.reduce((n, q) => n + (Number(q.marks) || 0), 0)} marks in total.{" "}
+              {mixed ? "Tick the correct answer for objective questions; theory questions are marked by a teacher." : "Tick the correct answer for each."}
             </p>
           </div>
           {!lockStructure && (
@@ -396,14 +478,19 @@ export default function ExamForm({ initialValues, submitLabel, lockStructure = f
                 <BookMarked className="h-4 w-4" /> Add from question bank
               </button>
               <button type="button" onClick={addQuestion} className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-kc-navy transition hover:border-kc-navy/30">
-                <Plus className="h-4 w-4" /> Write a new question
+                <Plus className="h-4 w-4" /> {mixed ? "Objective question" : "Write a new question"}
               </button>
+              {mixed && (
+                <button type="button" onClick={addTheoryQuestion} className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-kc-navy transition hover:border-kc-navy/30">
+                  <PenLine className="h-4 w-4" /> Theory question
+                </button>
+              )}
             </div>
           )}
         </div>
 
         {questions.map((q, qIndex) => (
-          <div key={qIndex} className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-5">
+          <div key={qIndex} className={`rounded-2xl border bg-white p-4 shadow-sm sm:p-5 ${q.type === "theory" ? "border-violet-200" : "border-slate-200/70"}`}>
             <div className="mb-3 flex items-start justify-between gap-3">
               <span className="mt-1.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-kc-sky text-sm font-bold text-kc-navy">{qIndex + 1}</span>
               <textarea
@@ -458,6 +545,7 @@ export default function ExamForm({ initialValues, submitLabel, lockStructure = f
                 <select value={q.type} onChange={(e) => changeQuestionType(qIndex, e.target.value)} disabled={lockStructure} className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm disabled:bg-slate-50">
                   <option value="single-choice">Single choice</option>
                   <option value="true-false">True / False</option>
+                  {(mixed || q.type === "theory") && <option value="theory">Theory (marked by a teacher)</option>}
                 </select>
               </label>
               <label className="flex items-center gap-2 text-sm text-slate-500">
@@ -508,7 +596,25 @@ export default function ExamForm({ initialValues, submitLabel, lockStructure = f
               </div>
             )}
 
-            <div className="space-y-2 pl-11">
+            {q.type === "theory" && (
+              <div className="pl-11">
+                <label htmlFor={`guide-${qIndex}`} className="mb-1 block text-xs font-medium text-slate-500">
+                  Marking guide <span className="font-normal text-slate-400">(optional; only teachers see it, when marking)</span>
+                </label>
+                <textarea
+                  id={`guide-${qIndex}`}
+                  value={q.markingGuide || ""}
+                  onChange={(e) => updateQuestion(qIndex, { markingGuide: e.target.value })}
+                  rows={3}
+                  maxLength={4000}
+                  placeholder="The model answer, or the points to look for and how many marks each is worth"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15"
+                />
+                <p className="mt-1.5 text-xs text-slate-500">Students type their answer in a text box.</p>
+              </div>
+            )}
+
+            <div className={`space-y-2 pl-11 ${q.type === "theory" ? "hidden" : ""}`}>
               {q.options.map((option, oIndex) => (
                 <div key={oIndex} className={`flex items-center gap-2 rounded-xl p-1 transition ${option.isCorrect ? "bg-emerald-50 ring-1 ring-emerald-200" : ""}`}>
                   <input
@@ -548,7 +654,16 @@ export default function ExamForm({ initialValues, submitLabel, lockStructure = f
             onClick={addQuestion}
             className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 py-4 text-sm font-semibold text-kc-navy transition hover:border-kc-navy/40 hover:bg-white"
           >
-            <Plus className="h-4 w-4" /> Write another question
+            <Plus className="h-4 w-4" /> {mixed ? "Write another objective question" : "Write another question"}
+          </button>
+        )}
+        {!lockStructure && mixed && (
+          <button
+            type="button"
+            onClick={addTheoryQuestion}
+            className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-violet-300 py-4 text-sm font-semibold text-violet-800 transition hover:border-violet-400 hover:bg-white"
+          >
+            <PenLine className="h-4 w-4" /> Write a theory question
           </button>
         )}
         {!lockStructure && (
@@ -567,6 +682,7 @@ export default function ExamForm({ initialValues, submitLabel, lockStructure = f
           schoolId={schoolId}
           subjectId={subjectId}
           exclude={questions.map((q) => q.bankItemId).filter(Boolean) as string[]}
+          kind={mixed ? undefined : "objective"}
           onClose={() => setPickerOpen(false)}
           onAdd={addFromBank}
         />

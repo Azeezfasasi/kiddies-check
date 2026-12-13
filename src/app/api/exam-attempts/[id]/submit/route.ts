@@ -4,24 +4,12 @@ import { connectDB } from "@/utils/db";
 import ExamAttempt from "@/app/server/models/ExamAttempt";
 import ExamQuestion from "@/app/server/models/ExamQuestion";
 import Exam from "@/app/server/models/Exam";
-import Assessment from "@/app/server/models/Assessment";
 import { verifyAttemptToken } from "@/app/server/lib/examAttemptToken";
-import { scoreAttempt, examAssessmentRemarks } from "@/app/server/lib/examGrading";
-import { getSchoolScoring } from "@/app/server/lib/schoolScoring";
-import { gradeFromPercent } from "@/utils/assessmentScoring";
+import { finishAttempt } from "@/app/server/lib/examGrading";
 
-function currentIsoWeek(date) {
-  const target = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
-  const dayNumber = (target.getUTCDay() + 6) % 7;
-  target.setUTCDate(target.getUTCDate() - dayNumber + 3);
-  const firstThursday = new Date(Date.UTC(target.getUTCFullYear(), 0, 4));
-  const week = 1 + Math.round(((Number(target) - Number(firstThursday)) / 86400000 - 3 + ((firstThursday.getUTCDay() + 6) % 7)) / 7);
-  return week;
-}
-
-// POST /api/exam-attempts/[id]/submit — grades objective answers immediately, then writes
-// the result into Assessment (assessmentType: "exam") so report-card auto-population picks
-// it up through the same aggregation path as any manually recorded assessment.
+// POST /api/exam-attempts/[id]/submit — marks objective answers immediately. When there's no
+// theory to mark, the result goes into Assessment (assessmentType: "exam") so report-card
+// auto-population picks it up like any manually recorded assessment.
 async function postHandler(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
@@ -50,7 +38,7 @@ async function postHandler(req: NextRequest, { params }: { params: Promise<{ id:
       return NextResponse.json({ success: false, message: "Attempt not found" }, { status: 404 });
     }
 
-    if (attempt.status === "graded") {
+    if (attempt.status !== "in-progress") {
       return NextResponse.json({ success: true, score: attempt.score, maxScore: attempt.maxScore, alreadySubmitted: true }, { status: 200 });
     }
 
@@ -60,34 +48,19 @@ async function postHandler(req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     const questions = await ExamQuestion.find({ exam: exam._id });
-    const { score, maxScore, percentageScore } = scoreAttempt(attempt, questions);
-
-    const now = new Date();
-    attempt.score = score;
-    attempt.maxScore = maxScore;
-    attempt.submittedAt = now;
+    attempt.submittedAt = new Date();
     attempt.autoSubmitted = Boolean(body.autoSubmitted);
-    attempt.status = "graded";
-    await attempt.save();
+    // Objective answers are marked now; with theory answers to mark, the attempt waits for a
+    // teacher and the result (and report card entry) is released once marking is finished
+    const r = await finishAttempt(attempt, exam, questions);
 
-    await Assessment.create({
-      student: attempt.student,
-      subject: exam.subject,
-      class: exam.class,
-      school: exam.school,
-      week: currentIsoWeek(now),
-      year: now.getFullYear(),
-      date: now,
-      score: percentageScore,
-      maxScore: 100,
-      gradeLevel: gradeFromPercent(percentageScore, (await getSchoolScoring(exam.school)).gradeScale),
-      remarks: examAssessmentRemarks(exam.title),
-      assessmentType: "exam",
-      teacher: exam.createdBy,
-      examAttempt: attempt._id,
-    });
-
-    return NextResponse.json({ success: true, score, maxScore, percentageScore }, { status: 200 });
+    if (!r.complete) {
+      return NextResponse.json(
+        { success: true, awaitingMarking: true, objectiveScore: r.objectiveScore, objectiveMax: r.objectiveMax, theoryMax: r.theoryMax },
+        { status: 200 }
+      );
+    }
+    return NextResponse.json({ success: true, score: r.score, maxScore: r.maxScore, percentageScore: r.percentageScore }, { status: 200 });
   } catch (error) {
     console.error("[Exam Attempt Submit Error]", error);
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });

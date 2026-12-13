@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState, useCallback, useRef } from "react";
-import { Loader, CheckCircle2, RotateCcw } from "lucide-react";
+import { Loader, CheckCircle2, RotateCcw, Hourglass } from "lucide-react";
 import toast from "react-hot-toast";
 
 const SESSION_KEY = "cbtAttemptSession";
+const MAX_THEORY = 10000;
 
 function formatTime(totalSeconds) {
   const clamped = Math.max(0, totalSeconds);
@@ -31,6 +32,9 @@ export default function CbtExamPage() {
   const [result, setResult] = useState(null);
   const timerRef = useRef(null);
   const submittingRef = useRef(false);
+  // Theory answers are saved a moment after the student stops typing (and before submitting)
+  const theoryTimers = useRef(new Map());
+  const theoryLatest = useRef(new Map());
 
   // On load, offer to resume an in-progress attempt saved in this browser.
   useEffect(() => {
@@ -147,12 +151,45 @@ export default function CbtExamPage() {
     [attemptId, token, persistSession]
   );
 
+  const sendTheory = useCallback(
+    (questionId) => {
+      clearTimeout(theoryTimers.current.get(questionId));
+      theoryTimers.current.delete(questionId);
+      const text = theoryLatest.current.get(questionId) ?? "";
+      return fetch(`/api/exam-attempts/${attemptId}/answer`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ questionId, text }),
+      }).catch(() => {});
+    },
+    [attemptId, token]
+  );
+
+  const saveTheory = useCallback(
+    (questionId, value) => {
+      const text = value.slice(0, MAX_THEORY);
+      setAnswers((prev) => {
+        const next = { ...prev, [questionId]: text };
+        const saved = sessionStorage.getItem(SESSION_KEY);
+        if (saved) persistSession({ ...JSON.parse(saved), answers: next });
+        return next;
+      });
+      theoryLatest.current.set(questionId, text);
+      clearTimeout(theoryTimers.current.get(questionId));
+      theoryTimers.current.set(questionId, setTimeout(() => sendTheory(questionId), 800));
+    },
+    [persistSession, sendTheory]
+  );
+
+  const flushTheory = useCallback(() => Promise.all([...theoryTimers.current.keys()].map((id) => sendTheory(id))), [sendTheory]);
+
   const handleSubmit = useCallback(
     async (autoSubmitted = false) => {
       if (submittingRef.current) return;
       submittingRef.current = true;
       setLoadingAction(true);
       try {
+        await flushTheory();
         const res = await fetch(`/api/exam-attempts/${attemptId}/submit`, {
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -171,7 +208,7 @@ export default function CbtExamPage() {
         submittingRef.current = false;
       }
     },
-    [attemptId, token]
+    [attemptId, token, flushTheory]
   );
 
   // Countdown timer
@@ -195,7 +232,12 @@ export default function CbtExamPage() {
     window.location.reload();
   };
 
-  const answeredCount = Object.values(answers).filter(Boolean).length;
+  const answeredCount = questions.filter((q) => {
+    const a = answers[q._id];
+    return q.type === "theory" ? typeof a === "string" && a.trim() : Boolean(a);
+  }).length;
+  const hasSections = questions.some((q) => q.type === "theory") && questions.some((q) => q.type !== "theory");
+  const firstTheory = questions.findIndex((q) => q.type === "theory");
 
   if (stage === "loading") {
     return (
@@ -211,7 +253,7 @@ export default function CbtExamPage() {
         {stage === "code" && (
           <form onSubmit={handleLookupCode} className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm sm:p-8">
             <h1 className="mb-2 text-2xl font-bold text-gray-900">Enter Exam Code</h1>
-            <p className="mb-6 text-sm text-gray-600">Ask your teacher for today's access code.</p>
+            <p className="mb-6 text-sm text-gray-600">Ask your teacher for today&apos;s access code.</p>
             <input
               value={code}
               onChange={(e) => setCode(e.target.value.toUpperCase())}
@@ -281,7 +323,14 @@ export default function CbtExamPage() {
 
             <div className="space-y-4">
               {questions.map((q, index) => (
-                <div key={q._id} className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+                <div key={q._id}>
+                {hasSections && (index === 0 || index === firstTheory) && (
+                  <div className={`mb-3 ${index === 0 ? "" : "mt-8"}`}>
+                    <h2 className="text-lg font-bold text-gray-900">{index === 0 ? "Section A: Objective" : "Section B: Theory"}</h2>
+                    <p className="text-sm text-gray-600">{index === 0 ? "Choose one answer for each question." : "Type your answer in your own words. Your teacher will mark these."}</p>
+                  </div>
+                )}
+                <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
                   <p className="mb-3 font-semibold text-gray-900">
                     {index + 1}. {q.text}
                   </p>
@@ -289,6 +338,27 @@ export default function CbtExamPage() {
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={q.imageUrl} alt={`Diagram for question ${index + 1}`} className="mb-3 max-h-80 max-w-full rounded-lg border border-gray-200" />
                   )}
+                  {q.type === "theory" ? (
+                    <div>
+                      <label htmlFor={`ans-${q._id}`} className="sr-only">
+                        Your answer to question {index + 1}
+                      </label>
+                      <textarea
+                        id={`ans-${q._id}`}
+                        value={typeof answers[q._id] === "string" ? answers[q._id] : ""}
+                        onChange={(e) => saveTheory(q._id, e.target.value)}
+                        onBlur={() => theoryTimers.current.has(q._id) && sendTheory(q._id)}
+                        rows={6}
+                        maxLength={MAX_THEORY}
+                        placeholder="Type your answer here"
+                        spellCheck={false}
+                        className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                      />
+                      <p className="mt-1 text-right text-xs text-gray-400">
+                        {q.marks} mark{q.marks === 1 ? "" : "s"}
+                      </p>
+                    </div>
+                  ) : (
                   <div className="space-y-2">
                     {q.options.map((option) => (
                       <label
@@ -307,6 +377,8 @@ export default function CbtExamPage() {
                       </label>
                     ))}
                   </div>
+                  )}
+                </div>
                 </div>
               ))}
             </div>
@@ -323,10 +395,18 @@ export default function CbtExamPage() {
 
         {stage === "result" && result && (
           <div className="rounded-2xl border border-gray-200 bg-white p-8 text-center shadow-sm">
-            <CheckCircle2 className="mx-auto mb-4 h-14 w-14 text-green-600" />
+            {result.awaitingMarking ? <Hourglass className="mx-auto mb-4 h-14 w-14 text-amber-500" /> : <CheckCircle2 className="mx-auto mb-4 h-14 w-14 text-green-600" />}
             <h1 className="mb-2 text-2xl font-bold text-gray-900">Exam Submitted</h1>
             <p className="text-gray-600">Well done, {studentName}! Your exam has been recorded.</p>
-            {!result.alreadySubmitted && (
+            {result.awaitingMarking && (
+              <div className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-amber-900">
+                <p className="text-lg font-semibold">
+                  Objective score: {result.objectiveScore} / {result.objectiveMax}
+                </p>
+                <p className="mt-1 text-sm">Your theory answers ({result.theoryMax} marks) will be marked by your teacher. Your final result will be shared once marking is finished.</p>
+              </div>
+            )}
+            {!result.alreadySubmitted && !result.awaitingMarking && (
               <p className="mt-4 text-lg font-semibold text-gray-800">
                 Score: {result.score} / {result.maxScore}
               </p>

@@ -44,15 +44,17 @@ const examQuestionSchema = new mongoose.Schema(
       default: null,
       index: true,
     },
+    // "theory": the student types an answer and a teacher marks it (no options)
     type: {
       type: String,
-      enum: ["single-choice", "true-false"],
+      enum: ["single-choice", "true-false", "theory"],
       default: "single-choice",
     },
     options: {
       type: [optionSchema],
       validate: {
         validator: function (options) {
+          if (this.type === "theory") return options.length === 0;
           return options.length >= 2 && options.filter((o) => o.isCorrect).length === 1;
         },
         message: "A question needs at least two options with exactly one marked correct",
@@ -62,6 +64,12 @@ const examQuestionSchema = new mongoose.Schema(
       type: Number,
       default: 1,
       min: 1,
+    },
+    // Theory questions: the model answer or points to look for. Only staff see it.
+    markingGuide: {
+      type: String,
+      trim: true,
+      default: "",
     },
     // Optional tags that also go to the question bank
     difficulty: {

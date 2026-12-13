@@ -7,6 +7,7 @@ import ExamQuestion from "@/app/server/models/ExamQuestion";
 import ExamAttempt from "@/app/server/models/ExamAttempt";
 import Student from "@/app/server/models/Student";
 import { signAttemptToken } from "@/app/server/lib/examAttemptToken";
+import { arrangeForStudent, newShuffleSeed } from "@/app/server/lib/examShuffle";
 
 // POST /api/exams/[id]/join — no user session involved. A student picks their name from
 // the class roster and enters the access code the teacher shared with the room.
@@ -63,6 +64,12 @@ async function postHandler(req: NextRequest, { params }: { params: Promise<{ id:
         startedAt: now,
         maxScore: exam.totalMarks,
         status: "in-progress",
+        // Fixed now, so this student's order doesn't change if the settings change mid-exam
+        shuffle: {
+          seed: newShuffleSeed(),
+          questions: exam.shuffleQuestions !== false,
+          options: exam.shuffleOptions !== false,
+        },
       });
     }
 
@@ -70,11 +77,18 @@ async function postHandler(req: NextRequest, { params }: { params: Promise<{ id:
     const secondsRemaining = Math.max(60, exam.durationMinutes * 60 - Math.floor((Number(now) - Number(attempt.startedAt)) / 1000) + 120);
     const token = signAttemptToken({ attemptId: attempt._id.toString(), examId: exam._id.toString(), studentId: student._id.toString() }, secondsRemaining);
 
-    const questions = await ExamQuestion.find({ exam: exam._id })
+    const inOrder = await ExamQuestion.find({ exam: exam._id })
       .sort({ order: 1 })
-      .select("-options.isCorrect -bankItem -difficulty -topics");
+      .select("-options.isCorrect -bankItem -difficulty -topics -markingGuide")
+      .lean();
+    // Each student's own question and option order (the same every time they rejoin)
+    const questions = arrangeForStudent(inOrder, attempt.shuffle);
 
-    const previousAnswers = Object.fromEntries(attempt.answers.map((a) => [a.question.toString(), a.selectedOptionId?.toString() || null]));
+    // Objective answers are the chosen option's id; theory answers are the typed text
+    const theoryIds = new Set(inOrder.filter((q) => q.type === "theory").map((q) => String(q._id)));
+    const previousAnswers = Object.fromEntries(
+      attempt.answers.map((a) => [a.question.toString(), theoryIds.has(a.question.toString()) ? a.text || "" : a.selectedOptionId?.toString() || null])
+    );
 
     return NextResponse.json(
       {

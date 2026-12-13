@@ -1,4 +1,3 @@
-import mongoose from "mongoose";
 import { bankUpdatesFrom, canEditBankItem, cleanTopics, isDifficulty, syncExamToBank } from "@/app/server/lib/questionBank";
 import QuestionBankItem from "@/app/server/models/QuestionBankItem";
 import { withAudit } from "@/app/server/lib/audit";
@@ -15,19 +14,7 @@ import Subject from "@/app/server/models/Subject";
 import { canAccessSchool } from "@/app/server/lib/schoolAccess";
 import { questionImageFields, deleteUnusedExamImages } from "@/app/server/lib/examImages";
 import { regradeExamAttempts } from "@/app/server/lib/examGrading";
-
-function validateQuestions(questions) {
-  if (!Array.isArray(questions) || questions.length === 0) {
-    return "At least one question is required";
-  }
-  for (const q of questions) {
-    if (!q.text || !q.text.trim()) return "Every question needs text";
-    if (!Array.isArray(q.options) || q.options.length < 2) return "Every question needs at least two options";
-    if (q.options.filter((o) => o.isCorrect).length !== 1) return "Every question needs exactly one correct option";
-    if (q.options.some((o) => !o.text || !o.text.trim())) return "Every option needs text";
-  }
-  return null;
-}
+import { examQuestionDoc, questionType, readFormat, theoryGate, validateExamQuestions } from "@/app/server/lib/examQuestionInput";
 
 // Once students have attempted an exam their answers point at question and option ids, so
 // edits must keep the same questions and options (same count, order and ids) and only
@@ -44,12 +31,13 @@ async function applyQuestionCorrections(examId, incoming, replacedImageIds: stri
     if (String(q._id) !== current._id.toString()) {
       return "Students have already attempted this exam, so questions can't be reordered";
     }
-    if (q.type !== current.type) {
+    if (questionType(q.type) !== current.type) {
       return `Question ${index + 1}: the type can't change after students have attempted the exam`;
     }
+    const incomingOptions = current.type === "theory" ? [] : q.options || [];
     if (
-      q.options.length !== current.options.length ||
-      q.options.some((o, oi) => String(o._id) !== current.options[oi]._id.toString())
+      incomingOptions.length !== current.options.length ||
+      incomingOptions.some((o, oi) => String(o._id) !== current.options[oi]._id.toString())
     ) {
       return `Question ${index + 1}: options can't be added, removed or reordered after students have attempted the exam`;
     }
@@ -68,6 +56,7 @@ async function applyQuestionCorrections(examId, incoming, replacedImageIds: stri
     current.marks = Number(q.marks) || 1;
     current.difficulty = isDifficulty(q.difficulty) ? q.difficulty : null;
     current.topics = cleanTopics(q.topics);
+    if (current.type === "theory") current.markingGuide = String(q.markingGuide ?? "").trim().slice(0, 4000);
     current.options.forEach((option, oi) => {
       option.text = q.options[oi].text;
       option.isCorrect = Boolean(q.options[oi].isCorrect);
@@ -141,7 +130,8 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
     if (!user || !(await canAccessSchool(user, exam.school.toString()))) {
       return NextResponse.json({ success: false, message: "Access denied: You are not authorized to access this exam" }, { status: 403 });
     }
-    const locked = await featureGateFor(req, user, exam.school, "cbt");
+    const format = body.format === undefined ? exam.format || "objective" : readFormat(body.format);
+    const locked = (await featureGateFor(req, user, exam.school, "cbt")) || (await theoryGate(user, exam.school, body.questions));
     if (locked) return locked;
 
     // With no attempts yet, any exam can be fully edited. After students have started,
@@ -176,7 +166,7 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
     let replacedImageIds: string[] = [];
 
     if (body.questions) {
-      const questionError = validateQuestions(body.questions);
+      const questionError = validateExamQuestions(body.questions, format);
       if (questionError) {
         return NextResponse.json({ success: false, message: questionError }, { status: 400 });
       }
@@ -192,18 +182,7 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
 
         await ExamQuestion.deleteMany({ exam: id });
         await ExamQuestion.insertMany(
-          body.questions.map((q, index) => ({
-            exam: id,
-            order: index,
-            text: q.text,
-            ...questionImageFields(q),
-            type: q.type === "true-false" ? "true-false" : "single-choice",
-            options: q.options.map((o) => ({ text: o.text, isCorrect: Boolean(o.isCorrect) })),
-            marks: Number(q.marks) || 1,
-            difficulty: isDifficulty(q.difficulty) ? q.difficulty : null,
-            topics: cleanTopics(q.topics),
-            bankItem: mongoose.isValidObjectId(q.bankItemId) ? q.bankItemId : null,
-          }))
+          body.questions.map((q, index) => examQuestionDoc(q, id, index))
         );
       }
       exam.totalMarks = body.questions.reduce((sum, q) => sum + (Number(q.marks) || 1), 0);
@@ -214,6 +193,10 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
     exam.academicYear = body.academicYear ?? exam.academicYear;
     exam.durationMinutes = body.durationMinutes ?? exam.durationMinutes;
     exam.instructions = body.instructions ?? exam.instructions;
+    // Only affects students who haven't started yet; started attempts keep their order
+    if (typeof body.shuffleQuestions === "boolean") exam.shuffleQuestions = body.shuffleQuestions;
+    if (typeof body.shuffleOptions === "boolean") exam.shuffleOptions = body.shuffleOptions;
+    exam.format = format;
 
     await exam.save();
 

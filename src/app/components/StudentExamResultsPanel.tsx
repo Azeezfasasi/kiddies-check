@@ -64,6 +64,27 @@ export default function StudentExamResultsPanel({ studentId, studentName, school
                       {r.score} / {r.maxScore}
                     </span>
                   </div>
+                  {r.theoryMax > 0 && (
+                    <div className="mt-3 space-y-2">
+                      <p className="text-sm text-gray-600">
+                        Objective {r.objectiveScore} / {r.objectiveMax} · Theory {r.theoryScore} / {r.theoryMax}
+                      </p>
+                      {(r.theory || []).some((t) => t.feedback) && (
+                        <ul className="space-y-1.5 rounded-lg bg-violet-50 px-3 py-2 text-sm text-violet-950">
+                          {r.theory
+                            .filter((t) => t.feedback)
+                            .map((t) => (
+                              <li key={t.label}>
+                                <span className="font-semibold">
+                                  {t.label} ({t.marksAwarded}/{t.marks}):
+                                </span>{" "}
+                                {t.feedback}
+                              </li>
+                            ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
                   {r.submittedAt && (
                     <p className="mt-2 text-xs text-gray-400">Submitted {new Date(r.submittedAt).toLocaleString()}</p>
                   )}
