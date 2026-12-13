@@ -8,6 +8,7 @@ import ActivityLog from "@/app/server/models/ActivityLog";
 import { connectDB } from "@/utils/db";
 import { Types } from "mongoose";
 import { canUseAcademics } from "@/app/server/lib/schoolAccess";
+import { applyGuardianEmail, normalizeEmail, type GuardianResult } from "@/app/server/lib/parentLinking";
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -51,7 +52,10 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
     const userId = await verifiedUserId(req);
     const schoolId = req.nextUrl.searchParams.get("schoolId");
     const { id } = await params;
-    const updateData = await req.json();
+    const { inviteParent, replaceParent, ...updateData } = await req.json();
+    if (updateData.guardian && typeof updateData.guardian === "object") {
+      updateData.guardian = { ...updateData.guardian, email: normalizeEmail(updateData.guardian.email) || undefined };
+    }
 
     if (!userId || !schoolId) {
       return Response.json({ error: "User and school information required" }, { status: 401 });
@@ -84,11 +88,24 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
       }
     }
 
-    const updatedStudent = await Student.findByIdAndUpdate(
+    let updatedStudent = await Student.findByIdAndUpdate(
       id,
       { ...updateData, updatedAt: new Date() },
       { new: true }
     ).populate("class", "name level section");
+
+    // A new parent / guardian email, or one on a child with no parent yet: link the parent's
+    // account or invite them. An unchanged email on a linked child is left alone.
+    let guardianResult: GuardianResult = { status: "none" };
+    const newEmail = normalizeEmail(updatedStudent?.guardian?.email);
+    if (newEmail && (newEmail !== normalizeEmail(student.guardian?.email) || !student.parent || replaceParent === true)) {
+      try {
+        guardianResult = await applyGuardianEmail({ studentId: id, schoolId, actor: user, invite: inviteParent !== false, replaceParent: replaceParent === true });
+        if (guardianResult.status === "linked") updatedStudent = await Student.findById(id).populate("class", "name level section");
+      } catch (linkError) {
+        console.error("[Student Parent Link Error]", linkError);
+      }
+    }
 
     // Log activity
     try {
@@ -128,7 +145,7 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
     }
 
     return Response.json(
-      { message: "Student updated successfully", student: updatedStudent },
+      { message: "Student updated successfully", student: updatedStudent, guardianResult },
       { status: 200 }
     );
   } catch (error) {

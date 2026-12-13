@@ -147,6 +147,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         const data = await response.json();
         if (!canceled && data.success) {
           setUser(data.user);
+          // Keep the stored role in step with the account (it can be left over from another
+          // sign-in, or change when a school updates the person's role)
+          if (data.user?.role) localStorage.setItem("userRole", data.user.role);
         }
       } catch (error) {
         console.error("Failed to fetch profile:", error);

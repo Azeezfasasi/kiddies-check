@@ -19,6 +19,7 @@ import emailTemplates from "../templates/emailTemplates";
 import { subscribeToNewsletter } from "./newsletterController";
 import { ALL_ROLES, can, hasAllSchoolAccess, isPlatformRole } from "@/utils/roles";
 import type { Loose } from "@/types/loose";
+import { linkWaitingChildren } from "@/app/server/lib/parentLinking";
 
 // Roles that may sign themselves up on the public registration page
 const SELF_REGISTER_ROLES = ["parent", "teacher", "school-leader"];
@@ -457,6 +458,15 @@ export const login = async (req) => {
 
     // Generate token
     const token = generateToken(user._id);
+
+    // Children waiting for this parent's email (added by the school before they joined)
+    if (user.role === 'parent') {
+      try {
+        await linkWaitingChildren(user._id);
+      } catch (linkError) {
+        console.error("Error linking children on login:", linkError);
+      }
+    }
 
     // Get schoolId based on user role
     let schoolId = user.schoolId?._id || user.schoolId;

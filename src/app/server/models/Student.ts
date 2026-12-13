@@ -42,7 +42,8 @@ const studentSchema = new mongoose.Schema(
     guardian: {
       name: String,
       phone: String,
-      email: String,
+      // Matched (case-insensitively) to the parent's account to link the child automatically
+      email: { type: String, trim: true, lowercase: true },
       relationship: String,
     },
     address: {
@@ -149,6 +150,8 @@ studentSchema.index({ school: 1, class: 1 });
 studentSchema.index({ school: 1, firstName: 1, lastName: 1 });
 studentSchema.index({ school: 1, isActive: 1 });
 studentSchema.index({ school: 1, parent: 1 }); // Combined for efficient queries
+// Children waiting for a parent with this email (see lib/parentLinking.ts)
+studentSchema.index({ "guardian.email": 1 }, { sparse: true, collation: { locale: "en", strength: 2 } });
 // Compound unique index for enrollment number per school
 studentSchema.index({ school: 1, enrollmentNo: 1 }, { unique: true, sparse: true });
 

@@ -1,11 +1,47 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Camera, CheckCircle2, GraduationCap, ImagePlus, Loader2, RefreshCw, Trash2, UserRound, UserRoundPlus, X } from "lucide-react";
+import { AlertTriangle, Camera, CheckCircle2, GraduationCap, ImagePlus, Loader2, Mail, RefreshCw, Trash2, UserRound, UserRoundPlus, Users, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { btn, inputClass } from "@/components/dashboard-ui";
 
 const MAX_BYTES = 5 * 1024 * 1024;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** What saving will do with the parent / guardian email (from /guardian-lookup). */
+type Lookup =
+  | { status: "idle" }
+  | { status: "checking" }
+  | { status: "error" }
+  | {
+      status: "parent" | "pending" | "staff" | "none" | "empty" | "invalid";
+      parent?: { _id: string; name: string; email: string };
+      roleLabel?: string;
+      name?: string;
+      currentParent?: { _id: string; name: string } | null;
+    };
+
+type GuardianResult = { status: string; parentName?: string; currentParentName?: string; email?: string; roleLabel?: string; reason?: string };
+
+/** One line about the parent link after saving, or null when there's nothing to say. */
+function guardianNote(r?: GuardianResult): { text: string; ok: boolean } | null {
+  switch (r?.status) {
+    case "linked":
+      return { text: `Linked to ${r.parentName}`, ok: true };
+    case "invited":
+      return { text: `Invitation sent to ${r.email}`, ok: true };
+    case "pending":
+      return { text: `${r.parentName} hasn't joined yet; the child is linked when they do`, ok: true };
+    case "staff":
+      return { text: `That email belongs to a ${r.roleLabel} account, so it wasn't linked. Link them manually if needed.`, ok: false };
+    case "conflict":
+      return { text: `Still linked to ${r.currentParentName}; ${r.parentName} wasn't linked`, ok: false };
+    case "not-invited":
+      return r.reason ? { text: `The parent wasn't invited: ${r.reason}`, ok: false } : null;
+    default:
+      return null;
+  }
+}
 
 type Upload =
   | { state: "idle" }
@@ -64,7 +100,13 @@ export default function StudentModal({ studentData, schoolId, userId, classes, o
     dateOfBirth: "",
     schoolType: "",
     picture: "",
+    guardianName: "",
+    guardianPhone: "",
+    guardianEmail: "",
   });
+  const [inviteParent, setInviteParent] = useState(true);
+  const [replaceParent, setReplaceParent] = useState(false);
+  const [lookup, setLookup] = useState<Lookup>({ status: "idle" });
   const [loading, setLoading] = useState(false);
   const [preview, setPreview] = useState("");
   const [upload, setUpload] = useState<Upload>({ state: "idle" });
@@ -87,6 +129,9 @@ export default function StudentModal({ studentData, schoolId, userId, classes, o
         dateOfBirth: studentData.dateOfBirth ? studentData.dateOfBirth.split("T")[0] : "",
         schoolType: studentData.schoolType || studentData.school?.schoolType || "",
         picture,
+        guardianName: studentData.guardian?.name || "",
+        guardianPhone: studentData.guardian?.phone || "",
+        guardianEmail: studentData.guardian?.email || "",
       });
       if (picture) setPreview(picture);
     }
@@ -102,6 +147,37 @@ export default function StudentModal({ studentData, schoolId, userId, classes, o
   );
 
   const uploading = upload.state === "uploading" || upload.state === "finishing";
+
+  // Check the parent / guardian email as it's typed
+  const guardianEmail = formData.guardianEmail.trim().toLowerCase();
+  useEffect(() => {
+    setReplaceParent(false);
+    if (!guardianEmail || !EMAIL.test(guardianEmail) || !schoolId) {
+      setLookup({ status: "idle" });
+      return;
+    }
+    setLookup({ status: "checking" });
+    const ctrl = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const qs = new URLSearchParams({ schoolId, email: guardianEmail, ...(studentData?._id ? { studentId: studentData._id } : {}) });
+        const res = await fetch(`/api/teacher/students/guardian-lookup?${qs}`, { signal: ctrl.signal });
+        const data = await res.json().catch(() => ({}));
+        setLookup(res.ok ? data : { status: "error" });
+      } catch (error) {
+        if ((error as Error)?.name !== "AbortError") setLookup({ status: "error" });
+      }
+    }, 450);
+    return () => {
+      clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [guardianEmail, schoolId, studentData?._id]);
+
+  const current = (lookup as { currentParent?: { _id: string; name: string } | null }).currentParent ?? null;
+  const found = lookup.status === "parent" ? (lookup as { parent?: { _id: string; name: string } }).parent : null;
+  const alreadyLinked = !!(found && current && found._id === current._id);
+  const conflict = !!(found && current && found._id !== current._id);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -155,6 +231,7 @@ export default function StudentModal({ studentData, schoolId, userId, classes, o
     if (uploading) return toast.error("Please wait for the picture to finish uploading");
     if (!formData.firstName.trim() || !formData.lastName.trim()) return toast.error("First and last name are required");
     if (!formData.class) return toast.error("Please select a class");
+    if (guardianEmail && !EMAIL.test(guardianEmail)) return toast.error("The parent / guardian email doesn't look right");
 
     setLoading(true);
     try {
@@ -174,11 +251,25 @@ export default function StudentModal({ studentData, schoolId, userId, classes, o
           class: formData.class,
           schoolType: formData.schoolType,
           picture: formData.picture || null,
+          guardian: {
+            ...(studentData?.guardian || {}),
+            name: formData.guardianName.trim(),
+            phone: formData.guardianPhone.trim(),
+            email: guardianEmail,
+          },
+          inviteParent,
+          replaceParent,
         }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || data.message || "Failed to save student");
-      toast.success(editing ? "Student updated" : "Student added");
+      const note = guardianNote(data.guardianResult);
+      const saved = editing ? "Student updated" : "Student added";
+      if (note?.ok) toast.success(`${saved}. ${note.text}`, { duration: 5000 });
+      else {
+        toast.success(saved);
+        if (note) toast(note.text, { icon: "⚠️", duration: 7000 });
+      }
       onSave();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to save student");
@@ -434,9 +525,101 @@ export default function StudentModal({ studentData, schoolId, userId, classes, o
             </div>
           </div>
 
+          {/* Parent / guardian */}
+          <div className="space-y-4">
+            <p className={section}>
+              <Users className="h-4 w-4" aria-hidden="true" /> Parent / guardian
+            </p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="st-g-name" className={label}>
+                  Name
+                </label>
+                <input id="st-g-name" name="guardianName" value={formData.guardianName} onChange={handleChange} placeholder="e.g. Ngozi Okafor" className={inputClass} autoComplete="off" />
+              </div>
+              <div>
+                <label htmlFor="st-g-phone" className={label}>
+                  Phone
+                </label>
+                <input id="st-g-phone" type="tel" name="guardianPhone" value={formData.guardianPhone} onChange={handleChange} placeholder="+234 800 000 0000" className={inputClass} />
+              </div>
+            </div>
+            <div>
+              <label htmlFor="st-g-email" className={label}>
+                Email
+              </label>
+              <input
+                id="st-g-email"
+                type="email"
+                name="guardianEmail"
+                value={formData.guardianEmail}
+                onChange={handleChange}
+                placeholder="parent@example.com"
+                className={inputClass}
+                autoComplete="off"
+                aria-describedby="st-g-status"
+              />
+              <div id="st-g-status" aria-live="polite" className="mt-2 text-sm">
+                {!guardianEmail ? (
+                  <p className="text-slate-500">Add the email the parent signs in with, and the child is linked to their account automatically.</p>
+                ) : !EMAIL.test(guardianEmail) ? null : lookup.status === "checking" ? (
+                  <p className="flex items-center gap-2 text-slate-500">
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Checking for a parent account…
+                  </p>
+                ) : lookup.status === "error" ? (
+                  <p className="text-slate-500">Couldn&apos;t check this email right now. It will still be checked when you save.</p>
+                ) : alreadyLinked ? (
+                  <p className="flex items-start gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-emerald-800">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> Linked to {found?.name}
+                  </p>
+                ) : conflict ? (
+                  <div className="rounded-xl bg-amber-50 px-3 py-2 text-amber-900">
+                    <p className="flex items-start gap-2">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>
+                        This child is already linked to <strong>{current?.name}</strong>. This email belongs to <strong>{found?.name}</strong>.
+                      </span>
+                    </p>
+                    <label className="mt-2 flex cursor-pointer items-center gap-2 pl-6 font-medium">
+                      <input type="checkbox" checked={replaceParent} onChange={(e) => setReplaceParent(e.target.checked)} className="h-4 w-4 rounded border-amber-400 text-kc-navy focus:ring-kc-navy" />
+                      Switch to {found?.name}
+                    </label>
+                  </div>
+                ) : lookup.status === "parent" ? (
+                  <p className="flex items-start gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-emerald-800">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> Will be linked to {found?.name} (parent account)
+                  </p>
+                ) : lookup.status === "pending" ? (
+                  <p className="flex items-start gap-2 rounded-xl bg-sky-50 px-3 py-2 text-sky-900">
+                    <Mail className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    {(lookup as { parent?: { name: string } }).parent?.name} has been invited but hasn&apos;t joined yet. The child is linked when they do.
+                  </p>
+                ) : lookup.status === "staff" ? (
+                  <p className="flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-amber-900">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      This email belongs to a {(lookup as { roleLabel?: string }).roleLabel} account, so it won&apos;t be linked automatically. They can be linked manually with Assign parent.
+                    </span>
+                  </p>
+                ) : lookup.status === "none" ? (
+                  <div className="rounded-xl bg-slate-50 px-3 py-2 text-slate-600">
+                    <p>No parent account with this email yet.</p>
+                    <label className="mt-2 flex cursor-pointer items-start gap-2 font-medium text-slate-800">
+                      <input type="checkbox" checked={inviteParent} onChange={(e) => setInviteParent(e.target.checked)} className="mt-0.5 h-4 w-4 rounded border-slate-300 text-kc-navy focus:ring-kc-navy" />
+                      <span>
+                        Invite this parent
+                        <span className="block text-xs font-normal text-slate-500">They get an email to join, and the child is linked to their account when they do.</span>
+                      </span>
+                    </label>
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          </div>
+
           {/* Contact */}
           <div className="space-y-4">
-            <p className={section}>Contact (optional)</p>
+            <p className={section}>Student contact (optional)</p>
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="st-email" className={label}>

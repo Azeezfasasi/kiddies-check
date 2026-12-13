@@ -434,6 +434,8 @@ function RegisterContent() {
         if (data.data?.token) {
           localStorage.setItem("token", data.data.token);
           if (data.data.user?._id) localStorage.setItem("userId", data.data.user._id);
+          if (data.data.user?.role) localStorage.setItem("userRole", data.data.user.role);
+          else localStorage.removeItem("userRole");
           if (data.data.user?.schoolId) localStorage.setItem("schoolId", data.data.user.schoolId);
         }
         // Full load so the app starts with the new session

@@ -411,6 +411,11 @@ export default function BulkImportModal({
                   {done.errors.length > 0 && `${done.errors.length} row${done.errors.length === 1 ? "" : "s"} with problems ${done.errors.length === 1 ? "was" : "were"} left out.`}
                 </p>
               )}
+              {!!done.parentsLinked && (
+                <p className="mt-1 text-sm text-slate-500">
+                  {done.parentsLinked} {done.parentsLinked === 1 ? "child was" : "children were"} linked to a parent account by the guardian email.
+                </p>
+              )}
             </div>
           ) : (
             <>

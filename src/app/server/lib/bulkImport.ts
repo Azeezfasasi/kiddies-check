@@ -7,6 +7,7 @@ import Assessment from "@/app/server/models/Assessment";
 import User from "@/app/server/models/User";
 import SchoolMember from "@/app/server/models/SchoolMember";
 import { refreshTrend } from "@/app/server/lib/assessmentTrends";
+import { linkImportedStudents } from "@/app/server/lib/parentLinking";
 import { getSchoolScoring } from "@/app/server/lib/schoolScoring";
 import { gradeFromPercent } from "@/utils/assessmentScoring";
 import {
@@ -141,7 +142,18 @@ export async function importStudents(ctx: BulkContext, records: Rec[]): Promise<
   }
 
   if (!ctx.dryRun && docs.length) await Student.insertMany(docs, { ordered: true });
-  return result(ctx, docs.length, ctx.dryRun ? 0 : docs.length, skipped, errors);
+  const out = result(ctx, docs.length, ctx.dryRun ? 0 : docs.length, skipped, errors);
+  // Children whose parent / guardian email belongs to a parent account are linked to it.
+  // Parents without an account aren't invited from an upload; they're linked when they join.
+  if (!ctx.dryRun && docs.some((d) => d.guardian?.email)) {
+    try {
+      const actor = await User.findById(userId).select("firstName lastName email role schoolName").lean<{ _id: unknown } | null>();
+      if (actor) out.parentsLinked = await linkImportedStudents(schoolId, docs.filter((d) => d.guardian?.email).map((d) => d._id), actor);
+    } catch (e) {
+      console.error("[Bulk parent link error]", e);
+    }
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
