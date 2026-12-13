@@ -7,6 +7,7 @@ import toast from "react-hot-toast";
 import { type BankItem, DIFFICULTY, type Difficulty, TopicsInput } from "./bankUi";
 import QuestionBankPicker from "./QuestionBankPicker";
 import { useSchoolFeatures } from "@/context/SchoolFeaturesContext";
+import { TERM_OPTIONS, useAcademicTerms } from "./useAcademicTerms";
 
 type OptionDraft = { _id?: string; text: string; isCorrect: boolean };
 
@@ -102,6 +103,17 @@ export default function ExamForm({ initialValues, submitLabel, lockStructure = f
   const { levelFor } = useSchoolFeatures();
   const theoryAllowed = levelFor("cbt-theory") === "on";
   const mixed = format === "mixed";
+  // Term and session come from the school's academic calendar. A new exam starts on the
+  // current term; an older exam keeps its saved value even if the calendar no longer lists it.
+  const calendar = useAcademicTerms();
+  const termChoices = term && !TERM_OPTIONS.includes(term) ? [...TERM_OPTIONS, term] : TERM_OPTIONS;
+  const yearChoices = academicYear && !calendar.sessions.includes(academicYear) ? [academicYear, ...calendar.sessions] : calendar.sessions;
+  const currentTerm = calendar.current;
+  useEffect(() => {
+    if (!currentTerm || initialValues?.academicYear) return;
+    if (!initialValues?.term) setTerm(currentTerm.term);
+    setAcademicYear((y) => y || currentTerm.session);
+  }, [currentTerm, initialValues?.academicYear, initialValues?.term]);
   const [questions, setQuestions] = useState<QuestionDraft[]>(
     initialValues?.questions?.length ? initialValues.questions : [emptyQuestion()]
   );
@@ -400,11 +412,20 @@ export default function ExamForm({ initialValues, submitLabel, lockStructure = f
       <div className="grid gap-4 sm:grid-cols-3">
         <div>
           <label className="mb-1.5 block text-sm font-medium text-slate-700">Term</label>
-          <input value={term} onChange={(e) => setTerm(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" />
+          <select value={term} onChange={(e) => setTerm(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15">
+            {termChoices.map((t) => (
+              <option key={t} value={t}>{t}</option>
+            ))}
+          </select>
         </div>
         <div>
           <label className="mb-1.5 block text-sm font-medium text-slate-700">Academic Year</label>
-          <input value={academicYear} onChange={(e) => setAcademicYear(e.target.value)} placeholder="2026/2027" className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15" />
+          <select value={academicYear} onChange={(e) => setAcademicYear(e.target.value)} disabled={!calendar.loaded && !academicYear} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-kc-ink transition focus:border-kc-navy focus:outline-none focus:ring-2 focus:ring-kc-navy/15 disabled:bg-slate-50 disabled:text-slate-400">
+            {!academicYear && <option value="">{calendar.loaded ? "Choose a session" : "Loading…"}</option>}
+            {yearChoices.map((y) => (
+              <option key={y} value={y}>{y}</option>
+            ))}
+          </select>
         </div>
         <div>
           <label className="mb-1.5 block text-sm font-medium text-slate-700">Duration (minutes)</label>

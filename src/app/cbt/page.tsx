@@ -200,6 +200,7 @@ export default function CbtExamPage() {
         setResult(data);
         sessionStorage.removeItem(SESSION_KEY);
         setStage("result");
+        window.scrollTo({ top: 0 });
         if (autoSubmitted) toast("Time's up — your exam was submitted automatically", { icon: "⏰" });
       } catch (error) {
         toast.error(error.message);

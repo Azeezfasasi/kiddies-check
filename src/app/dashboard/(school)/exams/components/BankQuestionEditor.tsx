@@ -5,6 +5,7 @@ import { BookMarked, ImagePlus, Loader2, Plus, Trash2, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { type BankItem, DIFFICULTY, type Difficulty, TopicsInput } from "./bankUi";
 import { useSchoolFeatures } from "@/context/SchoolFeaturesContext";
+import { TERM_OPTIONS, useAcademicTerms } from "./useAcademicTerms";
 
 type QType = "single-choice" | "true-false" | "theory";
 
@@ -31,6 +32,9 @@ export default function BankQuestionEditor({
   const [classId, setClassId] = useState(item?.class?._id || "");
   const [term, setTerm] = useState(item?.term || "");
   const [academicYear, setAcademicYear] = useState(item?.academicYear || "");
+  const { sessions } = useAcademicTerms();
+  const termChoices = term && !TERM_OPTIONS.includes(term) ? [...TERM_OPTIONS, term] : TERM_OPTIONS;
+  const yearChoices = academicYear && !sessions.includes(academicYear) ? [academicYear, ...sessions] : sessions;
   const [text, setText] = useState(item?.text || "");
   const [type, setType] = useState<QType>(item?.type || "single-choice");
   const [options, setOptions] = useState(item?.options?.length ? item.options.map((o) => ({ ...o })) : [0, 1, 2, 3].map(() => ({ text: "", isCorrect: false })));
@@ -164,11 +168,21 @@ export default function BankQuestionEditor({
             </label>
             <label className="text-sm font-medium text-kc-ink">
               Term <span className="font-normal text-slate-400">(optional)</span>
-              <input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="First Term" className={`${field} mt-1`} />
+              <select value={term} onChange={(e) => setTerm(e.target.value)} className={`${field} mt-1`}>
+                <option value="">Any term</option>
+                {termChoices.map((t) => (
+                  <option key={t} value={t}>{t}</option>
+                ))}
+              </select>
             </label>
             <label className="text-sm font-medium text-kc-ink">
               Session <span className="font-normal text-slate-400">(optional)</span>
-              <input value={academicYear} onChange={(e) => setAcademicYear(e.target.value)} placeholder="2026/2027" className={`${field} mt-1`} />
+              <select value={academicYear} onChange={(e) => setAcademicYear(e.target.value)} className={`${field} mt-1`}>
+                <option value="">Any session</option>
+                {yearChoices.map((y) => (
+                  <option key={y} value={y}>{y}</option>
+                ))}
+              </select>
             </label>
           </div>
 
