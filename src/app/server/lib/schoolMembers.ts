@@ -13,7 +13,7 @@ export const isViewOnlyMemberAccess = (role: string) => !canManageMembers(role) 
 
 // School membership roles that are also account roles. Access checks read the account
 // role (User.role), so a membership role change has to reach the account too.
-const SCHOOL_ACCOUNT_ROLES = ['school-leader', 'learning-specialist', 'teacher', 'parent'];
+const SCHOOL_ACCOUNT_ROLES = ['school-leader', 'learning-specialist', 'teacher', 'parent', 'bursar'];
 
 export type RoleSyncResult = { updated: boolean; note?: string };
 

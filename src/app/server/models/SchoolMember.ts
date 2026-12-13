@@ -20,7 +20,7 @@ const schoolMemberSchema = new mongoose.Schema(
     // Role within the school
     role: {
       type: String,
-      enum: ['school-leader', 'learning-specialist', 'teacher', 'parent', 'staff'],
+      enum: ['school-leader', 'learning-specialist', 'teacher', 'parent', 'staff', 'bursar'],
       required: [true, 'Role is required'],
     },
 

@@ -84,3 +84,30 @@ export function PausedFeaturesBanner() {
     </section>
   );
 }
+
+/** Pages a bursar / accountant can open: their dashboard, messages, billing and profile. */
+const BURSAR_PAGES = ["/dashboard/messages", "/dashboard/billing", "/dashboard/my-profile"];
+
+/**
+ * Keeps roles with a narrow job on their own pages. A bursar who opens any other dashboard
+ * address (by link or by typing it) sees why, instead of an empty page; the server refuses
+ * the data anyway.
+ */
+export function RoleGate({ role, children }: { role: string | undefined; children: ReactNode }) {
+  const pathname = usePathname() || "";
+  if (role !== "bursar") return <>{children}</>;
+  const allowed = pathname === "/dashboard" || BURSAR_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  if (allowed) return <>{children}</>;
+  return (
+    <div className="mx-auto flex max-w-xl flex-col items-center px-4 py-16 text-center motion-safe:animate-kc-fade-up">
+      <span className="flex h-16 w-16 items-center justify-center rounded-3xl bg-kc-sky text-kc-navy">
+        <Lock className="h-8 w-8" aria-hidden="true" />
+      </span>
+      <h1 className="mt-5 font-display text-2xl font-semibold text-kc-ink">This page isn&apos;t part of the bursar role</h1>
+      <p className="mt-2 text-slate-600">As a bursar / accountant you can use the dashboard, messages and billing.</p>
+      <Link href="/dashboard/billing" className="mt-6 inline-flex items-center rounded-full bg-kc-navy px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-kc-navy/20 transition hover:bg-kc-ink">
+        Go to billing
+      </Link>
+    </div>
+  );
+}

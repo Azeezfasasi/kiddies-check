@@ -21,6 +21,8 @@ interface MenuSection { title: string; items: MenuItem[] }
 
 const STAFF = ['admin', 'school-leader', 'learning-specialist', 'teacher']
 const LEADERS = ['admin', 'school-leader', 'learning-specialist']
+// Bursars / accountants: dashboard, messages and billing only
+const BILLING = [...LEADERS, 'bursar']
 
 const SECTIONS: MenuSection[] = [
   {
@@ -35,8 +37,8 @@ const SECTIONS: MenuSection[] = [
         roles: ALL_ROLES,
         children: [
           { href: '/dashboard/messages', label: 'Inbox', roles: ALL_ROLES },
-          { href: '/dashboard/messages/compose', label: 'New Message', roles: withFeature(STAFF, 'school-manager', 'edit') },
-          { href: '/dashboard/messages/sent', label: 'Sent Messages', roles: withFeature(STAFF, 'school-manager', 'edit') },
+          { href: '/dashboard/messages/compose', label: 'New Message', roles: withFeature([...STAFF, 'bursar'], 'school-manager', 'edit') },
+          { href: '/dashboard/messages/sent', label: 'Sent Messages', roles: withFeature([...STAFF, 'bursar'], 'school-manager', 'edit') },
         ],
       },
     ],
@@ -103,11 +105,11 @@ const SECTIONS: MenuSection[] = [
         href: '/dashboard/billing-menu',
         label: 'Billing',
         icon: Wallet,
-        roles: withFeature(LEADERS, 'billing'),
+        roles: withFeature(BILLING, 'billing'),
         children: [
-          { href: '/dashboard/billing', label: 'Student Bills', roles: withFeature(LEADERS, 'billing') },
-          { href: '/dashboard/billing/fee-setup', label: 'Fee Setup', roles: withFeature(LEADERS, 'billing') },
-          { href: '/dashboard/billing/payments', label: 'Payment History', roles: withFeature(LEADERS, 'billing') },
+          { href: '/dashboard/billing', label: 'Student Bills', roles: withFeature(BILLING, 'billing') },
+          { href: '/dashboard/billing/fee-setup', label: 'Fee Setup', roles: withFeature(BILLING, 'billing') },
+          { href: '/dashboard/billing/payments', label: 'Payment History', roles: withFeature(BILLING, 'billing') },
         ],
       },
     ],

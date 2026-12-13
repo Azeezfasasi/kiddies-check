@@ -16,6 +16,7 @@ const fail = (message: string, status: number) => NextResponse.json({ success: f
 /** The sender, or anyone who can send at the school with school-wide scope (leaders). */
 async function canManage(user, message) {
   if (String(message.sender?._id || message.sender) === String(user._id)) return true;
+  if (user.role === "bursar") return false; // bursars manage only their own messages
   const permission = await sendPermission(user, String(message.school?._id || message.school));
   return permission.scope === "school";
 }

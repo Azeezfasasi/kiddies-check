@@ -89,22 +89,30 @@ export default function FeeStructureModal({ token, schoolId, academicSession, te
             <label className={labelClass}>Fee items</label>
             <div className="space-y-2">
               {items.map((item, idx) => (
-                <div key={idx} className="flex gap-2">
-                  <input
-                    value={item.name}
-                    onChange={(e) => updateItem(idx, { name: e.target.value })}
-                    placeholder="Item name"
-                    className={inputClass + " flex-1"}
-                  />
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={item.amount}
-                    onChange={(e) => updateItem(idx, { amount: e.target.value })}
-                    placeholder="Amount (₦)"
-                    className={inputClass + " w-36"}
-                  />
+                <div key={idx} className="flex items-center gap-2">
+                  {/* Each box sits in its own container: the shared input style is full width,
+                      which otherwise squeezes the name box to nothing */}
+                  <div className="min-w-0 flex-1">
+                    <input
+                      value={item.name}
+                      onChange={(e) => updateItem(idx, { name: e.target.value })}
+                      placeholder="Item name, e.g. Tuition"
+                      aria-label={`Fee item ${idx + 1} name`}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="w-36 shrink-0 sm:w-40">
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={item.amount}
+                      onChange={(e) => updateItem(idx, { amount: e.target.value })}
+                      placeholder="Amount (₦)"
+                      aria-label={`Fee item ${idx + 1} amount`}
+                      className={inputClass}
+                    />
+                  </div>
                   <button
                     onClick={() => removeItem(idx)}
                     disabled={items.length === 1}

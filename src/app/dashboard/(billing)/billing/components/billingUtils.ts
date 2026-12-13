@@ -1,7 +1,7 @@
 import { can } from "@/utils/roles";
 
-export const FEE_MANAGER_ROLES = ["admin", "school-leader"];
-export const BILLING_ROLES = ["admin", "school-leader", "learning-specialist"];
+export const FEE_MANAGER_ROLES = ["admin", "school-leader", "bursar"];
+export const BILLING_ROLES = ["admin", "school-leader", "learning-specialist", "bursar"];
 
 // Mirrors the server: platform roles get view / edit (record) / manage via roles.js.
 export const canViewBilling = (role) => BILLING_ROLES.includes(role) || can(role, "billing", "view");

@@ -5,7 +5,7 @@ import SchoolMember from '@/app/server/models/SchoolMember';
 import { authenticateRequest } from '@/app/server/lib/requireAccess';
 import { canActOnSchool, canManageMembers, isViewOnlyMemberAccess, syncAccountRoleWithMembership, type RoleSyncResult } from '@/app/server/lib/schoolMembers';
 
-const VALID_ROLES = ['school-leader', 'learning-specialist', 'teacher', 'parent', 'staff'];
+const VALID_ROLES = ['school-leader', 'learning-specialist', 'teacher', 'parent', 'staff', 'bursar'];
 const VALID_STATUSES = ['invited', 'active', 'inactive', 'removed'];
 const VALID_PERMISSIONS = ['view_students', 'edit_students', 'view_reports', 'manage_members', 'edit_school_info', 'view_analytics'];
 

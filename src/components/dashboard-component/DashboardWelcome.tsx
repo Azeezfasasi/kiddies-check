@@ -1,7 +1,7 @@
 "use client"
 import React, { useEffect, useState } from 'react'
 import { useAuth } from "@/context/AuthContext";
-import { BadgeCheck, CalendarCheck2, ClipboardList, FileText, LineChart, Megaphone, MessageSquare, NotepadText, School, UserPlus, Users, Baby } from 'lucide-react';
+import { BadgeCheck, CalendarCheck2, ClipboardList, FileText, History, LineChart, Megaphone, MessageSquare, NotepadText, Receipt, School, UserPlus, Users, Baby, Wallet } from 'lucide-react';
 import Link from 'next/link';
 import { ALL_ROLES, roleLabel, withFeature } from '@/utils/roles';
 
@@ -17,13 +17,16 @@ const QUICK_ACTIONS = [
   { href: '/dashboard/report-cards/create', label: 'New report card', Icon: FileText, roles: withFeature(['admin', ...STAFF], 'report-cards', 'edit') },
   { href: '/dashboard/invite-member', label: 'Invite members', Icon: UserPlus, roles: withFeature(['school-leader', 'learning-specialist'], 'school-manager', 'edit') },
   { href: '/dashboard/all-users', label: 'All users', Icon: Users, roles: withFeature(['admin'], 'users') },
-  { href: '/dashboard/messages/compose', label: 'New message', Icon: Megaphone, roles: withFeature(['admin', ...STAFF], 'school-manager', 'edit') },
+  { href: '/dashboard/billing', label: 'Student bills', Icon: Wallet, roles: ['bursar'] },
+  { href: '/dashboard/billing/fee-setup', label: 'Fee setup', Icon: Receipt, roles: ['bursar'] },
+  { href: '/dashboard/billing/payments', label: 'Payment history', Icon: History, roles: ['bursar'] },
+  { href: '/dashboard/messages/compose', label: 'New message', Icon: Megaphone, roles: withFeature(['admin', ...STAFF, 'bursar'], 'school-manager', 'edit') },
   { href: '/dashboard/add-blog', label: 'Write a blog post', Icon: NotepadText, roles: withFeature(['admin'], 'blog') },
   { href: '/dashboard/messages', label: 'Messages', Icon: MessageSquare, roles: ALL_ROLES },
 ];
 
 // Roles that work within a school and see its name in the welcome card
-const SCHOOL_NAME_ROLES = ['teacher', 'school-leader', 'learning-specialist', 'parent'];
+const SCHOOL_NAME_ROLES = ['teacher', 'school-leader', 'learning-specialist', 'parent', 'bursar'];
 
 function getGreeting(date) {
   const hour = date.getHours();

@@ -10,7 +10,7 @@ import { ALL_ROLES } from "@/utils/roles"
 import { usePathname, useRouter } from "next/navigation"
 import { displayFont } from "@/components/home-component/landing/fonts"
 import { SchoolFeaturesProvider } from "@/context/SchoolFeaturesContext"
-import { FeatureGate } from "@/components/dashboard-component/FeatureGate"
+import { FeatureGate, RoleGate } from "@/components/dashboard-component/FeatureGate"
 
 const FloatingAIChat = dynamic(() => import("@/components/FloatingAIChat"), {
   ssr: false,
@@ -101,7 +101,7 @@ export default function DashboardLayout({ children }) {
         <div className="flex min-h-0 flex-1">
           <DashboardMenu collapsed={collapsed} mobileOpen={mobileOpen} onClose={closeMobileMenu} onExpand={expandSidebar} />
 
-          <div id="dashboard-scroll" className="relative min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-3 pb-16 md:p-6 md:pb-16">{mustRedirect ? null : <FeatureGate>{children}</FeatureGate>}</div>
+          <div id="dashboard-scroll" className="relative min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-3 pb-16 md:p-6 md:pb-16">{mustRedirect ? null : <RoleGate role={user?.role}><FeatureGate>{children}</FeatureGate></RoleGate>}</div>
         </div>
 
         {/* Floating AI Chat - appears on all dashboard pages */}

@@ -11,7 +11,7 @@ import { canAccessSchool } from "@/app/server/lib/schoolAccess";
  * Times are kept as real instants; "day" and lateness use the school's own time zone.
  */
 
-export const STAFF_ROLES = ["school-leader", "learning-specialist", "teacher", "staff"];
+export const STAFF_ROLES = ["school-leader", "learning-specialist", "teacher", "staff", "bursar"];
 export const AWAY_REASONS = ["sick", "leave", "official", "other"] as const;
 export type AwayReason = (typeof AWAY_REASONS)[number];
 

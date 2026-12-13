@@ -45,7 +45,7 @@ async function postHandler(request: NextRequest) {
     }
 
     // Validate role
-    const validRoles = ['school-leader', 'learning-specialist', 'teacher', 'parent', 'staff'];
+    const validRoles = ['school-leader', 'learning-specialist', 'teacher', 'parent', 'staff', 'bursar'];
     if (!validRoles.includes(role)) {
       return NextResponse.json(
         { success: false, error: 'Invalid role' },
