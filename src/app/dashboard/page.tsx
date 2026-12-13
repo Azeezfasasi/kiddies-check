@@ -63,6 +63,10 @@ const UserChart = dynamic(() => import("@/components/dashboard-component/UserCha
 const BursarDashboard = dynamic(() => import("@/components/dashboard-component/BursarDashboard"), { ssr: false });
 const StarsOfTheWeek = dynamic(() => import("@/components/dashboard-component/StarsOfTheWeek"), { ssr: false });
 const StaffSignInCard = dynamic(() => import("@/components/dashboard-component/StaffSignInCard"), { ssr: false });
+const StaffAttendanceChart = dynamic(() => import("@/components/dashboard-component/StaffAttendanceChart"), {
+  ssr: false,
+  loading: () => <div className="h-72 animate-pulse rounded-2xl bg-white" />,
+});
 const TeacherAttendanceActivityChart = dynamic(() => import("@/components/dashboard-component/TeacherAttendanceActivityChart"), {
   ssr: false,
   loading: () => <div className="h-80 rounded-xl bg-white shadow-sm animate-pulse" />,
@@ -126,6 +130,7 @@ export default function Dashboard() {
             {insightsHeading}
             <PerformanceChart schoolId={selectedSchoolId} />
             <AttendanceChart schoolId={selectedSchoolId} />
+            <StaffAttendanceChart schoolId={selectedSchoolId} />
             <TeacherAttendanceActivityChart schoolId={selectedSchoolId} />
             <UserChart schoolId={selectedSchoolId} />
           </section>
@@ -137,6 +142,10 @@ export default function Dashboard() {
             {insightsHeading}
             <TeacherAttendanceActivityChart />
             <SchoolBaseAttendanceChat />
+            {/* Only school leaders can read the staff register; it hides itself for everyone else */}
+            <div className="mt-6">
+              <StaffAttendanceChart />
+            </div>
             <div className="mt-6">
               <PerformanceChart />
             </div>
