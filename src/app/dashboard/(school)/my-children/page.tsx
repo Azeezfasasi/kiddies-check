@@ -11,9 +11,11 @@ import StudentReportCardsPanel from "@/app/components/StudentReportCardsPanel";
 import StudentExamResultsPanel from "@/app/components/StudentExamResultsPanel";
 import StudentFeesPanel from "@/app/components/StudentFeesPanel";
 import { LoadingBlock, PageHeader } from "@/components/dashboard-ui";
+import { useAuth } from "@/context/AuthContext";
 
 export default function MyChildrenPage() {
   const router = useRouter();
+  const { user: authUser, loading: authLoading } = useAuth();
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeSchoolId, setActiveSchoolId] = useState("");
@@ -33,16 +35,18 @@ export default function MyChildrenPage() {
   const hasSeveralSchools = new Set(students.map((s) => String(s.school?._id || s.school))).size > 1;
 
   useEffect(() => {
+    if (authLoading) return;
     const schoolId = localStorage.getItem("activeSchoolId") || localStorage.getItem("schoolId");
     const userId = localStorage.getItem("userId");
     const token = localStorage.getItem("token");
-    const userRole = localStorage.getItem("userRole");
 
     if (!token) {
       router.push("/login");
       return;
     }
-    // This page is for parents; anyone else goes back to their dashboard
+    // This page is for parents; anyone else goes back to their dashboard. Uses the signed-in
+    // account's role, not the stored copy, which can be left over from an earlier sign-in.
+    const userRole = authUser?.role || localStorage.getItem("userRole");
     if (userRole && userRole !== "parent") {
       router.push("/dashboard");
       return;
@@ -53,7 +57,8 @@ export default function MyChildrenPage() {
     setActiveSchoolId(usableSchoolId);
     setUserId(userId || "");
     fetchMyChildren(usableSchoolId, userId || "");
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once the account is known
+  }, [authLoading, authUser?.role]);
 
   const fetchMyChildren = useCallback(async (schoolId, userId) => {
     try {
