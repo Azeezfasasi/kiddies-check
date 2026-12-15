@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BookOpen, Edit2, FileSpreadsheet, Layers, Plus, School, Trash2, UserRound, Users } from "lucide-react";
+import { BookOpen, Copy, Edit2, FileSpreadsheet, Layers, Plus, School, Trash2, UserRound, Users } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuth } from "@/context/AuthContext";
 import ClassModal from "@/app/components/ClassModal";
+import DuplicateClassModal from "@/app/components/DuplicateClassModal";
 import ClassStudentsList from "@/app/components/ClassStudentsList";
 import StudentDetailsModal from "@/app/components/StudentDetailsModal";
 import { btn, ConfirmDialog, EmptyState, LoadingBlock, PageHeader, SearchInput, StatTile } from "@/components/dashboard-ui";
@@ -35,6 +36,7 @@ export default function AllClassesPage() {
   const [showModal, setShowModal] = useState(false);
   const [editingClass, setEditingClass] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [duplicateSource, setDuplicateSource] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [selectedStudentId, setSelectedStudentId] = useState(null);
   const [query, setQuery] = useState("");
@@ -288,6 +290,9 @@ export default function AllClassesPage() {
                           >
                             <Edit2 className="h-4 w-4" aria-hidden="true" /> Edit
                           </button>
+                          <button type="button" onClick={() => setDuplicateSource(classData)} className={`${btn.ghost} flex-1`} aria-label={`Duplicate ${classData.name}`}>
+                            <Copy className="h-4 w-4" aria-hidden="true" /> Duplicate
+                          </button>
                           <button type="button" onClick={() => setDeleteTarget(classData)} className={`${btn.danger} flex-1`}>
                             <Trash2 className="h-4 w-4" aria-hidden="true" /> Delete
                           </button>
@@ -310,6 +315,21 @@ export default function AllClassesPage() {
           onClose={() => setShowModal(false)}
           onSave={() => {
             setShowModal(false);
+            fetchClasses(activeSchoolId);
+          }}
+        />
+      )}
+
+      {duplicateSource && (
+        <DuplicateClassModal
+          source={duplicateSource}
+          classes={classes}
+          schoolId={activeSchoolId}
+          userId={userId}
+          canSetFees={isAdmin || isSchoolLeader}
+          onClose={() => setDuplicateSource(null)}
+          onDone={() => {
+            setDuplicateSource(null);
             fetchClasses(activeSchoolId);
           }}
         />
