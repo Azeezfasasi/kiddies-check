@@ -11,6 +11,7 @@ import ClassStudentsList from "@/app/components/ClassStudentsList";
 import StudentDetailsModal from "@/app/components/StudentDetailsModal";
 import { btn, ConfirmDialog, EmptyState, LoadingBlock, PageHeader, SearchInput, StatTile } from "@/components/dashboard-ui";
 import BulkImportModal from "@/components/dashboard-components/BulkImportModal";
+import { cachedFetch } from "@/utils/clientCache";
 
 const LEVEL_TINT: Record<string, string> = {
   nursery: "from-amber-400 to-orange-400",
@@ -48,8 +49,8 @@ export default function AllClassesPage() {
     try {
       setLoading(true);
       const [response, studentRes] = await Promise.all([
-        fetch(`/api/teacher/classes?schoolId=${schoolId}`),
-        fetch(`/api/teacher/students?schoolId=${schoolId}`),
+        cachedFetch(`/api/teacher/classes?schoolId=${schoolId}`),
+        cachedFetch(`/api/teacher/students?schoolId=${schoolId}`),
       ]);
       if (!response.ok) throw new Error("Failed to fetch classes");
       const data = await response.json();

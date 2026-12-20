@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import { type BankItem, DIFFICULTY, type Difficulty, TopicsInput } from "./bankUi";
 import { useSchoolFeatures } from "@/context/SchoolFeaturesContext";
 import { TERM_OPTIONS, useAcademicTerms } from "./useAcademicTerms";
+import { cachedFetch } from "@/utils/clientCache";
 
 type QType = "single-choice" | "true-false" | "theory";
 
@@ -51,7 +52,7 @@ export default function BankQuestionEditor({
 
   useEffect(() => {
     fetch(`/api/teacher/subjects?schoolId=${schoolId}`).then((r) => (r.ok ? r.json() : null)).then((d) => setSubjects(d?.subjects || [])).catch(() => {});
-    fetch(`/api/teacher/classes?schoolId=${schoolId}`).then((r) => (r.ok ? r.json() : null)).then((d) => setClasses(d?.classes || [])).catch(() => {});
+    cachedFetch(`/api/teacher/classes?schoolId=${schoolId}`).then((r) => (r.ok ? r.json() : null)).then((d) => setClasses(d?.classes || [])).catch(() => {});
   }, [schoolId]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();

@@ -18,6 +18,7 @@ import {
   type BulkResult,
   type Column,
 } from "@/utils/bulkImport";
+import { cachedFetch } from "@/utils/clientCache";
 
 type Named = { _id: string; name: string };
 type StudentLite = { _id: string; firstName: string; lastName: string; enrollmentNo?: string };
@@ -206,7 +207,7 @@ export default function BulkImportModal({
       setLoadingLists(false);
       return;
     }
-    fetch(`/api/teacher/classes?schoolId=${schoolId}`)
+    cachedFetch(`/api/teacher/classes?schoolId=${schoolId}`)
       .then((r) => r.json())
       .then((d) => setClasses((d.classes || []).map((c) => ({ _id: c._id, name: c.name }))))
       .catch(() => setClasses([]))

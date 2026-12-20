@@ -1,5 +1,5 @@
 import { withAudit } from "@/app/server/lib/audit";
-import { verifiedUserId } from "@/app/server/lib/requireAccess";
+import { authenticateRequest, verifiedUserId } from "@/app/server/lib/requireAccess";
 import type { NextRequest } from "next/server";
 import Student from "@/app/server/models/Student";
 import User from "@/app/server/models/User";
@@ -171,7 +171,10 @@ async function postHandler(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   try {
-    const userId = await verifiedUserId(req);
+    // One user lookup (authenticateRequest already loads the signed-in user)
+    const auth = await authenticateRequest(req);
+    const user = "user" in auth ? auth.user : null;
+    const userId = user ? String(user._id) : null;
     const schoolId = req.nextUrl.searchParams.get("schoolId");
     const classId = req.nextUrl.searchParams.get("classId");
     const parentId = req.nextUrl.searchParams.get("parentId");
@@ -183,7 +186,6 @@ export async function GET(req: NextRequest) {
     await connectDB();
 
     // Staff of this school only: the list includes parents' contact details
-    const user = await User.findById(userId);
     if (!(await canUseAcademics(user, schoolId, "view"))) {
       return Response.json({ error: "Access denied" }, { status: 403 });
     }
@@ -209,7 +211,8 @@ export async function GET(req: NextRequest) {
     const students = await Student.find(query)
       .populate("class", "name level section")
       .populate("parent", "firstName lastName email phone avatar")
-      .sort({ firstName: 1, lastName: 1 });
+      .sort({ firstName: 1, lastName: 1 })
+      .lean(); // plain objects: same JSON, far less CPU than full documents
 
     return Response.json({ data: students }, { status: 200 });
   } catch (error) {

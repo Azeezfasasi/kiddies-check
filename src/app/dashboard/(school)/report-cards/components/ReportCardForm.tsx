@@ -14,6 +14,7 @@ import { ArrowLeft, Eye, FileCheck2, Loader2, Save, X } from "lucide-react";
 import { btn, LoadingBlock, PageHeader } from "@/components/dashboard-ui";
 import { NURSERY_QUESTIONS, fieldOn, groupOn, resolveTypeConfig, visibleRatingRows, type TypeConfig } from "@/utils/reportCardConfig";
 import type { Loose } from "@/types/loose";
+import { cachedFetch } from "@/utils/clientCache";
 
 const nurseryTemplate = {
   childName: "",
@@ -146,7 +147,7 @@ export default function ReportCardForm({ title, description, submitLabel, initia
       setLoading(true);
       try {
         const [classesRes, schoolRes, settingsRes, calendarRes] = await Promise.all([
-          fetch(`/api/teacher/classes?schoolId=${schoolId}`, {
+          cachedFetch(`/api/teacher/classes?schoolId=${schoolId}`, {
             headers: {
               "x-user-id": user?._id || localStorage.getItem("userId") || "",
               Authorization: token ? `Bearer ${token}` : "",
@@ -206,7 +207,7 @@ export default function ReportCardForm({ title, description, submitLabel, initia
       setStudentsLoading(true);
       try {
         const [studentsRes, subjectsRes] = await Promise.all([
-          fetch(`/api/teacher/students?schoolId=${schoolId}&classId=${selectedClassId}`, {
+          cachedFetch(`/api/teacher/students?schoolId=${schoolId}&classId=${selectedClassId}`, {
             headers: { "x-user-id": user?._id || localStorage.getItem("userId") || "" },
           }),
           fetch(`/api/teacher/subjects?schoolId=${schoolId}&classId=${selectedClassId}`, {

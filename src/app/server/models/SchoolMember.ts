@@ -86,6 +86,8 @@ const schoolMemberSchema = new mongoose.Schema(
 // Unique compound index to prevent duplicate memberships
 schoolMemberSchema.index({ school: 1, user: 1 }, { unique: true });
 schoolMemberSchema.index({ school: 1, status: 1 });
+// Dashboard counts of a school's active members by role
+schoolMemberSchema.index({ school: 1, status: 1, role: 1 });
 schoolMemberSchema.index({ user: 1, status: 1 });
 schoolMemberSchema.index({ invitedBy: 1 });
 

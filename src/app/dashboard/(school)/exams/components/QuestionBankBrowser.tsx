@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Archive, BarChart3, CheckCircle2, ChevronLeft, ChevronRight, Filter, Loader2, Pencil, RotateCcw, Search, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { type BankItem, DIFFICULTY, DifficultyPill, fmtDay } from "./bankUi";
+import { cachedFetch } from "@/utils/clientCache";
 
 type Facets = { topics: { name: string; count: number }[]; academicYears: string[]; terms: string[]; archived: number };
 type Option = { _id: string; name: string; section?: string };
@@ -70,7 +71,7 @@ export default function QuestionBankBrowser({
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => setSubjects(d?.subjects || []))
       .catch(() => {});
-    fetch(`/api/teacher/classes?schoolId=${schoolId}`)
+    cachedFetch(`/api/teacher/classes?schoolId=${schoolId}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => setClasses(d?.classes || []))
       .catch(() => {});

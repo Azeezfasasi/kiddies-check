@@ -5,6 +5,7 @@ import { History, Loader2, RotateCcw, Save, School, ShieldAlert, Undo2, UserRoun
 import { useAuth } from "@/context/AuthContext";
 import { can } from "@/utils/roles";
 import { btn, ConfirmDialog, EmptyState, inputClass, LoadingBlock, PageHeader, SearchInput } from "@/components/dashboard-ui";
+import { cachedFetch } from "@/utils/clientCache";
 
 const personName = (p?: { firstName?: string; lastName?: string; email?: string } | null) =>
   [p?.firstName, p?.lastName].filter(Boolean).join(" ") || p?.email || "Unnamed";
@@ -36,7 +37,7 @@ export default function ClassAssignment() {
     if (!schoolId || !allowed) return;
     setLoading(true);
     setError(null);
-    Promise.all([fetch(`/api/teacher/classes?schoolId=${schoolId}`), fetch(`/api/teacher/staff?schoolId=${schoolId}`)])
+    Promise.all([cachedFetch(`/api/teacher/classes?schoolId=${schoolId}`), fetch(`/api/teacher/staff?schoolId=${schoolId}`)])
       .then(async ([classesRes, staffRes]) => {
         const classesJson = await classesRes.json();
         const staffJson = await staffRes.json();

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { EyeOff, Loader2, Medal, PartyPopper, RotateCcw, School, Star, Trophy } from "lucide-react";
 import toast from "react-hot-toast";
 import { ConfirmDialog } from "@/components/dashboard-ui";
+import { cachedFetch } from "@/utils/clientCache";
 
 type Card = {
   id: string;
@@ -119,7 +120,7 @@ export default function StarsOfTheWeek({ parent = false }: { parent?: boolean })
   const load = useCallback(() => {
     const schoolId = parent ? "" : localStorage.getItem("activeSchoolId") || localStorage.getItem("schoolId") || "";
     // Without a school selected, admins still get the school of the week
-    fetch(`/api/school/stars${schoolId ? `?schoolId=${schoolId}` : ""}`)
+    cachedFetch(`/api/school/stars${schoolId ? `?schoolId=${schoolId}` : ""}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         setSchools(d?.schools ?? []);

@@ -8,8 +8,8 @@ import {
 
 // GET /api/auth/profile
 export async function GET(req: NextRequest) {
-  return authenticate(req, async () => {
-    return getUserProfile(req);
+  return authenticate(req, async (user) => {
+    return getUserProfile(req, user);
   });
 }
 

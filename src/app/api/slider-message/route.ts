@@ -2,7 +2,7 @@ import { withAudit } from "@/app/server/lib/audit";
 import { type NextRequest, NextResponse } from "next/server";
 import {
   getAllSliderMessages,
-  getActiveSliderMessages,
+  getCachedActiveSliderMessages,
   createSliderMessage,
   reorderSliderMessages,
   updateSliderMessage,
@@ -28,9 +28,13 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    // Public endpoint
-    const messages = await getActiveSliderMessages();
-    return NextResponse.json({ success: true, messages });
+    // Public endpoint, shown on every page load: served from the server data cache, and the CDN
+    // may reuse the response for 5 minutes so most visits don't run a function at all
+    const messages = await getCachedActiveSliderMessages();
+    return NextResponse.json(
+      { success: true, messages },
+      { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600" } }
+    );
   } catch (error) {
     console.error("Slider message GET error:", error);
     return NextResponse.json(

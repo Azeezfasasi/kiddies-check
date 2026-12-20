@@ -98,7 +98,7 @@ const useNotifications = () => {
   useEffect(() => {
     fetchNotifications();
     // Background refresh; opening the bell also refreshes (see `refresh`)
-    const interval = setInterval(fetchNotifications, 5 * 60 * 1000);
+    const interval = setInterval(() => document.visibilityState === "visible" && fetchNotifications(), 5 * 60 * 1000);
     return () => clearInterval(interval);
   }, [fetchNotifications]);
 

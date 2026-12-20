@@ -193,6 +193,8 @@ const userSchema = new mongoose.Schema(
 // Index for frequently queried fields
 userSchema.index({ role: 1 });
 userSchema.index({ isActive: 1 });
+// Dashboard counts of active users by role
+userSchema.index({ role: 1, isActive: 1 });
 userSchema.index({ createdAt: -1 });
 // managedSchools already has index: true in field definition
 

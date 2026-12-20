@@ -1,6 +1,6 @@
 import { withAudit } from "@/app/server/lib/audit";
 import { featureGateFor } from "@/app/server/lib/schoolFeatures";
-import { verifiedUserId } from "@/app/server/lib/requireAccess";
+import { authenticateRequest, verifiedUserId } from "@/app/server/lib/requireAccess";
 import type { NextRequest } from "next/server";
 import Attendance from "@/app/server/models/Attendance";
 import Student from "@/app/server/models/Student";
@@ -133,7 +133,10 @@ async function postHandler(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   try {
-    const userId = await verifiedUserId(req);
+    // One user lookup (authenticateRequest already loads the signed-in user)
+    const auth = await authenticateRequest(req);
+    const authUser = "user" in auth ? auth.user : null;
+    const userId = authUser ? String(authUser._id) : null;
     const schoolId = req.nextUrl.searchParams.get("schoolId");
     const studentId = req.nextUrl.searchParams.get("studentId");
     const classId = req.nextUrl.searchParams.get("classId");
@@ -145,7 +148,7 @@ export async function GET(req: NextRequest) {
       return Response.json({ error: "User and school information required" }, { status: 401 });
     }
 
-    const user = await User.findById(userId);
+    const user = authUser;
     if (!user) {
       return Response.json({ error: "Access denied" }, { status: 403 });
     }
@@ -193,10 +196,12 @@ export async function GET(req: NextRequest) {
       .sort({ date: -1, createdAt: -1 });
 
     if (classId) {
-      const studentsInClass = await Student.find({ school: schoolId, class: classId, isActive: true }).select("_id");
-      const studentIds = studentsInClass.map(s => s._id.toString());
+      const studentsInClass = await Student.find({ school: schoolId, class: classId, isActive: true }).select("_id").lean();
+      const studentIds = new Set(studentsInClass.map((s) => s._id.toString()));
+      // Ask the database for this class's students only, rather than the whole school's records
+      if (!studentId) attendanceQuery.where("student").in([...studentIds]);
       const records = await attendanceQuery.lean();
-      const filtered = records.filter(r => studentIds.includes(r.student?._id?.toString()));
+      const filtered = records.filter((r) => studentIds.has(r.student?._id?.toString()));
       return Response.json({ data: filtered }, { status: 200 });
     }
 

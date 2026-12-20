@@ -56,7 +56,7 @@ export default function DashboardStats({ data = {}, schoolId = null }) {
       fetchStats();
 
       // Refresh stats every 5 minutes
-      const interval = setInterval(fetchStats, 5 * 60 * 1000);
+      const interval = setInterval(() => document.visibilityState === "visible" && fetchStats(), 5 * 60 * 1000);
       return () => clearInterval(interval);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

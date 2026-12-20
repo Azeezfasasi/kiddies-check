@@ -8,6 +8,7 @@ import { type BankItem, DIFFICULTY, type Difficulty, TopicsInput } from "./bankU
 import QuestionBankPicker from "./QuestionBankPicker";
 import { useSchoolFeatures } from "@/context/SchoolFeaturesContext";
 import { TERM_OPTIONS, useAcademicTerms } from "./useAcademicTerms";
+import { cachedFetch } from "@/utils/clientCache";
 
 type OptionDraft = { _id?: string; text: string; isCorrect: boolean };
 
@@ -138,7 +139,7 @@ export default function ExamForm({ initialValues, submitLabel, lockStructure = f
 
     const loadClasses = async () => {
       try {
-        const res = await fetch(`/api/teacher/classes?schoolId=${storedSchoolId}`, {
+        const res = await cachedFetch(`/api/teacher/classes?schoolId=${storedSchoolId}`, {
           headers: { "x-user-id": storedUserId },
         });
         const data = await res.json();

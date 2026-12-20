@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { schoolFeatureLevels } from "@/app/server/lib/schoolFeatures";
+import { schoolFeatureLevels, schoolsAllowing } from "@/app/server/lib/schoolFeatures";
 import SchoolMessage from "@/app/server/models/SchoolMessage";
 import SchoolMessageRecipient from "@/app/server/models/SchoolMessageRecipient";
 import SchoolMember from "@/app/server/models/SchoolMember";
@@ -236,6 +236,31 @@ export async function dispatchMessage(messageId: unknown) {
 }
 
 /** Sends scheduled messages whose time has come (bounded so a request never runs long). */
+/**
+ * The inbox entries a person may see: everything addressed to them, except messages from schools
+ * where messaging is switched off (KiddiesCheck notices still show).
+ */
+export async function inboxFilter(user: UserDocument): Promise<Record<string, unknown>> {
+  const mySchools = (await SchoolMessageRecipient.distinct("school", { user: user._id })).map(String);
+  const open = new Set(await schoolsAllowing(user, mySchools, "messages", "read"));
+  const closed = mySchools.filter((s) => !open.has(s));
+  const visible: Record<string, unknown> = { user: user._id };
+  if (closed.length) {
+    const notices = await SchoolMessage.find({ school: { $in: closed }, senderRole: "admin" }).distinct("_id");
+    visible.$or = [{ school: { $nin: closed } }, { message: { $in: notices } }];
+  }
+  return visible;
+}
+
+// The daily cron is the backstop; between runs, inbox visits send scheduled messages that are due.
+// Checking at most once a minute per server instance keeps them on time without a query per request.
+let lastDispatchCheck = 0;
+export async function dispatchDueMessagesSoon(limit = 2) {
+  if (Date.now() - lastDispatchCheck < 60_000) return { due: 0, sent: 0 };
+  lastDispatchCheck = Date.now();
+  return dispatchDueMessages(limit);
+}
+
 export async function dispatchDueMessages(limit = 5) {
   const due = await SchoolMessage.find({ status: "scheduled", scheduledFor: { $lte: new Date() } })
     .sort({ scheduledFor: 1 })

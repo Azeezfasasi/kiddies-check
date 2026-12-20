@@ -20,14 +20,13 @@ if (!cached) {
 
 export const connectDB = async () => {
   // Return existing connection if already connected
+  // (No logging here: this runs on every request)
   if (cached.conn) {
-    console.log('✅ Using cached MongoDB connection');
     return cached.conn;
   }
 
   // Return existing promise if connection is in progress
   if (cached.promise) {
-    console.log('⏳ Waiting for MongoDB connection...');
     return cached.promise;
   }
 

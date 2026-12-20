@@ -1,5 +1,5 @@
 import { withAudit } from "@/app/server/lib/audit";
-import { verifiedUserId } from "@/app/server/lib/requireAccess";
+import { authenticateRequest, verifiedUserId } from "@/app/server/lib/requireAccess";
 import type { NextRequest } from "next/server";
 import Class from "@/app/server/models/Class";
 import Subject from "@/app/server/models/Subject";
@@ -7,6 +7,8 @@ import User from "@/app/server/models/User";
 import { connectDB } from "@/utils/db";
 import { canUseAcademics } from "@/app/server/lib/schoolAccess";
 import { legacy, type LegacyClassFields } from "@/types/legacy";
+
+type LeanClass = { _id: { toString(): string }; classTeacher?: { _id: { toString(): string } } | null } & Record<string, unknown>;
 
 async function postHandler(req: NextRequest) {
   try {
@@ -55,7 +57,10 @@ async function postHandler(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   try {
-    const userId = await verifiedUserId(req);
+    // One user lookup (authenticateRequest already loads the signed-in user)
+    const auth = await authenticateRequest(req);
+    const user = "user" in auth ? auth.user : null;
+    const userId = user ? String(user._id) : null;
     const schoolId = req.nextUrl.searchParams.get("schoolId");
 
     if (!userId || !schoolId) {
@@ -65,7 +70,6 @@ export async function GET(req: NextRequest) {
     await connectDB();
 
     // Staff of this school only (admins and academics platform roles: any school)
-    const user = await User.findById(userId);
     if (!(await canUseAcademics(user, schoolId, "view"))) {
       return Response.json({ error: "Access denied" }, { status: 403 });
     }
@@ -81,7 +85,8 @@ export async function GET(req: NextRequest) {
     let classes = await Class.find(query)
       .populate("classTeacher", "firstName lastName email")
       .populate("subjects", "name code")
-      .sort({ name: 1 });
+      .sort({ name: 1 })
+      .lean<LeanClass[]>(); // plain objects: same JSON, far less CPU than full documents
 
     // Teachers should only see classes they are assigned to.
     if (user.role === "teacher") {
@@ -98,7 +103,7 @@ export async function GET(req: NextRequest) {
 
       // Fallback: classes reached via subjects this teacher teaches
       if (assignedClasses.length === 0) {
-        const subjects = await Subject.find({ school: schoolId, teacher: userId }).select("classes");
+        const subjects = await Subject.find({ school: schoolId, teacher: userId }).select("classes").lean<{ classes?: unknown[] }[]>();
         const classIdsFromSubjects = new Set(
           subjects.flatMap((s) => (s.classes || []).map((id) => id.toString()))
         );
