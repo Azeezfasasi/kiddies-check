@@ -48,7 +48,7 @@ export default function UserChart({ schoolId = null }: { schoolId?: string | nul
       }
     };
     load();
-    const interval = setInterval(() => token && load(), 120000);
+    const interval = setInterval(() => token && document.visibilityState === "visible" && load(), 5 * 60 * 1000);
     return () => {
       cancelled = true;
       clearInterval(interval);

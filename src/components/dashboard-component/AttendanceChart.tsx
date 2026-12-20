@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CalendarCheck, CheckCircle2, Clock, XCircle } from "lucide-react";
 import { ChartCard, ChartEmpty, DataTable, Delta, Figure, Legend, SegmentedBar, STATUS, type Segment } from "./charts/kit";
+import { cachedFetch } from "@/utils/clientCache";
 
 type Rec = { status?: string; date?: string; student?: { class?: { name?: string } } | null; className?: string };
 type Counts = { present: number; late: number; absent: number };
@@ -34,7 +35,7 @@ const PRESETS = [
 
 async function fetchRecords(sid: string, start?: string, end?: string): Promise<Rec[] | null> {
   const qs = new URLSearchParams({ schoolId: sid, ...(start && end ? { startDate: start, endDate: end } : {}) });
-  const res = await fetch(`/api/teacher/attendance?${qs}`);
+  const res = await cachedFetch(`/api/teacher/attendance?${qs}`);
   if (!res.ok) return null;
   const data = await res.json();
   return data.data || [];

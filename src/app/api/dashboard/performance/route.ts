@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import mongoose from "mongoose";
 import { authenticate } from "@/app/server/middleware/auth";
 import { canAccessSchool } from "@/app/server/lib/schoolAccess";
 import Assessment from "@/app/server/models/Assessment";
@@ -12,17 +13,22 @@ const categories = [
   { name: "Poor (<40)", min: 0, max: 40, fill: "#d32f2f" },
 ];
 
-/** Each student's average percentage across their assessments. */
-function studentAverages(assessments) {
-  const scoresByStudent = new Map<string, number[]>();
-  assessments.forEach((assessment) => {
-    const percentage = assessment.maxScore > 0 ? (assessment.score / assessment.maxScore) * 100 : 0;
-    const key = assessment.student.toString();
-    const scores = scoresByStudent.get(key) || [];
-    scores.push(percentage);
-    scoresByStudent.set(key, scores);
-  });
-  return Array.from(scoresByStudent.values()).map((scores) => scores.reduce((sum, score) => sum + score, 0) / scores.length);
+/**
+ * Each student's average percentage across their assessments, for two years, worked out by the
+ * database in one aggregation (uses the { school, year } index) instead of loading every
+ * assessment into the function.
+ */
+async function studentAveragesByYear(schoolId: string, years: number[]) {
+  const rows = await Assessment.aggregate<{ _id: { year: number }; avg: number }>([
+    { $match: { school: new mongoose.Types.ObjectId(schoolId), year: { $in: years }, student: { $ne: null } } },
+    {
+      $group: {
+        _id: { year: "$year", student: "$student" },
+        avg: { $avg: { $cond: [{ $gt: ["$maxScore", 0] }, { $multiply: [{ $divide: ["$score", "$maxScore"] }, 100] }, 0] } },
+      },
+    },
+  ]);
+  return (year: number) => rows.filter((r) => r._id.year === year).map((r) => r.avg);
 }
 
 function buildDistribution(averages: number[]) {
@@ -46,7 +52,7 @@ export async function GET(req: NextRequest) {
     {
       try {
         const schoolId = req.nextUrl.searchParams.get("schoolId");
-        if (!schoolId) {
+        if (!schoolId || !mongoose.isValidObjectId(schoolId)) {
           return NextResponse.json({ success: false, message: "School ID is required" }, { status: 400 });
         }
 
@@ -57,13 +63,9 @@ export async function GET(req: NextRequest) {
           return NextResponse.json({ success: false, message: "Access denied" }, { status: 403 });
         }
         const currentYear = new Date().getFullYear();
-        const [current, previous] = await Promise.all([
-          Assessment.find({ school: schoolId, year: currentYear }).select("student score maxScore"),
-          Assessment.find({ school: schoolId, year: currentYear - 1 }).select("student score maxScore"),
-        ]);
-
-        const currentAverages = studentAverages(current);
-        const previousAverages = studentAverages(previous);
+        const averagesFor = await studentAveragesByYear(schoolId, [currentYear, currentYear - 1]);
+        const currentAverages = averagesFor(currentYear);
+        const previousAverages = averagesFor(currentYear - 1);
 
         return NextResponse.json({
           success: true,

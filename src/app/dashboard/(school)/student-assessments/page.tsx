@@ -11,6 +11,7 @@ import { can } from "@/utils/roles";
 import { btn, ConfirmDialog, EmptyState, inputClass, LoadingBlock, PageHeader, Pager, SearchInput, StatTile } from "@/components/dashboard-ui";
 import BulkImportModal from "@/components/dashboard-components/BulkImportModal";
 import ScoringSettings from "./ScoringSettings";
+import { cachedFetch } from "@/utils/clientCache";
 
 const fullName = (p?: { firstName?: string; lastName?: string } | null) => [p?.firstName, p?.lastName].filter(Boolean).join(" ") || "Unknown student";
 
@@ -56,8 +57,8 @@ export default function StudentAssessmentsPage() {
     try {
       setLoading(true);
       const [classRes, studentRes, subjectRes, assessmentRes] = await Promise.all([
-        fetch(`/api/teacher/classes?schoolId=${schoolId}`),
-        fetch(`/api/teacher/students?schoolId=${schoolId}`),
+        cachedFetch(`/api/teacher/classes?schoolId=${schoolId}`),
+        cachedFetch(`/api/teacher/students?schoolId=${schoolId}`),
         fetch(`/api/teacher/subjects?schoolId=${schoolId}`),
         fetch(`/api/teacher/assessments?schoolId=${schoolId}`),
       ]);

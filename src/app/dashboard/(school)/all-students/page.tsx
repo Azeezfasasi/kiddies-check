@@ -15,6 +15,7 @@ import AccessCard from "@/app/components/AccessCard";
 import NotebookUploadModal from "@/app/components/NotebookUploadModal";
 import { ActionMenu, btn, ConfirmDialog, EmptyState, inputClass, LoadingBlock, PageHeader, Pager, SearchInput, StatTile } from "@/components/dashboard-ui";
 import BulkImportModal from "@/components/dashboard-components/BulkImportModal";
+import { cachedFetch } from "@/utils/clientCache";
 
 const PAGE_SIZE = 10;
 const AVATAR_TINTS = ["bg-kc-sky text-kc-navy", "bg-emerald-50 text-emerald-700", "bg-amber-50 text-amber-700", "bg-violet-50 text-violet-700", "bg-rose-50 text-rose-700"];
@@ -33,17 +34,28 @@ const calculateAge = (dob?: string) => {
   return age >= 0 ? age : null;
 };
 
+// A student as the students API returns it; only the fields this page reads are named.
+interface StudentRow {
+  _id: string;
+  firstName?: string;
+  lastName?: string;
+  gradeLevel?: string;
+  class?: { _id?: string; name?: string } | null;
+  parent?: { _id: string; firstName?: string; lastName?: string } | null;
+  [key: string]: unknown;
+}
+
 type Modal =
-  | { kind: "edit"; student: any }
+  | { kind: "edit"; student: StudentRow }
   | { kind: "add" }
-  | { kind: "details"; student: any }
-  | { kind: "parent-assign"; student: any }
+  | { kind: "details"; student: StudentRow }
+  | { kind: "parent-assign"; student: StudentRow }
   | { kind: "parent-profile"; parentId: string }
-  | { kind: "feedback"; student: any }
-  | { kind: "qr"; student: any }
-  | { kind: "card"; student: any }
-  | { kind: "notebook"; student: any }
-  | { kind: "delete"; student: any }
+  | { kind: "feedback"; student: StudentRow }
+  | { kind: "qr"; student: StudentRow }
+  | { kind: "card"; student: StudentRow }
+  | { kind: "notebook"; student: StudentRow }
+  | { kind: "delete"; student: StudentRow }
   | null;
 
 export default function AllStudentsPage() {
@@ -69,8 +81,8 @@ export default function AllStudentsPage() {
     try {
       setLoading(true);
       const [classRes, studentRes] = await Promise.all([
-        fetch(`/api/teacher/classes?schoolId=${schoolId}`),
-        fetch(`/api/teacher/students?schoolId=${schoolId}`),
+        cachedFetch(`/api/teacher/classes?schoolId=${schoolId}`),
+        cachedFetch(`/api/teacher/students?schoolId=${schoolId}`),
       ]);
       if (classRes.ok) setClasses((await classRes.json()).classes || []);
       if (!studentRes.ok) throw new Error("Failed to fetch students");

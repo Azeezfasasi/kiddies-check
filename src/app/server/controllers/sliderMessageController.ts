@@ -1,6 +1,11 @@
 import SliderMessage from "../models/SliderMessage";
 import { connectDB } from "../../server/db/connect";
 import mongoose from "mongoose";
+import { revalidateTag, unstable_cache } from "next/cache";
+
+// The public list is cached (it's shown on every page load); any change clears it
+export const SLIDER_TAG = "slider-messages";
+const changed = () => revalidateTag(SLIDER_TAG);
 
 // GET all messages (admin)
 export async function getAllSliderMessages() {
@@ -10,6 +15,12 @@ export async function getAllSliderMessages() {
 }
 
 // GET active messages (public)
+export const getCachedActiveSliderMessages = unstable_cache(
+  async () => JSON.parse(JSON.stringify(await getActiveSliderMessages())),
+  ["slider-messages-active"],
+  { tags: [SLIDER_TAG], revalidate: 3600 }
+);
+
 export async function getActiveSliderMessages() {
   await connectDB();
   const messages = await SliderMessage.find({ isActive: true }).sort({ order: 1, createdAt: -1 });
@@ -29,6 +40,7 @@ export async function createSliderMessage(data) {
     order: data.order !== undefined ? data.order : maxOrder + 1,
   });
 
+  changed();
   return newMessage;
 }
 
@@ -50,6 +62,7 @@ export async function updateSliderMessage(id, data) {
     throw new Error("Message not found");
   }
 
+  changed();
   return updated;
 }
 
@@ -74,6 +87,7 @@ export async function deleteSliderMessage(id) {
     await remaining[i].save();
   }
 
+  changed();
   return { success: true, message: "Message deleted successfully" };
 }
 
@@ -86,6 +100,7 @@ export async function reorderSliderMessages(messageIds) {
   }
 
   const messages = await SliderMessage.find().sort({ order: 1 });
+  changed();
   return messages;
 }
 

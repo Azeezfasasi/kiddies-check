@@ -97,5 +97,7 @@ assessmentSchema.index({ school: 1, class: 1 });
 assessmentSchema.index({ school: 1, student: 1, subject: 1 });
 assessmentSchema.index({ school: 1, week: 1, year: 1 });
 assessmentSchema.index({ date: 1 });
+// Dashboard performance chart: a school's assessments for a year
+assessmentSchema.index({ school: 1, year: 1 });
 
 export default defineModel("Assessment", assessmentSchema);

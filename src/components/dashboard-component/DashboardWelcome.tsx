@@ -4,6 +4,7 @@ import { useAuth } from "@/context/AuthContext";
 import { BadgeCheck, CalendarCheck2, ClipboardList, FileText, History, LineChart, Megaphone, MessageSquare, NotepadText, Receipt, School, UserPlus, Users, Baby, Wallet } from 'lucide-react';
 import Link from 'next/link';
 import { ALL_ROLES, roleLabel, withFeature } from '@/utils/roles';
+import { cachedFetch } from '@/utils/clientCache';
 
 const STAFF = ['school-leader', 'learning-specialist', 'teacher'];
 
@@ -70,7 +71,7 @@ export default function DashboardWelcome() {
 
     const loadSchoolName = async () => {
       try {
-        const res = await fetch(`/api/schools/${schoolId}`, {
+        const res = await cachedFetch(`/api/schools/${schoolId}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
         const data = await res.json();

@@ -8,6 +8,7 @@ import toast from "react-hot-toast";
 import { useAuth } from "@/context/AuthContext";
 import { can } from "@/utils/roles";
 import { btn, ConfirmDialog, EmptyState, inputClass, LoadingBlock, PageHeader, Pager, SearchInput, StatTile } from "@/components/dashboard-ui";
+import { cachedFetch } from "@/utils/clientCache";
 
 const STATUS_STYLE: Record<string, string> = {
   draft: "bg-slate-100 text-slate-600",
@@ -34,7 +35,7 @@ export default function ExamsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [busyId, setBusyId] = useState("");
   const [page, setPage] = useState(1);
-  const [confirm, setConfirm] = useState<{ kind: "close" | "delete"; exam: any } | null>(null);
+  const [confirm, setConfirm] = useState<{ kind: "close" | "delete"; exam: { _id: string; title: string } } | null>(null);
   const [studentUrl, setStudentUrl] = useState("/cbt");
 
   const loadExams = useCallback(async (school: string) => {
@@ -67,7 +68,7 @@ export default function ExamsPage() {
     }
     setSchoolId(stored);
     loadExams(stored);
-    fetch(`/api/teacher/classes?schoolId=${stored}`)
+    cachedFetch(`/api/teacher/classes?schoolId=${stored}`)
       .then((res) => res.json())
       .then((data) => setClasses(data.classes || []))
       .catch(() => {});
@@ -97,7 +98,7 @@ export default function ExamsPage() {
   const currentPage = Math.min(page, pageCount);
   const visible = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
-  const act = async (exam, url: string, method: string, okMessage: (data: any) => string, body?: object) => {
+  const act = async (exam, url: string, method: string, okMessage: (data: { exam?: { accessCode?: string } }) => string, body?: object) => {
     setBusyId(exam._id);
     try {
       const res = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });

@@ -8,6 +8,7 @@ import AttendanceScanner from "@/app/components/AttendanceScanner";
 import { useAuth } from "@/context/AuthContext";
 import { can } from "@/utils/roles";
 import { btn, ConfirmDialog, EmptyState, inputClass, LoadingBlock, PageHeader, SearchInput } from "@/components/dashboard-ui";
+import { cachedFetch } from "@/utils/clientCache";
 
 type Status = "present" | "late" | "absent";
 
@@ -75,7 +76,7 @@ export default function MarkAttendancePage() {
     setActiveSchoolId(schoolId);
     (async () => {
       try {
-        const res = await fetch(`/api/teacher/classes?schoolId=${schoolId}`);
+        const res = await cachedFetch(`/api/teacher/classes?schoolId=${schoolId}`);
         if (res.ok) {
           const list = (await res.json()).classes || [];
           setClasses(list);
@@ -116,7 +117,7 @@ export default function MarkAttendancePage() {
     if (!activeSchoolId || !selectedClass) return;
     let cancelled = false;
     setStudentsLoading(true);
-    fetch(`/api/teacher/students?schoolId=${activeSchoolId}&classId=${selectedClass}`)
+    cachedFetch(`/api/teacher/students?schoolId=${activeSchoolId}&classId=${selectedClass}`)
       .then((r) => (r.ok ? r.json() : { data: [] }))
       .then((d) => !cancelled && setClassStudents(d.data || []))
       .catch(() => !cancelled && setClassStudents([]))

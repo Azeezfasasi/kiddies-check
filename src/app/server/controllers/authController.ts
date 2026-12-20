@@ -995,13 +995,14 @@ export const updatePassword = async (req) => {
 };
 
 // 7. GET USER PROFILE - Fetch authenticated user data
-export const getUserProfile = async (req) => {
+// `loaded`: the user the auth middleware already fetched (same query), to skip a second lookup
+export const getUserProfile = async (req, loaded = null) => {
   try {
     await connectDB();
 
     const userId = req.user?.id;
 
-    const user = await User.findById(userId);
+    const user = loaded && String(loaded._id) === String(userId) ? loaded : await User.findById(userId);
 
     if (!user) {
       return NextResponse.json(

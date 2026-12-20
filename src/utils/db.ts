@@ -1,19 +1,3 @@
-import mongoose from 'mongoose';
-// Register all models so populate() never hits an unregistered ref
-import '@/app/server/models';
-
-const MONGODB_URI = process.env.MONGODB_URI;
-
-if (!MONGODB_URI) {
-  throw new Error('Please add your MongoDB URI to .env.local');
-}
-
-export const connectDB = async () => {
-  try {
-    await mongoose.connect(MONGODB_URI);
-    console.log('✅ MongoDB connected');
-  } catch (error) {
-    console.error('❌ Database connection failed', error);
-    throw error;
-  }
-};
+// One cached MongoDB connection for every route. This used to call mongoose.connect() and log on
+// every request; it now reuses the connection cached on `global` by server/db/connect.
+export { connectDB } from "@/app/server/db/connect";

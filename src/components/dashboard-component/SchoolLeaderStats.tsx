@@ -1,6 +1,5 @@
 "use client";
 import React, { useEffect, useState } from "react";
-import axios from "axios";
 import { useAuth } from "@/context/AuthContext";
 import {
   Users,
@@ -14,6 +13,7 @@ import {
   School,
 } from "lucide-react";
 import { SectionHeader, StatTile } from "@/components/dashboard-ui";
+import { cachedFetch } from "@/utils/clientCache";
 
 
 
@@ -36,17 +36,13 @@ export default function SchoolLeaderStats() {
         setLoading(true);
         setError(null);
 
-        const response = await axios.get(
-          `/api/school/stats?schoolId=${schoolId}`,
-          {
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-          }
-        );
-
-        if (response.data.success) {
-          setStats(response.data.stats);
+        const response = await cachedFetch(`/api/school/stats?schoolId=${schoolId}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        if (data.success) {
+          setStats(data.stats);
         }
       } catch (err) {
         console.error("Failed to fetch school stats:", err);
@@ -58,12 +54,13 @@ export default function SchoolLeaderStats() {
 
     const fetchSchoolName = async () => {
       try {
-        const response = await axios.get(`/api/schools/${schoolId}`, {
+        const response = await cachedFetch(`/api/schools/${schoolId}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
-        if (response.data.success && response.data.school?.name) {
-          setSchoolName(response.data.school.name);
-          localStorage.setItem("schoolName", response.data.school.name);
+        const data = await response.json();
+        if (data.success && data.school?.name) {
+          setSchoolName(data.school.name);
+          localStorage.setItem("schoolName", data.school.name);
         }
       } catch (err) {
         console.error("Failed to fetch school name:", err);
@@ -72,7 +69,7 @@ export default function SchoolLeaderStats() {
 
     fetchStats();
     fetchSchoolName();
-    const interval = setInterval(fetchStats, 5 * 60 * 1000);
+    const interval = setInterval(() => document.visibilityState === "visible" && fetchStats(), 5 * 60 * 1000);
     return () => clearInterval(interval);
   }, [schoolId, token]);
 

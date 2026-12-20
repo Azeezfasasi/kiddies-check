@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, Award, GraduationCap, LineChart } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { BarList, ChartCard, ChartEmpty, DataTable, Delta, Figure, type BarRow } from "./charts/kit";
+import { cachedFetch } from "@/utils/clientCache";
 
 /**
  * Grade bands are ordered with a good end and a poor end, so they use a diverging scale:
@@ -53,7 +54,7 @@ export default function PerformanceChart({
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch(`/api/dashboard/performance?schoolId=${sid}`, { headers: { Authorization: `Bearer ${token}` } });
+        const res = await cachedFetch(`/api/dashboard/performance?schoolId=${sid}`, { headers: { Authorization: `Bearer ${token}` } });
         if (!res.ok) return;
         const data = await res.json();
         if (cancelled) return;

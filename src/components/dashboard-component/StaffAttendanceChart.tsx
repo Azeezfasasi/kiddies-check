@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Clock3, LogIn, LogOut, UserCheck } from "lucide-react";
 import { ACCENT, ChartCard, ChartEmpty, DataTable, Figure, Legend, SegmentedBar, STATUS, type Segment } from "./charts/kit";
+import { cachedFetch } from "@/utils/clientCache";
 
 /**
  * Staff sign-in and sign-out for school leaders and admins, from the staff register.
@@ -79,7 +80,7 @@ export default function StaffAttendanceChart({ schoolId = null }: { schoolId?: s
       setRefreshing(true);
       try {
         const qs = new URLSearchParams({ schoolId: sid, from: addDays(localToday, -(days - 1)), to: localToday });
-        const res = await fetch(`/api/staff-attendance?${qs}`);
+        const res = await cachedFetch(`/api/staff-attendance?${qs}`);
         // Not a leader here, or staff attendance is switched off for the school: show nothing
         if (res.status === 401 || res.status === 403) {
           if (!cancelled) setHidden(true);

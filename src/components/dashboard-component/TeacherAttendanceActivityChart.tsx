@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, ClipboardCheck, School, UserCheck } from "lucide-react";
 import { ChartCard, ChartEmpty, DataTable, Figure, Meter, STATUS, StatusChip } from "./charts/kit";
+import { cachedFetch } from "@/utils/clientCache";
 
 type Rec = { date: string; status?: string; student?: { class?: { name?: string } } | null; markedBy?: { firstName?: string; lastName?: string } | null };
 type ClassDay = { className: string; marked: boolean; teachers: string[]; present: number; late: number; absent: number };
@@ -48,8 +49,8 @@ export default function TeacherAttendanceActivityChart({ schoolId = null, title 
       setRefreshing(true);
       try {
         const [classesRes, attendanceRes] = await Promise.all([
-          fetch(`/api/teacher/classes?schoolId=${sid}`),
-          fetch(`/api/teacher/attendance?schoolId=${sid}&startDate=${startDate}&endDate=${endDate}`),
+          cachedFetch(`/api/teacher/classes?schoolId=${sid}`),
+          cachedFetch(`/api/teacher/attendance?schoolId=${sid}&startDate=${startDate}&endDate=${endDate}`),
         ]);
         if (!classesRes.ok || !attendanceRes.ok || cancelled) return;
         const classList: string[] = ((await classesRes.json()).classes || []).map((c) => c.name);

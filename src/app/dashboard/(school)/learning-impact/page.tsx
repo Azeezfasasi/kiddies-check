@@ -12,6 +12,7 @@ import AcademicObjectiveForm from "./components/AcademicObjectiveForm";
 import PupilEffortForm from "./components/PupilEffortForm";
 import TeacherRatingForm from "./components/TeacherRatingForm";
 import { useAuth } from "@/context/AuthContext";
+import { cachedFetch } from "@/utils/clientCache";
 
 const TABS = [
   { id: "templates", label: "Lesson Templates", icon: BookOpen },
@@ -121,8 +122,8 @@ export default function LearningImpactPage() {
     const headers = { "x-user-id": uid };
     try {
       const [classesRes, studentsRes, subjectsRes] = await Promise.all([
-        fetch(`/api/teacher/classes?schoolId=${sid}`, { headers }),
-        fetch(`/api/teacher/students?schoolId=${sid}`, { headers }),
+        cachedFetch(`/api/teacher/classes?schoolId=${sid}`, { headers }),
+        cachedFetch(`/api/teacher/students?schoolId=${sid}`, { headers }),
         fetch(`/api/teacher/subjects?schoolId=${sid}`, { headers }),
       ]);
 

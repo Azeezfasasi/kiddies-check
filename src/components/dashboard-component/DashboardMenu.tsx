@@ -1,5 +1,5 @@
 "use client"
-import React, { useEffect, useState, type ComponentType } from 'react'
+import React, { useCallback, useEffect, useRef, useState, type ComponentType } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import Image from 'next/image'
@@ -18,6 +18,9 @@ type IconType = ComponentType<{ className?: string }>
 interface MenuChild { href: string; label: string; roles: string[] }
 interface MenuItem { href: string; label: string; icon: IconType; roles: string[]; children?: MenuChild[] }
 interface MenuSection { title: string; items: MenuItem[] }
+
+// How long the unread-messages badge may go without a fresh count
+const UNREAD_MAX_AGE = 2 * 60 * 1000
 
 const STAFF = ['admin', 'school-leader', 'learning-specialist', 'teacher']
 const LEADERS = ['admin', 'school-leader', 'learning-specialist']
@@ -260,20 +263,34 @@ export default function DashboardMenu({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname, user?.role])
 
-  // Unread school messages, refreshed on navigation and when a message is opened
+  // Unread school messages. Checked when the menu loads, straight away when a message is read,
+  // and on navigation or returning to the tab only once the count is 2 minutes old: each check
+  // runs a serverless function, so checking on every page change used a lot of CPU.
+  const unreadCheckedAt = useRef(0)
+  const refreshUnread = useCallback((force = false) => {
+    if (typeof window === 'undefined' || !localStorage.getItem('token') || document.visibilityState === 'hidden') return
+    if (!force && Date.now() - unreadCheckedAt.current < UNREAD_MAX_AGE) return
+    unreadCheckedAt.current = Date.now()
+    fetch('/api/messages/unread-count')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (d?.success) setUnreadMessages(d.unreadCount || 0) })
+      .catch(() => {})
+  }, [])
+
   useEffect(() => {
-    let cancelled = false
-    const refresh = () => {
-      if (typeof window === 'undefined' || !localStorage.getItem('token')) return
-      fetch('/api/messages/inbox?countOnly=1')
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d) => { if (!cancelled && d?.success) setUnreadMessages(d.unreadCount || 0) })
-        .catch(() => {})
+    refreshUnread()
+  }, [pathname, refreshUnread])
+
+  useEffect(() => {
+    const onRead = () => refreshUnread(true)
+    const onVisible = () => refreshUnread()
+    window.addEventListener('messages:read', onRead)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.removeEventListener('messages:read', onRead)
+      document.removeEventListener('visibilitychange', onVisible)
     }
-    refresh()
-    window.addEventListener('messages:read', refresh)
-    return () => { cancelled = true; window.removeEventListener('messages:read', refresh) }
-  }, [pathname])
+  }, [refreshUnread])
 
   // Mobile drawer: close on Escape and lock page scroll while open
   useEffect(() => {

@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
         let schoolUserFilter = {};
 
         if (schoolId) {
-          const schoolMembers = await SchoolMember.find({ school: schoolId, status: "active" }).select("user");
+          const schoolMembers = await SchoolMember.find({ school: schoolId, status: "active" }).select("user").lean();
           const memberUserIds = schoolMembers.map((member) => member.user);
           schoolUserFilter = { $or: [{ schoolId }, { _id: { $in: memberUserIds } }] };
         }
@@ -41,6 +41,8 @@ export async function GET(req: NextRequest) {
           parentsCount,
           adminCount,
           studentsCount,
+          pendingContacts,
+          pendingQuotes,
         ] = await Promise.all([
           User.countDocuments(scopedUserFilter({ isActive: true })),
           Blog.countDocuments({ status: "published" }),
@@ -63,10 +65,7 @@ export async function GET(req: NextRequest) {
             ? SchoolMember.countDocuments({ ...scopedMemberFilter, role: "admin" })
             : User.countDocuments({ role: "admin", isActive: true }),
           schoolId ? Student.countDocuments({ school: schoolId, isActive: true }) : Student.countDocuments(),
-        ]);
-
-        // Count pending/open items
-        const [pendingContacts, pendingQuotes] = await Promise.all([
+          // Pending/open items, in the same round trip
           Contact.countDocuments({ status: "pending" }),
           Quote.countDocuments({ status: "pending" }),
         ]);

@@ -103,7 +103,7 @@ export default function TeacherStats() {
     }
 
     fetchStats();
-    const interval = setInterval(fetchStats, 5 * 60 * 1000);
+    const interval = setInterval(() => document.visibilityState === "visible" && fetchStats(), 5 * 60 * 1000);
     return () => clearInterval(interval);
   }, [schoolId, token, user?.role, user?._id]);
 
