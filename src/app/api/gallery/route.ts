@@ -1,4 +1,5 @@
 import { withAudit } from "@/app/server/lib/audit";
+import { GALLERY_TAG, revalidatesPublic } from "@/app/server/lib/siteContent";
 import type { NextRequest } from "next/server";
 import { connectDB } from '@/app/server/db/connect';
 import {
@@ -103,4 +104,4 @@ async function postHandler(req: NextRequest) {
   }
 }
 
-export const POST = withAudit(postHandler);
+export const POST = withAudit(revalidatesPublic(GALLERY_TAG)(postHandler));

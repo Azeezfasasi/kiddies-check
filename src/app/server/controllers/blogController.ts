@@ -225,7 +225,8 @@ export async function addComment(req, { params }) {
       userId,
       userName,
       userEmail,
-      userAvatar,
+      // A link to the picture only: older avatars were base64 images, too large to copy into the post
+      userAvatar: typeof userAvatar === "string" && userAvatar.startsWith("data:") ? undefined : userAvatar,
       text,
       createdAt: new Date(),
     };

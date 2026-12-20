@@ -1,21 +1,20 @@
 import React from 'react';
 import GalleryDetailClient from './gallery-detail-client';
+import { getCachedActiveGalleries, getCachedGallery } from '@/app/server/lib/siteContent';
 
 const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://kiddiescheck.org';
+
+// Served as a static page, rebuilt at most hourly; gallery edits refresh it straight away
+export const revalidate = 3600;
 
 // Server-side metadata generation
 export async function generateMetadata({ params }) {
   try {
-    const response = await fetch(`${baseUrl}/api/gallery/${params.id}`, {
-      next: { revalidate: 3600 },
-    });
-    
-    if (!response.ok) throw new Error('Failed to fetch gallery');
-    
-    const data = await response.json();
-    const gallery = data.gallery || data.data || data;
-    
-    const galleryUrl = `${baseUrl}/gallery/${params.id}`;
+    const { id } = await params;
+    const gallery = await getCachedGallery(id);
+    if (!gallery) throw new Error('Gallery not found');
+
+    const galleryUrl = `${baseUrl}/gallery/${id}`;
     const description = gallery.description || `Gallery: ${gallery.title}`;
     const firstImage = gallery.images?.[0]?.url;
     
@@ -62,14 +61,8 @@ export async function generateMetadata({ params }) {
 // Generate static paths
 export async function generateStaticParams() {
   try {
-    const response = await fetch(`${baseUrl}/api/gallery?limit=1000`, {
-      next: { revalidate: 3600 },
-    });
-    
-    if (!response.ok) return [];
-    
-    const data = await response.json();
-    const galleries = data.galleries || [];
+    const data = await getCachedActiveGalleries();
+    const galleries = data?.galleries || [];
     
     return galleries.map((gallery) => ({
       id: gallery._id.toString(),
@@ -80,6 +73,11 @@ export async function generateStaticParams() {
   }
 }
 
-export default function GalleryDetailPage({ params }) {
-  return <GalleryDetailClient id={params.id} />;
+export default async function GalleryDetailPage({ params }) {
+  const { id } = await params;
+  const gallery = await getCachedGallery(id).catch((error) => {
+    console.error('Gallery error:', error);
+    return null;
+  });
+  return <GalleryDetailClient id={id} initialGallery={gallery} />;
 }

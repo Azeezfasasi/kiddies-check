@@ -4,31 +4,28 @@
  * @returns {Array<Object>} Array of sitemap entry objects
  */
 
+import { getCachedActiveGalleries, getCachedBlogs } from '@/app/server/lib/siteContent';
+
 const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://kiddiescheck.org';
 
-// Fetch all blogs for sitemap
+// Rebuilt at most hourly (the cached blog and gallery lists it reads refresh hourly)
+export const revalidate = 3600;
+
+// All blogs for the sitemap, from the same cached copy the blog pages use
 async function getBlogs() {
   try {
-    const response = await fetch(`${baseUrl}/api/blog`, {
-      next: { revalidate: 86400 }, // Revalidate daily
-    });
-    if (!response.ok) return [];
-    return await response.json();
+    return await getCachedBlogs();
   } catch (error) {
     console.error('Error fetching blogs for sitemap:', error);
     return [];
   }
 }
 
-// Fetch all galleries for sitemap
+// The galleries the public gallery page lists (the active ones)
 async function getGalleries() {
   try {
-    const response = await fetch(`${baseUrl}/api/gallery?limit=1000`, {
-      next: { revalidate: 86400 }, // Revalidate daily
-    });
-    if (!response.ok) return [];
-    const data = await response.json();
-    return data.galleries || [];
+    const data = await getCachedActiveGalleries();
+    return data?.galleries || [];
   } catch (error) {
     console.error('Error fetching galleries for sitemap:', error);
     return [];

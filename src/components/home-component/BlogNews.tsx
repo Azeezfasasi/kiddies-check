@@ -1,39 +1,15 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import Image from "next/image";
 import Link from 'next/link'
-import axios from 'axios';
 
-export default function BlogNews() {
-  const [blogs, setBlogs] = useState([]);
-  const [loading, setLoading] = useState(true);
+// Posts come from the server with the page (see app/blog/page.tsx)
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- blog posts as the API returns them
+export default function BlogNews({ initialBlogs = [] }: { initialBlogs?: any[] }) {
+  // Only published posts are shown
+  const blogs = initialBlogs.filter(blog => blog.status === 'published');
   const [selectedCategory, setSelectedCategory] = useState("All");
-  const [categories, setCategories] = useState(["All"]);
-
-  // Fetch blogs from backend
-  useEffect(() => {
-    const fetchBlogs = async () => {
-      try {
-        setLoading(true);
-        const response = await axios.get('/api/blog');
-        
-        // Filter only published blogs
-        const publishedBlogs = response.data.filter(blog => blog.status === 'published');
-        setBlogs(publishedBlogs);
-
-        // Extract unique categories
-        const uniqueCategories = ['All', ...new Set<string>(publishedBlogs.map(blog => blog.category))];
-        setCategories(uniqueCategories);
-      } catch (error) {
-        console.error('Failed to fetch blogs:', error);
-        setBlogs([]);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchBlogs();
-  }, []);
+  const categories = ['All', ...new Set<string>(blogs.map(blog => blog.category))];
 
   const filteredPosts =
     selectedCategory === "All"
@@ -65,22 +41,15 @@ export default function BlogNews() {
           ))}
         </div>
 
-        {/* Loading State */}
-        {loading && (
-          <div className="flex justify-center items-center py-12">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-900"></div>
-          </div>
-        )}
-
         {/* No Blogs */}
-        {!loading && filteredPosts.length === 0 && (
+        {filteredPosts.length === 0 && (
           <div className="text-center py-12">
             <p className="text-gray-600 text-lg">No blog posts found in this category.</p>
           </div>
         )}
 
         {/* Blog Grid */}
-        {!loading && filteredPosts.length > 0 && (
+        {filteredPosts.length > 0 && (
           <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-3">
             {filteredPosts.map((post) => (
               <div

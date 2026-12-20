@@ -14,38 +14,18 @@ import {
   Tag,
 } from 'lucide-react';
 
-export default function GalleryDetailClient({ id }) {
+// The gallery comes from the server with the page (see page.tsx); null when there is no such gallery
+export default function GalleryDetailClient({ id, initialGallery }) {
   const router = useRouter();
-  const [gallery, setGallery] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const gallery = initialGallery;
   const [liked, setLiked] = useState(false);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
 
-  const fetchGallery = async () => {
-    try {
-      setLoading(true);
-      const response = await fetch(`/api/gallery/${id}`);
-      if (!response.ok) throw new Error('Failed to fetch gallery');
-      
-      const data = await response.json();
-      
-      // Handle different response structures
-      const galleryData = data.gallery || data.data || data;
-      setGallery(galleryData);
-      setError('');
-    } catch (err) {
-      console.error('Error fetching gallery:', err);
-      setError(err.message || 'Failed to load gallery');
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  // Count the visit. The page itself is cached, so viewing it no longer counts on its own.
   useEffect(() => {
-    if (id) {
-      fetchGallery();
-    }
+    if (!id || !gallery) return;
+    fetch(`/api/gallery/${id}/view`, { method: 'POST', keepalive: true }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per gallery
   }, [id]);
 
   const nextImage = () => {
@@ -60,20 +40,7 @@ export default function GalleryDetailClient({ id }) {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center">
-        <div className="text-center">
-          <div className="inline-block">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-900"></div>
-          </div>
-          <p className="mt-4 text-gray-600">Loading gallery...</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (error || !gallery) {
+  if (!gallery) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 py-8 sm:py-12">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -85,7 +52,7 @@ export default function GalleryDetailClient({ id }) {
             Back
           </button>
           <div className="bg-white rounded-lg shadow-md p-8 text-center">
-            <p className="text-red-600 font-medium mb-4">{error || 'Gallery not found'}</p>
+            <p className="text-red-600 font-medium mb-4">Gallery not found</p>
             <button
               onClick={() => router.push('/gallery')}
               className="inline-block bg-blue-900 text-white px-6 py-2 rounded-lg hover:bg-blue-700 transition-colors"

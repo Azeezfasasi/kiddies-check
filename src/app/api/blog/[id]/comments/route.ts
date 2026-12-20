@@ -1,4 +1,5 @@
 import { withAudit } from "@/app/server/lib/audit";
+import { BLOG_TAG, revalidatesPublic } from "@/app/server/lib/siteContent";
 import type { NextRequest } from "next/server";
 import { addComment, deleteComment } from '../../../../server/controllers/blogController';
 import { connectDB } from '../../../../../utils/db';
@@ -38,5 +39,5 @@ async function deleteHandler(req: NextRequest, { params }: { params: Promise<{ i
   return deleteComment(req, { params: resolvedParams });
 }
 
-export const POST = withAudit(postHandler);
-export const DELETE = withAudit(deleteHandler);
+export const POST = withAudit(revalidatesPublic(BLOG_TAG)(postHandler));
+export const DELETE = withAudit(revalidatesPublic(BLOG_TAG)(deleteHandler));
