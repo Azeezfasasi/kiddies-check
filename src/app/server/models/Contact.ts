@@ -36,4 +36,7 @@ const contactSchema = new mongoose.Schema({
 	},
 });
 
+// The dashboard bell counts and lists the newest requests waiting for a reply
+contactSchema.index({ status: 1, createdAt: -1 });
+
 export default defineModel("Contact", contactSchema);

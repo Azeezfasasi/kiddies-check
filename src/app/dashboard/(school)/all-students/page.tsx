@@ -77,14 +77,16 @@ export default function AllStudentsPage() {
   const [modal, setModal] = useState<Modal>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const fetchData = useCallback(async (schoolId: string) => {
+  // After a student is saved or linked to a parent only the students change, so `withClasses` is
+  // false then: the classes list (no student data in it) isn't requested again
+  const fetchData = useCallback(async (schoolId: string, withClasses = true) => {
     try {
       setLoading(true);
       const [classRes, studentRes] = await Promise.all([
-        cachedFetch(`/api/teacher/classes?schoolId=${schoolId}`),
+        withClasses ? cachedFetch(`/api/teacher/classes?schoolId=${schoolId}`) : null,
         cachedFetch(`/api/teacher/students?schoolId=${schoolId}`),
       ]);
-      if (classRes.ok) setClasses((await classRes.json()).classes || []);
+      if (classRes?.ok) setClasses((await classRes.json()).classes || []);
       if (!studentRes.ok) throw new Error("Failed to fetch students");
       setStudents((await studentRes.json()).data || []);
     } catch (error) {
@@ -385,7 +387,7 @@ export default function AllStudentsPage() {
           onClose={() => setModal(null)}
           onSave={() => {
             setModal(null);
-            fetchData(activeSchoolId);
+            fetchData(activeSchoolId, false);
           }}
         />
       )}
@@ -400,7 +402,7 @@ export default function AllStudentsPage() {
           onClose={() => setModal(null)}
           onAssign={() => {
             setModal(null);
-            fetchData(activeSchoolId);
+            fetchData(activeSchoolId, false);
           }}
         />
       )}

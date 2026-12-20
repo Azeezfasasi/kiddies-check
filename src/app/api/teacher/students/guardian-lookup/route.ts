@@ -1,10 +1,9 @@
 import type { NextRequest } from "next/server";
 import { Types } from "mongoose";
-import { verifiedUserId } from "@/app/server/lib/requireAccess";
+import { authenticateRequest } from "@/app/server/lib/requireAccess";
 import { canUseAcademics } from "@/app/server/lib/schoolAccess";
 import { lookupGuardian } from "@/app/server/lib/parentLinking";
 import Student from "@/app/server/models/Student";
-import User from "@/app/server/models/User";
 import { connectDB } from "@/utils/db";
 
 /**
@@ -15,14 +14,16 @@ import { connectDB } from "@/utils/db";
  */
 export async function GET(req: NextRequest) {
   try {
-    const userId = await verifiedUserId(req);
+    // One user lookup: authenticateRequest already loads the signed-in user
+    const auth = await authenticateRequest(req);
+    const user = "user" in auth ? auth.user : null;
+    const userId = user ? String(user._id) : null;
     const schoolId = req.nextUrl.searchParams.get("schoolId") || "";
     const email = req.nextUrl.searchParams.get("email") || "";
     const studentId = req.nextUrl.searchParams.get("studentId") || "";
     if (!userId || !Types.ObjectId.isValid(schoolId)) return Response.json({ error: "User and school information required" }, { status: 401 });
 
     await connectDB();
-    const user = await User.findById(userId);
     if (!(await canUseAcademics(user, schoolId))) return Response.json({ error: "Access denied" }, { status: 403 });
 
     const result = await lookupGuardian(email);

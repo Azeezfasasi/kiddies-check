@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import axios from "axios";
 import { Users } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { roleLabel } from "@/utils/roles";
+import { cachedFetch } from "@/utils/clientCache";
 import { BarList, ChartCard, ChartEmpty, DataTable, Figure, type BarRow } from "./charts/kit";
 
 /**
@@ -24,20 +24,20 @@ export default function UserChart({ schoolId = null }: { schoolId?: string | nul
     const load = async () => {
       try {
         const sid = schoolId || localStorage.getItem("activeSchoolId") || localStorage.getItem("schoolId");
-        const res = await axios.get(`/api/users${sid ? `?schoolId=${sid}&limit=1000` : "?limit=1000"}`, {
+        // Just the number of accounts per role, counted on the server (not every user record)
+        const res = await cachedFetch(`/api/users/role-counts${sid ? `?schoolId=${sid}` : ""}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
-        const users = res.data.users || res.data.data || res.data || [];
-        const counts = new Map<string, number>();
-        if (Array.isArray(users)) for (const u of users) counts.set(u.role || "user", (counts.get(u.role || "user") || 0) + 1);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data: { total?: number; counts?: { role: string; count: number }[] } = await res.json();
         if (cancelled) return;
         setRows(
-          [...counts.entries()]
+          (data.counts || [])
             // One series, one colour: no swatch needed beside each name
-            .map(([role, value]) => ({ key: role, label: roleLabel(role), value }))
+            .map(({ role, count }) => ({ key: role, label: roleLabel(role), value: count }))
             .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
         );
-        setTotal(Array.isArray(users) ? users.length : 0);
+        setTotal(data.total || 0);
         setScoped(!!sid);
         setError("");
       } catch (err) {

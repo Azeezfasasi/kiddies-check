@@ -61,4 +61,7 @@ const quoteSchema = new mongoose.Schema({
   },
 });
 
+// The dashboard bell counts and lists the newest requests waiting for a reply
+quoteSchema.index({ status: 1, createdAt: -1 });
+
 export default defineModel("Quote", quoteSchema);
