@@ -255,12 +255,15 @@ export async function dispatchDueMessages(limit = 5) {
     .limit(limit * 10)
     .select("_id school senderRole")
     .lean();
+  // A school whose messages are paused keeps its scheduled messages until they're switched back on.
+  // Each school's setting is looked up once, all at the same time, rather than one message at a time.
+  const schools = [...new Set(due.filter((m) => m.senderRole !== "admin").map((m) => String(m.school)))];
+  const levels = new Map(await Promise.all(schools.map(async (s) => [s, (await schoolFeatureLevels(s)).messages] as const)));
   let sent = 0;
   let tried = 0;
   for (const m of due) {
     if (tried >= limit) break;
-    // A school whose messages are paused keeps its scheduled messages until they're switched back on
-    if (m.senderRole !== "admin" && (await schoolFeatureLevels(String(m.school))).messages !== "on") continue;
+    if (m.senderRole !== "admin" && levels.get(String(m.school)) !== "on") continue;
     tried += 1;
     const result = await dispatchMessage(m._id);
     if (result?.status === "sent") sent += 1;

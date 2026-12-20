@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { bypassesSchoolFeatures, schoolsAllowing } from "@/app/server/lib/schoolFeatures";
 import SchoolMessage from "@/app/server/models/SchoolMessage";
 import SchoolMessageRecipient from "@/app/server/models/SchoolMessageRecipient";
@@ -30,14 +31,22 @@ export async function inboxFilter(user: UserDocument, scope: Record<string, unkn
 }
 
 // The daily cron is the backstop; between runs, badge checks send scheduled messages that are due.
-// At most once a minute per server instance, one indexed lookup asks whether anything is due, and
-// only then is the sending code (email service and templates) loaded.
+// At most once a minute per server instance, one indexed lookup asks whether anything is due. Only
+// then is the sending code (email service and templates) loaded, and the sending runs after the
+// response has gone (`after`), so the badge never waits for it. Returns what it did, for the timing logs.
 let lastDueCheck = 0;
-export async function sendDueMessagesIfAny(limit = 2) {
-  if (Date.now() - lastDueCheck < 60_000) return;
+export async function sendDueMessagesIfAny(limit = 2): Promise<"skipped" | "none" | "dispatching"> {
+  if (Date.now() - lastDueCheck < 60_000) return "skipped";
   lastDueCheck = Date.now();
   const due = await SchoolMessage.exists({ status: "scheduled", scheduledFor: { $lte: new Date() } });
-  if (!due) return;
-  const { dispatchDueMessages } = await import("@/app/server/lib/schoolMessaging");
-  await dispatchDueMessages(limit);
+  if (!due) return "none";
+  after(async () => {
+    try {
+      const { dispatchDueMessages } = await import("@/app/server/lib/schoolMessaging");
+      await dispatchDueMessages(limit);
+    } catch (error) {
+      console.error("[Scheduled messages] dispatch failed:", error);
+    }
+  });
+  return "dispatching";
 }

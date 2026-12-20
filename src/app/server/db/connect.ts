@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 // Register all models so populate() never hits an unregistered ref
 import '@/app/server/models';
+import { DB_TIMING, watchDbClient } from '@/app/server/lib/dbTiming';
 
 const MONGODB_URI = process.env.MONGODB_URI;
 
@@ -42,24 +43,38 @@ export const connectDB = async () => {
     serverSelectionTimeoutMS: 5000, // 5 seconds to select a server
     connectTimeoutMS: 10000, // 10 seconds to connect
     socketTimeoutMS: 45000, // 45 seconds for socket operations
+    // With KC_TIMING_LOGS=1, report each command's round trip so the timing logs can tell time in
+    // the database apart from waiting for a connection (see lib/dbTiming)
+    monitorCommands: DB_TIMING,
+    // Don't create collections and indexes on every start in production. Left on, each new server
+    // instance sent about 280 create/createIndexes commands (one per model and index) as it
+    // connected; they took every pool connection, so its first requests waited seconds, and on the
+    // free Atlas tier they used up the cluster's 100 operations a second. The indexes already exist;
+    // when a schema gains a new one, run scripts/sync-indexes.mjs. Development keeps creating them.
+    autoIndex: process.env.NODE_ENV !== 'production',
+    autoCreate: process.env.NODE_ENV !== 'production',
   });
 
   try {
     cached.conn = await cached.promise;
     console.log('✅ MongoDB connected with connection pooling enabled');
-    
-    // Handle connection events
-    mongoose.connection.on('error', (err) => {
-      console.error('❌ MongoDB connection error:', err);
-      cached.conn = null;
-      cached.promise = null;
-    });
+    watchDbClient(mongoose.connection.getClient());
 
-    mongoose.connection.on('disconnected', () => {
-      console.warn('⚠️ MongoDB disconnected');
-      cached.conn = null;
-      cached.promise = null;
-    });
+    // Handle connection events (added once: this runs again after a reconnect)
+    if (!cached.listening) {
+      cached.listening = true;
+      mongoose.connection.on('error', (err) => {
+        console.error('❌ MongoDB connection error:', err);
+        cached.conn = null;
+        cached.promise = null;
+      });
+
+      mongoose.connection.on('disconnected', () => {
+        console.warn('⚠️ MongoDB disconnected');
+        cached.conn = null;
+        cached.promise = null;
+      });
+    }
 
     return cached.conn;
   } catch (error) {
