@@ -2,7 +2,6 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import Reveal from './landing/Reveal';
 
@@ -45,40 +44,9 @@ function toBlocks(text: string) {
   return { heading: null, body: chunks };
 }
 
-export default function HomeAbout() {
-  const [content, setContent] = useState(DEFAULT_CONTENT);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const fetchContent = async () => {
-      try {
-        const response = await fetch('/api/home-about');
-        const data = await response.json();
-        setContent(data.success && data.data ? data.data : DEFAULT_CONTENT);
-      } catch (error) {
-        console.error('Failed to fetch home about content:', error);
-        setContent(DEFAULT_CONTENT);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchContent();
-  }, []);
-
-  if (loading) {
-    return (
-      <section className="bg-kc-cream py-16 sm:py-24" aria-busy="true">
-        <div className="mx-auto grid max-w-7xl gap-12 px-4 sm:px-6 lg:grid-cols-2 lg:px-8">
-          <div className="aspect-[4/3] animate-pulse rounded-[2rem] bg-kc-sand" />
-          <div className="space-y-4">
-            <div className="h-10 w-2/3 animate-pulse rounded-xl bg-kc-sand" />
-            <div className="h-4 w-full animate-pulse rounded-full bg-kc-sand" />
-            <div className="h-4 w-5/6 animate-pulse rounded-full bg-kc-sand" />
-          </div>
-        </div>
-      </section>
-    );
-  }
+// Content comes from the server with the page (see app/page.tsx); the default shows when none is saved
+export default function HomeAbout({ content: saved }: { content?: typeof DEFAULT_CONTENT | null }) {
+  const content = saved || DEFAULT_CONTENT;
 
   const blocks = [...(content.paragraphs || [])]
     .sort((a, b) => (a.order || 0) - (b.order || 0))

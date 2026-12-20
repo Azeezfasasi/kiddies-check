@@ -1,7 +1,6 @@
 import { withAudit } from "@/app/server/lib/audit";
 import type { NextRequest } from "next/server";
 import { 
-  getHeroSlides, 
   createHeroSlide, 
   updateHeroSlide, 
   deleteHeroSlide,
@@ -10,11 +9,12 @@ import {
   updateHeroContent 
 } from "../../server/controllers/heroController";
 import { requireAccess } from "@/app/server/lib/requireAccess";
+import { getCachedHeroSlides, revalidatesSiteContent } from "@/app/server/lib/siteContent";
 
-// GET all slides
+// GET all slides (from the cache; edits below clear it)
 export async function GET() {
   try {
-    const slides = await getHeroSlides();
+    const slides = await getCachedHeroSlides();
     return Response.json({ success: true, slides });
   } catch (error) {
     return Response.json(
@@ -105,6 +105,6 @@ async function deleteHandler(req: NextRequest) {
   }
 }
 
-export const POST = withAudit(postHandler);
-export const PUT = withAudit(putHandler);
-export const DELETE = withAudit(deleteHandler);
+export const POST = withAudit(revalidatesSiteContent(postHandler));
+export const PUT = withAudit(revalidatesSiteContent(putHandler));
+export const DELETE = withAudit(revalidatesSiteContent(deleteHandler));

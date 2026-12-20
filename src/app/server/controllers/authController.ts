@@ -13,7 +13,6 @@ import {
 } from "../lib/schoolMembers";
 import LoginLog from "../models/LoginLog";
 import { connectDB } from "../db/connect";
-import nodemailer from "nodemailer";
 import { sendOtpEmail } from "../utils/emailService";
 import emailTemplates from "../templates/emailTemplates";
 import { subscribeToNewsletter } from "./newsletterController";
@@ -30,17 +29,6 @@ const MIN_PASSWORD_LENGTH = 6;
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key";
 // Sign-ins last 30 days: most people use KiddiesCheck every day from the installed app
 const JWT_EXPIRE = process.env.JWT_EXPIRE || "30d";
-
-// Email configuration
-const transporter = nodemailer.createTransport({
-  host: process.env.SMTP_HOST,
-  port: process.env.SMTP_PORT,
-  secure: process.env.SMTP_SECURE === "true",
-  auth: {
-    user: process.env.SMTP_USER,
-    pass: process.env.SMTP_PASS,
-  },
-});
 
 // Brevo API endpoint and key
 const BREVO_API_KEY = process.env.BREVO_API_KEY;
@@ -1414,7 +1402,7 @@ export const adminResetPassword = async (req, userId) => {
     user.lockUntil = undefined;
     await user.save();
 
-    // Send notification email via Brevo (the SMTP transporter above isn't configured)
+    // Send notification email via Brevo
     let emailSent = false;
     let emailError = null;
     try {

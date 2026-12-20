@@ -45,9 +45,10 @@ if (typeof window !== "undefined" && !(window as Window & { __kcCacheHook?: bool
 }
 
 const keyFor = (url: string) => `${typeof window !== "undefined" ? localStorage.getItem("token") || "" : ""}|${url}`;
-// How long each kind of list may be reused. Classes rarely change; attendance changes through the day.
+// How long each kind of list may be reused. Classes rarely change. Attendance changes through the day,
+// but this tab's own marking clears the cache at once, so 5 minutes only delays other people's marks.
 const ttlFor = (url: string) =>
-  url.startsWith("/api/teacher/classes") ? 5 * 60 * 1000 : /^\/api\/(teacher\/attendance|staff-attendance)/.test(url) ? 60 * 1000 : DEFAULT_TTL;
+  /^\/api\/(teacher\/classes|teacher\/attendance|staff-attendance)/.test(url) ? 5 * 60 * 1000 : DEFAULT_TTL;
 const toResponse = (e: Entry) => new Response(e.body, { status: e.status, headers: { "Content-Type": e.type } });
 
 /** `fetch` for a GET whose response can be reused for `ttlMs` (by default, see `ttlFor`). */

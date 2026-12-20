@@ -1,11 +1,15 @@
 import SliderMessage from "../models/SliderMessage";
 import { connectDB } from "../../server/db/connect";
 import mongoose from "mongoose";
-import { revalidateTag, unstable_cache } from "next/cache";
+import { revalidatePath, revalidateTag, unstable_cache } from "next/cache";
 
 // The public list is cached (it's shown on every page load); any change clears it
 export const SLIDER_TAG = "slider-messages";
-const changed = () => revalidateTag(SLIDER_TAG);
+// The bar is rendered by the root layout on every page, so a change refreshes every cached page too
+const changed = () => {
+  revalidateTag(SLIDER_TAG);
+  revalidatePath("/", "layout");
+};
 
 // GET all messages (admin)
 export async function getAllSliderMessages() {
