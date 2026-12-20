@@ -33,19 +33,16 @@ const useNotifications = () => {
           r => r.approvalStatus?.toLowerCase() === 'pending'
         );
 
-        // Fetch contact form responses
-        const contactsRes = await axios.get('/api/contact');
-        const contacts = contactsRes.data.contacts || [];
-        const pendingContacts = contacts.filter(
-          c => c.status?.toLowerCase() === 'pending' || !c.status
-        );
+        // Contact messages waiting for a reply: the count and the newest 10, not every message
+        const contactsRes = await axios.get('/api/contact/pending');
+        const pendingContacts = contactsRes.data.items || [];
+        const contactCount = contactsRes.data.count || 0;
 
-        // Demo requests waiting for a reply. Fetched on its own so one failing list
+        // Demo requests waiting for a reply, the same way. Fetched on its own so one failing list
         // doesn't empty the whole bell.
-        const quotesRes = await axios.get('/api/quote', { headers: { Authorization: `Bearer ${token}` } }).catch(() => null);
-        const pendingDemos = (quotesRes?.data?.quotes || []).filter(
-          q => !q.status || q.status.toLowerCase() === 'pending'
-        );
+        const quotesRes = await axios.get('/api/quote/pending', { headers: { Authorization: `Bearer ${token}` } }).catch(() => null);
+        const pendingDemos = quotesRes?.data?.items || [];
+        const demoCount = quotesRes?.data?.count || 0;
 
         // Combine notifications
         const combinedNotifications = [
@@ -85,7 +82,8 @@ const useNotifications = () => {
         combinedNotifications.sort((a, b) => (b.sortAt || 0) - (a.sortAt || 0));
 
         setNotifications(combinedNotifications.slice(0, 10)); // Show last 10
-        setUnreadCount(combinedNotifications.length);
+        // Every pending item counts, including those past the newest 10 that are listed
+        setUnreadCount(pendingRegistrations.length + contactCount + demoCount);
         setError(null);
       } catch (err) {
         console.error('Error fetching notifications:', err);

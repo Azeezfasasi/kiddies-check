@@ -1,8 +1,11 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { X, Search, Loader, User, Mail, Phone } from "lucide-react";
 import toast from "react-hot-toast";
+import { cachedFetch } from "@/utils/clientCache";
+
+type Parent = { _id: string; firstName?: string; lastName?: string; email?: string; phone?: string; [key: string]: unknown };
 
 export default function ParentAssignmentModal({ 
   studentData, 
@@ -12,39 +15,75 @@ export default function ParentAssignmentModal({
   onAssign 
 }) {
   const [searchQuery, setSearchQuery] = useState("");
-  const [parentList, setParentList] = useState([]);
   const [selectedParent, setSelectedParent] = useState(studentData?.parent?._id || null);
   const [loadingList, setLoadingList] = useState(false);
   const [assigningParent, setAssigningParent] = useState(false);
   const [currentParent, setCurrentParent] = useState(studentData?.parent || null);
 
-  useEffect(() => {
-    fetchParents();
-  }, [searchQuery]);
+  // The school's parents, loaded once (and cached), then filtered as you type. If the school's parent
+  // list is switched off, the server only answers name searches, so those go to it, after a pause.
+  const [allParents, setAllParents] = useState<Parent[]>([]);
+  const [limited, setLimited] = useState(false);
+  const [searchResults, setSearchResults] = useState<Parent[]>([]);
 
-  const fetchParents = async () => {
-    try {
-      setLoadingList(true);
-      // This should fetch users with role='parent' that belong to the school
-      // For now, we'll create a simple API endpoint
-      const response = await fetch(
-        `/api/teacher/parents?schoolId=${schoolId}&purpose=picker&search=${encodeURIComponent(searchQuery)}`,
-        {
-          headers: { "x-user-id": userId },
-        }
-      );
-
-      if (response.ok) {
-        const data = await response.json();
-        setParentList(data.parents || []);
-      }
-    } catch (error) {
-      console.error("Error fetching parents:", error);
-      toast.error("Failed to fetch parents list");
-    } finally {
-      setLoadingList(false);
-    }
+  const loadParents = async (search: string) => {
+    const response = await cachedFetch(
+      `/api/teacher/parents?schoolId=${schoolId}&purpose=picker&search=${encodeURIComponent(search)}`,
+      { headers: { "x-user-id": userId } }
+    );
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.json();
   };
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoadingList(true);
+    loadParents("")
+      .then((data) => {
+        if (cancelled) return;
+        setAllParents(data.parents || []);
+        setLimited(!!data.limited);
+      })
+      .catch((error) => {
+        console.error("Error fetching parents:", error);
+        toast.error("Failed to fetch parents list");
+      })
+      .finally(() => !cancelled && setLoadingList(false));
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per school
+  }, [schoolId]);
+
+  useEffect(() => {
+    if (!limited) return;
+    const query = searchQuery.trim();
+    if (query.length < 2) {
+      setSearchResults([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      setLoadingList(true);
+      loadParents(query)
+        .then((data) => !cancelled && setSearchResults(data.parents || []))
+        .catch((error) => console.error("Error searching parents:", error))
+        .finally(() => !cancelled && setLoadingList(false));
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadParents only reads props
+  }, [limited, searchQuery]);
+
+  // Same match as the server's search: any part of the name, email or phone, ignoring case
+  const parentList = useMemo(() => {
+    if (limited) return searchResults;
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return allParents;
+    return allParents.filter((p) => [p.firstName, p.lastName, p.email, p.phone].some((v) => v?.toLowerCase().includes(q)));
+  }, [limited, searchResults, allParents, searchQuery]);
 
   const handleAssignParent = async () => {
     try {

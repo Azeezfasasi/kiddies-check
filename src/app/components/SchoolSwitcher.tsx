@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Building2, Check, ChevronDown, Search } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { cachedFetch } from '@/utils/clientCache';
 
 export function SchoolSwitcher({ currentSchoolId, onSchoolSwitch, isAdmin = false }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -50,26 +51,15 @@ export function SchoolSwitcher({ currentSchoolId, onSchoolSwitch, isAdmin = fals
       try {
         setLoading(true);
         setError(null);
-        // The signed-in user comes from the auth token (added by the global fetch wrapper)
-        const response = await fetch('/api/school/switch');
+        // The signed-in user comes from the auth token (added by the global fetch wrapper).
+        // Cached, so remounts and pages share one request; switching or adding a school clears it.
+        const response = await cachedFetch('/api/school/switch');
 
         if (!isMounted) return;
 
         if (response.ok) {
           const data = await response.json();
-          const fetchedSchools = data.data.schools || [];
-          setSchools(fetchedSchools);
-          
-          // Find and set current school from fetched list
-          if (fetchedSchools.length > 0) {
-            const schoolIdToFind = currentSchoolId || localStorage.getItem('schoolId');
-            if (schoolIdToFind) {
-              const current = fetchedSchools.find(s => s._id === schoolIdToFind);
-              if (current) {
-                setCurrentSchool(current);
-              }
-            }
-          }
+          setSchools(data.data.schools || []);
         } else {
           const errorData = await response.json();
           setError(errorData.error || 'Failed to fetch schools');
@@ -91,7 +81,15 @@ export function SchoolSwitcher({ currentSchoolId, onSchoolSwitch, isAdmin = fals
     return () => {
       isMounted = false;
     };
-  }, [shouldShow, currentSchoolId]);
+    // Not on currentSchoolId: the header sets it just after mounting, which fetched the list twice
+  }, [shouldShow]);
+
+  // The current school, from the list already loaded
+  useEffect(() => {
+    const schoolIdToFind = currentSchoolId || localStorage.getItem('schoolId');
+    const current = schoolIdToFind && schools.find((s) => s._id === schoolIdToFind);
+    if (current) setCurrentSchool(current);
+  }, [schools, currentSchoolId]);
 
   // Hide if not admin
   if (!shouldShow) {

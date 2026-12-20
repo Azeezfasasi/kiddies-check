@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { featureGateFor } from "@/app/server/lib/schoolFeatures";
-import { verifiedUserId } from "@/app/server/lib/requireAccess";
+import { authenticateRequest } from "@/app/server/lib/requireAccess";
 import User from "@/app/server/models/User";
 import SchoolMember from "@/app/server/models/SchoolMember";
 import Student from "@/app/server/models/Student";
@@ -10,7 +10,10 @@ import { isAcademicAdmin, withFeature } from "@/utils/roles";
 
 export async function GET(req: NextRequest) {
   try {
-    const userId = await verifiedUserId(req);
+    // One user lookup: authenticateRequest already loads the signed-in user
+    const auth = await authenticateRequest(req);
+    const authUser = "user" in auth ? auth.user : null;
+    const userId = authUser ? String(authUser._id) : null;
     const schoolId = req.nextUrl.searchParams.get("schoolId");
     const search = req.nextUrl.searchParams.get("search") || "";
 
@@ -27,7 +30,7 @@ export async function GET(req: NextRequest) {
     await connectDB();
 
     // Verify user access
-    const user = await User.findById(userId);
+    const user = authUser;
     
     if (!user) {
       return Response.json({ error: "Access denied" }, { status: 403 });
