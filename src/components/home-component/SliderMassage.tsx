@@ -1,32 +1,15 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { Megaphone, X, AlertCircle, Info, CheckCircle } from "lucide-react";
 import Link from "next/link";
 
-export default function SliderMassage() {
-  const [messages, setMessages] = useState([]);
-  const [loading, setLoading] = useState(true);
+// Messages come from the server with the page (see app/layout.tsx)
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- saved CMS content, shape set by the admin editor
+export default function SliderMassage({ messages = [] }: { messages?: any[] }) {
   const [dismissed, setDismissed] = useState(false);
 
-  useEffect(() => {
-    async function fetchMessages() {
-      try {
-        const res = await fetch("/api/slider-message");
-        const data = await res.json();
-        if (data.success && data.messages) {
-          setMessages(data.messages);
-        }
-      } catch (error) {
-        console.error("Failed to fetch slider messages:", error);
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchMessages();
-  }, []);
-
-  if (loading || messages.length === 0 || dismissed) {
+  if (messages.length === 0 || dismissed) {
     return null;
   }
 

@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
+import React from 'react'
 import Link from 'next/link'
 import { ArrowRight, CheckCircle, Zap, Target, Shield, Users, Briefcase, Handshake } from 'lucide-react'
 import Reveal from './landing/Reveal'
@@ -18,36 +18,9 @@ const TINTS = [
   'bg-indigo-50 text-indigo-700',
 ]
 
-export default function WhyRayob() {
-  const [content, setContent] = useState(null)
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    const fetchContent = async () => {
-      try {
-        const response = await fetch('/api/why-rayob')
-        const result = await response.json()
-        if (result.success) setContent(result.data)
-      } catch (error) {
-        console.error('Error fetching WhyRayob content:', error)
-      } finally {
-        setLoading(false)
-      }
-    }
-    fetchContent()
-  }, [])
-
-  if (loading) {
-    return (
-      <section className="bg-kc-cream py-16 sm:py-24" aria-busy="true">
-        <div className="mx-auto grid max-w-7xl gap-6 px-4 sm:px-6 md:grid-cols-2 lg:px-8">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-40 animate-pulse rounded-3xl bg-kc-sand" />
-          ))}
-        </div>
-      </section>
-    )
-  }
+// Content comes from the server with the page (see app/page.tsx)
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- saved CMS content, shape set by the admin editor
+export default function WhyRayob({ content }: { content?: any }) {
 
   if (!content || !content.reasons?.length) return null
 

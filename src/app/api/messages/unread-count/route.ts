@@ -2,7 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { authenticateRequest } from "@/app/server/lib/requireAccess";
 import { connectDB } from "@/utils/db";
 import SchoolMessageRecipient from "@/app/server/models/SchoolMessageRecipient";
-import { dispatchDueMessagesSoon, inboxFilter } from "@/app/server/lib/schoolMessaging";
+import { inboxFilter, sendDueMessagesIfAny } from "@/app/server/lib/inboxFilter";
 
 export const maxDuration = 60;
 
@@ -13,8 +13,9 @@ export async function GET(req: NextRequest) {
     if ("response" in auth) return auth.response;
 
     await connectDB();
-    await dispatchDueMessagesSoon(2);
-    const unreadCount = await SchoolMessageRecipient.countDocuments({ ...(await inboxFilter(auth.user)), readAt: null });
+    await sendDueMessagesIfAny(2);
+    // Only unread entries matter here, so only their schools are checked for messaging being off
+    const unreadCount = await SchoolMessageRecipient.countDocuments({ ...(await inboxFilter(auth.user, { readAt: null })), readAt: null });
     return NextResponse.json({ success: true, unreadCount });
   } catch (error) {
     console.error("[Unread count error]", error);

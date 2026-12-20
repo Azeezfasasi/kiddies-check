@@ -12,20 +12,26 @@ import SchoolToolkit from '@/components/home-component/landing/SchoolToolkit'
 import HowItWorks from '@/components/home-component/landing/HowItWorks'
 import LandingCTA from '@/components/home-component/landing/LandingCTA'
 import { displayFont } from '@/components/home-component/landing/fonts'
+import { getHomepageContent } from '@/app/server/lib/siteContent'
 
-export default function HomePage() {
+// Served as a static page, rebuilt at most hourly; admin edits refresh it straight away (see siteContent)
+export const revalidate = 3600
+
+export default async function HomePage() {
+  // All the editable sections in one server-side pass, instead of five requests from each visitor's browser
+  const content = await getHomepageContent()
   return (
     <div className={`${displayFont.variable} overflow-x-clip bg-kc-cream`}>
-      <Hero />
+      <Hero slides={content.heroSlides} />
       <SchoolToolkit />
-      <HomeAbout />
+      <HomeAbout content={content.homeAbout} />
       <RoleBaseNavigationCard />
       <CoreFeatures />
       <HowItWorks />
       <VisualizeImpact />
-      <WhyRayob />
-      <ClientsLogoSlider />
-      <TestimonialsSection />
+      <WhyRayob content={content.whyRayob} />
+      <ClientsLogoSlider clients={content.clients} />
+      <TestimonialsSection testimonials={content.testimonials} />
       <LandingCTA />
       <SubscribeToNewsletter />
     </div>

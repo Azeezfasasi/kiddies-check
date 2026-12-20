@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { schoolFeatureLevels, schoolsAllowing } from "@/app/server/lib/schoolFeatures";
+import { schoolFeatureLevels } from "@/app/server/lib/schoolFeatures";
 import SchoolMessage from "@/app/server/models/SchoolMessage";
 import SchoolMessageRecipient from "@/app/server/models/SchoolMessageRecipient";
 import SchoolMember from "@/app/server/models/SchoolMember";
@@ -236,21 +236,8 @@ export async function dispatchMessage(messageId: unknown) {
 }
 
 /** Sends scheduled messages whose time has come (bounded so a request never runs long). */
-/**
- * The inbox entries a person may see: everything addressed to them, except messages from schools
- * where messaging is switched off (KiddiesCheck notices still show).
- */
-export async function inboxFilter(user: UserDocument): Promise<Record<string, unknown>> {
-  const mySchools = (await SchoolMessageRecipient.distinct("school", { user: user._id })).map(String);
-  const open = new Set(await schoolsAllowing(user, mySchools, "messages", "read"));
-  const closed = mySchools.filter((s) => !open.has(s));
-  const visible: Record<string, unknown> = { user: user._id };
-  if (closed.length) {
-    const notices = await SchoolMessage.find({ school: { $in: closed }, senderRole: "admin" }).distinct("_id");
-    visible.$or = [{ school: { $nin: closed } }, { message: { $in: notices } }];
-  }
-  return visible;
-}
+// Moved to a small module of its own so the unread badge doesn't load this file; kept exported here
+export { inboxFilter } from "@/app/server/lib/inboxFilter";
 
 // The daily cron is the backstop; between runs, inbox visits send scheduled messages that are due.
 // Checking at most once a minute per server instance keeps them on time without a query per request.

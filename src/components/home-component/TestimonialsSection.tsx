@@ -1,7 +1,6 @@
 'use client';
 
 import { Quote, Star } from "lucide-react";
-import { useEffect, useState } from "react";
 import SectionHeading from "./landing/SectionHeading";
 import Reveal from "./landing/Reveal";
 
@@ -15,28 +14,11 @@ const initials = (name: string) =>
     .map((w) => w[0]?.toUpperCase())
     .join("");
 
-export default function TestimonialsSection() {
-  const [testimonials, setTestimonials] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const fetchTestimonials = async () => {
-      try {
-        const response = await fetch('/api/testimonials');
-        const data = await response.json();
-        if (data.success && data.testimonials) {
-          setTestimonials([...data.testimonials].sort((a, b) => (a.order || 0) - (b.order || 0)));
-        }
-      } catch (error) {
-        console.error('Failed to fetch testimonials:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchTestimonials();
-  }, []);
-
-  if (loading || testimonials.length === 0) return null;
+// Testimonials come from the server with the page (see app/page.tsx)
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- saved CMS content, shape set by the admin editor
+export default function TestimonialsSection({ testimonials: saved }: { testimonials?: any[] | null }) {
+  const testimonials = [...(saved || [])].sort((a, b) => (a.order || 0) - (b.order || 0));
+  if (testimonials.length === 0) return null;
 
   return (
     <section className="bg-kc-cream py-16 sm:py-24">

@@ -1,7 +1,7 @@
 "use client"
 import Image from 'next/image'
 import Link from 'next/link'
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, CalendarCheck2, Check, ChevronLeft, ChevronRight, FileCheck2, Sparkles } from 'lucide-react'
 
 type Slide = {
@@ -64,32 +64,15 @@ function Headline({ text }: { text: string }) {
   )
 }
 
-export default function Hero() {
-  const [slides, setSlides] = useState<Slide[]>([])
-  const [loading, setLoading] = useState(true)
+// Slides come from the server with the page (see app/page.tsx); the built-in ones show when none are saved
+export default function Hero({ slides: saved }: { slides?: Slide[] | null }) {
+  const slides = useMemo(
+    () => (saved?.length ? [...saved].sort((a, b) => (a.order || 0) - (b.order || 0)) : DEFAULT_SLIDES),
+    [saved]
+  )
   const [index, setIndex] = useState(0)
   const [paused, setPaused] = useState(false)
   const touchX = useRef<number | null>(null)
-
-  useEffect(() => {
-    const fetchSlides = async () => {
-      try {
-        const response = await fetch('/api/hero')
-        const data = await response.json()
-        if (data.success && data.slides && data.slides.length > 0) {
-          setSlides([...data.slides].sort((a, b) => (a.order || 0) - (b.order || 0)))
-        } else {
-          setSlides(DEFAULT_SLIDES)
-        }
-      } catch (error) {
-        console.error('Failed to fetch hero slides:', error)
-        setSlides(DEFAULT_SLIDES)
-      } finally {
-        setLoading(false)
-      }
-    }
-    fetchSlides()
-  }, [])
 
   const count = slides.length
   const go = useCallback((i: number) => setIndex(((i % count) + count) % count), [count])
@@ -103,22 +86,6 @@ export default function Hero() {
     }, SLIDE_MS)
     return () => clearInterval(t)
   }, [count, paused])
-
-  if (loading) {
-    return (
-      <section className="bg-kc-cream" aria-busy="true">
-        <div className="mx-auto grid min-h-[560px] max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-2 lg:px-8">
-          <div className="space-y-5">
-            <div className="h-4 w-48 animate-pulse rounded-full bg-kc-sand" />
-            <div className="h-12 w-full animate-pulse rounded-xl bg-kc-sand" />
-            <div className="h-12 w-3/4 animate-pulse rounded-xl bg-kc-sand" />
-            <div className="h-5 w-2/3 animate-pulse rounded-full bg-kc-sand" />
-          </div>
-          <div className="hidden aspect-[4/3] animate-pulse rounded-[2rem] bg-kc-sand lg:block" />
-        </div>
-      </section>
-    )
-  }
 
   const s = slides[index] || slides[0]
   if (!s) return null

@@ -1,18 +1,18 @@
 import { withAudit } from "@/app/server/lib/audit";
 import type { NextRequest } from "next/server";
 import {
-  getHomeAbout,
   updateHomeAbout,
   addParagraph,
   updateParagraph,
   deleteParagraph,
 } from "../../server/controllers/homeAboutController";
 import { requireAccess } from "@/app/server/lib/requireAccess";
+import { getCachedHomeAbout, revalidatesSiteContent } from "@/app/server/lib/siteContent";
 
-// GET HomeAbout content
+// GET HomeAbout content (from the cache; edits below clear it)
 export async function GET() {
   try {
-    const homeAbout = await getHomeAbout();
+    const homeAbout = await getCachedHomeAbout();
     return Response.json({ success: true, data: homeAbout });
   } catch (error) {
     return Response.json(
@@ -56,4 +56,4 @@ async function putHandler(req: NextRequest) {
   }
 }
 
-export const PUT = withAudit(putHandler);
+export const PUT = withAudit(revalidatesSiteContent(putHandler));

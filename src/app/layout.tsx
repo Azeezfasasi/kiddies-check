@@ -7,6 +7,7 @@ import PWAInstallPrompt from '@/components/PWAInstallPrompt'
 import { AuthProvider } from "@/context/AuthContext";
 import { Toaster } from 'react-hot-toast';
 import JsonLd from './json-ld'
+import { getCachedActiveSliderMessages } from '@/app/server/controllers/sliderMessageController'
 
 const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://kiddiescheck.org';
 
@@ -67,7 +68,13 @@ export function generateViewport() {
   };
 }
 
-export default function RootLayout({ children }) {
+export default async function RootLayout({ children }) {
+  // The announcement bar's messages, from the server cache (cleared when an admin edits them), so
+  // visitors' browsers don't call /api/slider-message on every page
+  const sliderMessages = await getCachedActiveSliderMessages().catch((error) => {
+    console.error('Slider messages error:', error)
+    return []
+  })
   return (
     <html lang="en">
       <head>
@@ -94,7 +101,7 @@ export default function RootLayout({ children }) {
         <PWARegister />
         <PWAInstallPrompt />
         <AuthProvider>
-          <SliderMassage />
+          <SliderMassage messages={sliderMessages} />
           <div className="site-main-header sticky top-0 z-50">
             <MainHeader />
           </div>

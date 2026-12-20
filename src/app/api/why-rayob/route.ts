@@ -1,7 +1,6 @@
 import { withAudit } from "@/app/server/lib/audit";
 import type { NextRequest } from "next/server";
 import {
-  getWhyRayobContent,
   updateWhyRayobHeading,
   createReason,
   updateReason,
@@ -10,11 +9,12 @@ import {
   updateCTAContent,
 } from "../../server/controllers/whyRayobController";
 import { requireAccess } from "@/app/server/lib/requireAccess";
+import { getCachedWhyRayob, revalidatesSiteContent } from "@/app/server/lib/siteContent";
 
-// GET all content
+// GET all content (from the cache; edits below clear it)
 export async function GET() {
   try {
-    const content = await getWhyRayobContent();
+    const content = await getCachedWhyRayob();
     return Response.json({ success: true, data: content });
   } catch (error) {
     console.error('Error in why-rayob GET:', error);
@@ -121,6 +121,6 @@ async function deleteHandler(req: NextRequest) {
   }
 }
 
-export const POST = withAudit(postHandler);
-export const PUT = withAudit(putHandler);
-export const DELETE = withAudit(deleteHandler);
+export const POST = withAudit(revalidatesSiteContent(postHandler));
+export const PUT = withAudit(revalidatesSiteContent(putHandler));
+export const DELETE = withAudit(revalidatesSiteContent(deleteHandler));

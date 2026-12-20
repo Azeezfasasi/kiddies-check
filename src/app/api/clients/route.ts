@@ -1,17 +1,21 @@
 import { withAudit } from "@/app/server/lib/audit";
 import { type NextRequest, NextResponse } from 'next/server';
 import {
-  getClients,
   createClient,
   updateClient,
   deleteClient,
   reorderClients,
 } from '@/app/server/controllers/clientController';
 import { requireAccess } from "@/app/server/lib/requireAccess";
+import { getCachedClients, revalidatesSiteContent } from "@/app/server/lib/siteContent";
 
+// From the cache; edits below clear it
 export async function GET() {
-  const result = await getClients();
-  return NextResponse.json(result);
+  try {
+    return NextResponse.json({ success: true, clients: await getCachedClients() });
+  } catch (error) {
+    return NextResponse.json({ success: false, error: error.message });
+  }
 }
 
 async function postHandler(request: NextRequest) {
@@ -81,6 +85,6 @@ async function deleteHandler(request: NextRequest) {
   }
 }
 
-export const POST = withAudit(postHandler);
-export const PUT = withAudit(putHandler);
-export const DELETE = withAudit(deleteHandler);
+export const POST = withAudit(revalidatesSiteContent(postHandler));
+export const PUT = withAudit(revalidatesSiteContent(putHandler));
+export const DELETE = withAudit(revalidatesSiteContent(deleteHandler));

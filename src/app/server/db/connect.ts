@@ -32,10 +32,10 @@ export const connectDB = async () => {
 
   // Create new connection with pooling
   cached.promise = mongoose.connect(MONGODB_URI, {
-    // Connection pooling
+    // Connection pooling. Connections open as requests need them and then stay open while the
+    // instance lives: each new one costs a TLS handshake, so the pool no longer keeps a minimum of 2
+    // nor closes idle ones after 45 seconds (which made it reopen them, over and over, to keep 2).
     maxPoolSize: 10, // Maximum connections in the pool
-    minPoolSize: 2, // Minimum connections to maintain
-    maxIdleTimeMS: 45000, // Close idle connections after 45 seconds
     retryWrites: true,
     retryReads: true,
     // Timeouts

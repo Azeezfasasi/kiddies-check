@@ -1,30 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Image from "next/image";
 
-export default function ClientsLogoSlider() {
-  const [partners, setPartners] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const fetchClients = async () => {
-      try {
-        const response = await fetch('/api/clients');
-        const data = await response.json();
-        if (data.success && data.clients) {
-          setPartners([...data.clients].sort((a, b) => (a.order || 0) - (b.order || 0)));
-        }
-      } catch (error) {
-        console.error('Failed to fetch clients:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchClients();
-  }, []);
-
-  if (loading || partners.length === 0) return null;
+// Partners come from the server with the page (see app/page.tsx)
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- saved CMS content, shape set by the admin editor
+export default function ClientsLogoSlider({ clients }: { clients?: any[] | null }) {
+  const partners = [...(clients || [])].sort((a, b) => (a.order || 0) - (b.order || 0));
+  if (partners.length === 0) return null;
 
   // The list is rendered twice and slid by half its width, so the loop is seamless
   const loop = [...partners, ...partners];
