@@ -141,7 +141,7 @@ async function postHandler(request: NextRequest) {
     const schoolMember = await SchoolMember.findOne({
       invitationToken,
       school: schoolId,
-    }).populate('school').populate<{ user: UserDocument | null }>('user');
+    }).populate('school').populate<{ user: UserDocument | null }>({ path: 'user', select: '+avatar' });
 
     if (!schoolMember) {
       const problem = await explainMissingInvitation(schoolId, email);
@@ -158,7 +158,7 @@ async function postHandler(request: NextRequest) {
     // Get or update the user
     let user: UserDocument | null = schoolMember.user;
     if (user && typeof user === 'string') {
-      user = await User.findById(user);
+      user = (await User.findById(user).select('+avatar')) as UserDocument | null;
     }
 
     const invitedEmail = user?.email;

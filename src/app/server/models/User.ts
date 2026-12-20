@@ -36,9 +36,13 @@ const userSchema = new mongoose.Schema(
       type: String,
       trim: true,
     },
+    // A picture URL (Cloudinary). Left out of queries unless asked for ("+avatar" or naming it in a
+    // field list): auth loads the user on nearly every request, and older avatars were stored here as
+    // large base64 images (see scripts/migrate-base64-images.mjs).
     avatar: {
       type: String,
       default: null,
+      select: false,
     },
     company: {
       type: String,

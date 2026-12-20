@@ -1,61 +1,23 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { useParams } from 'next/navigation';
 import axios from 'axios';
 import { useAuth } from '@/context/AuthContext';
 import Link from 'next/link';
 
-export default function BlogDetailClient({ slug }) {
-  const params = useParams();
-  const actualSlug = slug || params?.slug;
+// The post comes from the server with the page (see page.tsx); null when no post has this slug
+export default function BlogDetailClient({ initialBlog }) {
   const { user } = useAuth();
-  const [blog, setBlog] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [blog, setBlog] = useState(initialBlog);
   const [isLiked, setIsLiked] = useState(false);
   const [commentText, setCommentText] = useState('');
   const [submittingComment, setSubmittingComment] = useState(false);
 
-  // Fetch blog details
+  // Whether the signed-in reader already liked it
   useEffect(() => {
-    const fetchBlog = async () => {
-      try {
-        setLoading(true);
-        const response = await axios.get(`/api/blog`);
-        
-        // Normalize slug for comparison
-        const normalizedSlug = decodeURIComponent(actualSlug).toLowerCase().trim();
-        
-        // Find blog by slug with case-insensitive matching
-        const foundBlog = response.data.find(b => 
-          b.urlSlug && b.urlSlug.toLowerCase().trim() === normalizedSlug
-        );
-        
-        if (!foundBlog) {
-          console.warn('Blog not found. Slug:', normalizedSlug);
-          setError('Blog not found');
-          return;
-        }
-        
-        setBlog(foundBlog);
-        
-        // Check if user already liked
-        if (user && foundBlog.likedBy?.includes(user._id)) {
-          setIsLiked(true);
-        }
-      } catch (err) {
-        console.error('Failed to fetch blog:', err);
-        setError('Failed to load blog post');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    if (actualSlug) {
-      fetchBlog();
-    }
-  }, [actualSlug, user]);
+    setIsLiked(!!(user && blog?.likedBy?.includes(user._id)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the reader or post changes
+  }, [user, blog?._id]);
 
   // Handle like/unlike
   const handleLike = async () => {
@@ -145,18 +107,10 @@ export default function BlogDetailClient({ slug }) {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500"></div>
-      </div>
-    );
-  }
-
-  if (error || !blog) {
+  if (!blog) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center">
-        <p className="text-red-600 text-lg mb-4">{error || 'Blog not found'}</p>
+        <p className="text-red-600 text-lg mb-4">Blog not found</p>
         <Link href="/blog" className="text-blue-500 hover:text-blue-700">
           Back to blogs
         </Link>

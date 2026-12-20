@@ -1,4 +1,5 @@
 import { withAudit } from "@/app/server/lib/audit";
+import { GALLERY_TAG, revalidatesPublic } from "@/app/server/lib/siteContent";
 import type { NextRequest } from "next/server";
 import { connectDB } from '@/app/server/db/connect';
 import {
@@ -147,5 +148,5 @@ async function deleteHandler(req: NextRequest, { params }: { params: Promise<{ i
   }
 }
 
-export const PUT = withAudit(putHandler);
-export const DELETE = withAudit(deleteHandler);
+export const PUT = withAudit(revalidatesPublic(GALLERY_TAG)(putHandler));
+export const DELETE = withAudit(revalidatesPublic(GALLERY_TAG)(deleteHandler));

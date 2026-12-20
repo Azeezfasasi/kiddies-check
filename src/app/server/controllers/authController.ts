@@ -14,6 +14,7 @@ import {
 import LoginLog from "../models/LoginLog";
 import { connectDB } from "../db/connect";
 import { sendOtpEmail } from "../utils/emailService";
+import { storedImageUrl } from "@/app/server/lib/imageStorage";
 import emailTemplates from "../templates/emailTemplates";
 import { subscribeToNewsletter } from "./newsletterController";
 import { ALL_ROLES, can, hasAllSchoolAccess, isPlatformRole } from "@/utils/roles";
@@ -327,7 +328,7 @@ export const login = async (req) => {
     }
 
     // Find user and include password
-    const user = await User.findByEmail(email).select("+password").populate("schoolId");
+    const user = await User.findByEmail(email).select("+password +avatar").populate("schoolId");
 
     if (!user) {
       // Log failed login attempt
@@ -872,7 +873,7 @@ export const resetPassword = async (req) => {
     const user = await User.findOne({
       passwordResetToken: hashedToken,
       passwordResetExpires: { $gt: Date.now() },
-    });
+    }).select("+avatar");
 
     if (!user) {
       return NextResponse.json(
@@ -984,13 +985,14 @@ export const updatePassword = async (req) => {
 
 // 7. GET USER PROFILE - Fetch authenticated user data
 // `loaded`: the user the auth middleware already fetched (same query), to skip a second lookup
-export const getUserProfile = async (req, loaded = null) => {
+export const getUserProfile = async (req) => {
   try {
     await connectDB();
 
     const userId = req.user?.id;
 
-    const user = loaded && String(loaded._id) === String(userId) ? loaded : await User.findById(userId);
+    // The user loaded for auth leaves the avatar out, and this response includes it, so load it here
+    const user = await User.findById(userId).select("+avatar");
 
     if (!user) {
       return NextResponse.json(
@@ -1042,7 +1044,7 @@ export const updateUserProfile = async (req) => {
       schoolLogo
     } = body;
 
-    const user = await User.findById(userId);
+    const user = await User.findById(userId).select("+avatar");
 
     if (!user) {
       return NextResponse.json(
@@ -1058,7 +1060,8 @@ export const updateUserProfile = async (req) => {
     if (company) user.company = company;
     if (department) user.department = department;
     if (position) user.position = position;
-    if (avatar) user.avatar = avatar;
+    // Saved as a Cloudinary URL; a picture sent as a data URL (older app versions) is uploaded first
+    if (avatar) user.avatar = await storedImageUrl(avatar, "kiddies-check/avatars");
     
     // Update school-related fields (for school-leaders)
     if (school) user.schoolName = school;
@@ -1124,6 +1127,7 @@ export const getAllUsers = async (req) => {
     const skip = (page - 1) * limit;
 
     const users = await User.find(filter)
+      .select("+avatar")
       .skip(skip)
       .limit(limit)
       .sort({ createdAt: -1 });
@@ -1158,7 +1162,7 @@ export const getUserById = async (req, userId) => {
   try {
     await connectDB();
 
-    const user = await User.findById(userId);
+    const user = await User.findById(userId).select("+avatar");
 
     if (!user) {
       return NextResponse.json(
@@ -1199,11 +1203,12 @@ export const updateUserById = async (req, userId) => {
     // Prevent updating sensitive fields through this endpoint
     delete updates.password;
     delete updates.email;
+    if (updates.avatar) updates.avatar = await storedImageUrl(updates.avatar, "kiddies-check/avatars");
 
     const user = await User.findByIdAndUpdate(userId, updates, {
       new: true,
       runValidators: true,
-    });
+    }).select("+avatar");
 
     if (!user) {
       return NextResponse.json(
@@ -1260,7 +1265,7 @@ export const changeUserRole = async (req, userId) => {
       );
     }
 
-    const user = await User.findById(userId);
+    const user = await User.findById(userId).select("+avatar");
 
     if (!user) {
       return NextResponse.json(
@@ -1321,7 +1326,7 @@ export const toggleUserStatus = async (req, userId) => {
       isActive = undefined;
     }
 
-    const user = await User.findById(userId);
+    const user = await User.findById(userId).select("+avatar");
 
     if (!user) {
       return NextResponse.json(
@@ -1520,6 +1525,7 @@ export const getDeletedUsers = async (req) => {
     const skip = (page - 1) * limit;
 
     const users = await User.find(filter)
+      .select("+avatar")
       .skip(skip)
       .limit(limit)
       .sort({ updatedAt: -1 });
@@ -1588,7 +1594,7 @@ export const reactivateUser = async (req, userId) => {
 
     const adminId = req.user?.id;
 
-    const user = await User.findById(userId);
+    const user = await User.findById(userId).select("+avatar");
 
     if (!user) {
       return NextResponse.json(

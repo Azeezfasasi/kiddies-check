@@ -145,12 +145,12 @@ export default function ProfileManagement() {
     reader.readAsDataURL(file);
   };
 
-  // Upload school logo to Cloudinary via API
-  const uploadSchoolLogoToCloudinary = async (file) => {
+  // Upload a picture to Cloudinary via API; returns its URL
+  const uploadImageToCloudinary = async (file, folder = 'kiddies-check/school-logos') => {
     try {
       const formData = new FormData();
       formData.append('file', file);
-      formData.append('folder', 'kiddies-check/school-logos');
+      formData.append('folder', folder);
 
       const response = await fetch('/api/upload', {
         method: 'POST',
@@ -159,7 +159,7 @@ export default function ProfileManagement() {
 
       if (!response.ok) {
         const errorData = await response.json();
-        throw new Error(errorData.error || 'Failed to upload school logo');
+        throw new Error(errorData.error || 'Failed to upload the picture');
       }
 
       const data = await response.json();
@@ -170,20 +170,11 @@ export default function ProfileManagement() {
 
       return data.url;
     } catch (error) {
-      console.error('School logo upload error:', error);
-      throw new Error(error instanceof Error ? error.message : 'Failed to upload school logo');
+      console.error('Picture upload error:', error);
+      throw new Error(error instanceof Error ? error.message : 'Failed to upload the picture');
     }
   };
 
-  // Convert image to Base64
-  const convertImageToBase64 = (file) => {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onloadend = () => resolve(reader.result);
-      reader.onerror = reject;
-      reader.readAsDataURL(file);
-    });
-  };
 
   // Submit profile update
   const handleProfileSubmit = async (e) => {
@@ -207,10 +198,15 @@ export default function ProfileManagement() {
     try {
       const updateData = { ...profileForm };
 
-      // Convert and include avatar if changed
+      // A new profile picture goes to Cloudinary; only its URL is saved on the account
       if (imageFile) {
-        const base64Avatar = (await convertImageToBase64(imageFile)) as string;
-        updateData.avatar = base64Avatar;
+        try {
+          updateData.avatar = await uploadImageToCloudinary(imageFile, 'kiddies-check/avatars');
+        } catch (error) {
+          setProfileError('Failed to upload profile picture: ' + (error instanceof Error ? error.message : 'Unknown error'));
+          setProfileLoading(false);
+          return;
+        }
       }
 
       // Upload school logo to Cloudinary if changed
@@ -219,7 +215,7 @@ export default function ProfileManagement() {
         setProfileError('');
         console.log('Starting school logo upload...');
         try {
-          const logoUrl = await uploadSchoolLogoToCloudinary(schoolLogoFile);
+          const logoUrl = await uploadImageToCloudinary(schoolLogoFile);
           console.log('School logo uploaded successfully:', logoUrl);
           updateData.schoolLogo = logoUrl;
           setSchoolLogoFile(null);

@@ -1,23 +1,23 @@
 import React from 'react';
 import BlogDetailClient from './blog-detail-client';
+import { getCachedBlogs } from '@/app/server/lib/siteContent';
 
 const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://kiddiescheck.org';
+
+// Served as a static page, rebuilt at most hourly; edits and comments refresh it straight away
+export const revalidate = 3600;
+
+// The post with this slug (case-insensitive), from the cached list of posts
+async function findBlog(slug) {
+  const blogs = await getCachedBlogs();
+  const normalizedSlug = decodeURIComponent(slug).toLowerCase().trim();
+  return blogs.find(b => b.urlSlug && b.urlSlug.toLowerCase().trim() === normalizedSlug) || null;
+}
 
 // Server-side metadata generation for dynamic routes
 export async function generateMetadata({ params }) {
   try {
-    const response = await fetch(`${baseUrl}/api/blog`, {
-      next: { revalidate: 3600 }, // Revalidate every hour
-    });
-    
-    if (!response.ok) throw new Error('Failed to fetch blogs');
-    
-    const blogs = await response.json();
-    const normalizedSlug = decodeURIComponent(params.slug).toLowerCase().trim();
-    
-    const blog = blogs.find(b => 
-      b.urlSlug && b.urlSlug.toLowerCase().trim() === normalizedSlug
-    );
+    const blog = await findBlog((await params).slug);
     
     if (!blog) {
       return {
@@ -77,13 +77,7 @@ export async function generateMetadata({ params }) {
 // Generate static paths for dynamic routes (for better performance)
 export async function generateStaticParams() {
   try {
-    const response = await fetch(`${baseUrl}/api/blog`, {
-      next: { revalidate: 3600 },
-    });
-    
-    if (!response.ok) return [];
-    
-    const blogs = await response.json();
+    const blogs = await getCachedBlogs();
     return blogs.map((blog) => ({
       slug: blog.urlSlug,
     }));
@@ -93,6 +87,10 @@ export async function generateStaticParams() {
   }
 }
 
-export default function BlogDetailPage({ params }) {
-  return <BlogDetailClient slug={params.slug} />;
+export default async function BlogDetailPage({ params }) {
+  const blog = await findBlog((await params).slug).catch((error) => {
+    console.error('Blog post error:', error);
+    return null;
+  });
+  return <BlogDetailClient initialBlog={blog} />;
 }

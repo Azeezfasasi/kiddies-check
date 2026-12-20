@@ -144,7 +144,7 @@ async function postHandler(req: NextRequest) {
     }
 
     await newStudent.populate("class", "name level section");
-    await newStudent.populate("parent", "firstName lastName email phone avatar");
+    await newStudent.populate("parent", "firstName lastName email phone");
 
     // Prepare response message
     const wasEnrollmentAutoAssigned = enrollmentNo && enrollmentNo !== generatedEnrollmentNo;
@@ -210,7 +210,8 @@ export async function GET(req: NextRequest) {
 
     const students = await Student.find(query)
       .populate("class", "name level section")
-      .populate("parent", "firstName lastName email phone avatar")
+      // No parent avatar: no page shows it from this list, and one picture per row made it slow
+      .populate("parent", "firstName lastName email phone")
       .sort({ firstName: 1, lastName: 1 })
       .lean(); // plain objects: same JSON, far less CPU than full documents
 

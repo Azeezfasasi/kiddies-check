@@ -5,10 +5,19 @@ import Image from 'next/image';
 import { Search, ChevronDown, Grid3x3, List, Heart, Eye, MapPin, Building2, Tag } from 'lucide-react';
 import Link from 'next/link';
 
-export default function Gallery() {
-  const [galleries, setGalleries] = useState([]);
-  const [filteredGalleries, setFilteredGalleries] = useState([]);
-  const [loading, setLoading] = useState(true);
+// Active galleries come from the server with the page (see app/gallery/page.tsx), featured ones first
+function sortForDisplay(list) {
+  return list
+    .filter(g => g.status === 'active')
+    .sort((a, b) => {
+      if (a.featured === b.featured) return 0;
+      return a.featured ? -1 : 1;
+    });
+}
+
+export default function Gallery({ initialGalleries = [] }) {
+  const [galleries] = useState(() => sortForDisplay(initialGalleries));
+  const [filteredGalleries, setFilteredGalleries] = useState(galleries);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [viewMode, setViewMode] = useState('grid');
@@ -21,41 +30,6 @@ export default function Gallery() {
     { value: 'infrastructure', label: 'Infrastructure' },
     { value: 'technology', label: 'Technology' },
   ];
-
-  useEffect(() => {
-    fetchGalleries();
-  }, []);
-
-  const fetchGalleries = async () => {
-    try {
-      setLoading(true);
-      const response = await fetch('/api/gallery?status=active&limit=100');
-      if (!response.ok) throw new Error('Failed to fetch galleries');
-      
-      const data = await response.json();
-      console.log('API Response:', data);
-      
-      // Get galleries from the correct response structure
-      const galleryList = data.galleries || data.data || [];
-      
-      // Filter only active galleries and sort featured to top
-      const activeGalleries = galleryList.filter(g => g.status === 'active');
-      const sortedGalleries = activeGalleries.sort((a, b) => {
-        if (a.featured === b.featured) return 0;
-        return a.featured ? -1 : 1;
-      });
-      
-      console.log('Fetched galleries:', sortedGalleries);
-      setGalleries(sortedGalleries);
-      setFilteredGalleries(sortedGalleries);
-    } catch (error) {
-      console.error('Failed to fetch galleries:', error);
-      setGalleries([]);
-      setFilteredGalleries([]);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   useEffect(() => {
     let filtered = galleries;
@@ -91,19 +65,6 @@ export default function Gallery() {
       return newSet;
     });
   };
-
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center">
-        <div className="text-center">
-          <div className="inline-block">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-900"></div>
-          </div>
-          <p className="mt-4 text-gray-600">Loading galleries...</p>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 py-8 sm:py-12 lg:py-16">
