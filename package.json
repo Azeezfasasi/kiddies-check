@@ -9,7 +9,8 @@
     "prebuild": "node scripts/generate-swagger.mjs",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "node --test --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \"tests/**/*.test.mjs\""
   },
   "dependencies": {
     "@ai-sdk/google": "^3.0.55",

@@ -4,6 +4,16 @@ import School from "@/app/server/models/School";
 import SchoolMember from "@/app/server/models/SchoolMember";
 import Student from "@/app/server/models/Student";
 import { can, hasAllSchoolAccess, roleLabel, type Feature } from "@/utils/roles";
+import { NameRegistry } from "@/app/server/ai/teaching/performanceMath";
+import type { TeachingOption } from "@/app/server/ai/teaching/accessRules";
+
+/** What a data-based answer was drawn from, shown under it ("Based on 6 assessments, last updated..."). */
+export interface DataBasis {
+  className: string;
+  subjectName: string;
+  assessments: number;
+  lastUpdated: string | null;
+}
 
 /**
  * What the signed-in user may see through the AI assistant. Every tool reads
@@ -24,6 +34,16 @@ export interface AiScope {
   /** Parents only: their own children. */
   childIds: string[];
   canRead: (feature: Feature) => boolean;
+  /** This request's stand-in labels for student names sent to the AI provider. */
+  names: NameRegistry;
+  /** Classes and subjects the user may ask the teaching assistant about (loaded on first use). */
+  teachingOptions?: Promise<TeachingOption[]>;
+  /** Class, subject and topic chosen in the chat's selectors, already checked against the user's access. */
+  selected?: { classId?: string; className?: string; subjectId?: string; subjectName?: string; topic?: string };
+  /** Everything the user has typed in this conversation (to check a class or subject was really named). */
+  userText?: string;
+  /** Filled by get_class_performance: what this reply's figures came from. */
+  dataBasis: DataBasis[];
 }
 
 // Read access for the original roles (the platform roles use the shared
@@ -85,6 +105,8 @@ export async function buildAiScope(user: UserDocument, activeSchoolId?: string |
     activeSchool,
     childIds,
     canRead,
+    names: new NameRegistry(),
+    dataBasis: [],
   };
 }
 
