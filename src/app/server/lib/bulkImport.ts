@@ -10,6 +10,8 @@ import { refreshTrend } from "@/app/server/lib/assessmentTrends";
 import { linkImportedStudents } from "@/app/server/lib/parentLinking";
 import { getSchoolScoring } from "@/app/server/lib/schoolScoring";
 import { gradeFromPercent } from "@/utils/assessmentScoring";
+import { findOrCreateTopic, topicByName } from "@/app/server/lib/topics";
+import { splitTopicNames } from "@/utils/topics";
 import {
   ASSESSMENT_TYPES,
   CLASS_LEVELS,
@@ -270,6 +272,8 @@ export interface ScoreSheet {
   maxScore: number;
   /** Subject column headers, in sheet order. */
   subjects: string[];
+  /** Optional topics for each subject column (same order), from the sheet's "Topic" row. Older files have none. */
+  topics?: string[];
   rows: { row: number; enrollmentNo: string; studentName: string; scores: string[] }[];
 }
 
@@ -294,6 +298,26 @@ export async function importAssessments(ctx: BulkContext, sheet: ScoreSheet): Pr
   const unknown = sheet.subjects.filter((h, i) => h && !columnSubjects[i]);
   if (unknown.length) return fail(`These columns don't match a subject at your school: ${unknown.join(", ")}`);
   if (!sheet.subjects.length) return fail("The sheet has no subject columns");
+
+  // Topics from the optional "Topic" row: existing ones are used, new names are added to the subject's list
+  const notes: string[] = [];
+  const columnTopics: Types.ObjectId[][] = [];
+  for (let i = 0; i < sheet.subjects.length; i++) {
+    const names = splitTopicNames(sheet.topics?.[i]);
+    const ids: Types.ObjectId[] = [];
+    for (const name of names) {
+      const found = await topicByName(schoolId, columnSubjects[i]!, name);
+      if (found?.archived && !found.mergedInto) return fail(`Topic row, ${sheet.subjects[i]}: "${found.name}" was archived by your school leader. Remove it or choose another topic.`);
+      if (found) {
+        const { topic } = await findOrCreateTopic({ schoolId, subjectId: columnSubjects[i]!, name: found.name });
+        ids.push(topic._id);
+        continue;
+      }
+      notes.push(`New topic for ${sheet.subjects[i]}: ${name}`);
+      if (!ctx.dryRun) ids.push((await findOrCreateTopic({ schoolId, subjectId: columnSubjects[i]!, name, userId })).topic._id);
+    }
+    columnTopics[i] = ids;
+  }
 
   const students = await Student.find({ school: schoolId, isActive: { $ne: false } }).select("_id firstName lastName enrollmentNo class").lean();
   const byEnrolment = new Map(students.map((s) => [String(s.enrollmentNo || "").toUpperCase(), s]));
@@ -359,6 +383,8 @@ export async function importAssessments(ctx: BulkContext, sheet: ScoreSheet): Pr
         gradeLevel: gradeFromPercent((score / maxScore) * 100, gradeScale),
         assessmentType: type.toLowerCase(),
         teacher: userId,
+        updatedBy: userId,
+        ...(columnTopics[i]?.length ? { topics: columnTopics[i] } : {}),
       });
     }
     if (skippedHere) skipped.push({ row: r.row, message: `${skippedHere} score${skippedHere === 1 ? "" : "s"} for ${student.firstName} ${student.lastName} already recorded for this ${type.toLowerCase()} on this date` });
@@ -374,5 +400,5 @@ export async function importAssessments(ctx: BulkContext, sheet: ScoreSheet): Pr
       );
     }
   }
-  return result(ctx, docs.length, ctx.dryRun ? 0 : docs.length, skipped, errors);
+  return { ...result(ctx, docs.length, ctx.dryRun ? 0 : docs.length, skipped, errors), ...(notes.length ? { notes } : {}) };
 }

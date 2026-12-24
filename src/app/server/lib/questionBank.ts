@@ -6,6 +6,7 @@ import ExamQuestion from "@/app/server/models/ExamQuestion";
 import ExamAttempt from "@/app/server/models/ExamAttempt";
 import Exam from "@/app/server/models/Exam";
 import SchoolMember from "@/app/server/models/SchoolMember";
+import { registerTopicNames } from "@/app/server/lib/topics";
 
 /**
  * School question banks for CBT.
@@ -185,6 +186,10 @@ export async function syncExamToBank(exam: ExamLike, questions: SavedQuestion[],
       await ExamQuestion.updateOne({ _id: q._id }, { $set: { bankItem: itemId } }, { timestamps: false });
     }
   }
+  // The questions' topics join the school's shared topic list for this subject
+  await registerTopicNames(exam.school as never, exam.subject as never, questions.flatMap((q) => q.topics || []), (user?._id as never) ?? null).catch((e) =>
+    console.error("[Topic list sync error]", e)
+  );
   return { added };
 }
 

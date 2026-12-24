@@ -9,6 +9,8 @@ import { connectDB } from "@/utils/db";
 import { canUseAcademics } from "@/app/server/lib/schoolAccess";
 import { getSchoolScoring } from "@/app/server/lib/schoolScoring";
 import { cleanMaxScore, gradeFromPercent, percentOf } from "@/utils/assessmentScoring";
+import { checkRecordPlace } from "@/app/server/lib/assessmentInput";
+import { topicsForAssessment } from "@/app/server/lib/topics";
 
 // Recalculate trend after assessment creation/update/deletion
 async function calculateTrend(studentId, subjectId, schoolId) {
@@ -54,7 +56,7 @@ async function calculateTrend(studentId, subjectId, schoolId) {
 async function postHandler(req: NextRequest) {
   try {
     const userId = await verifiedUserId(req);
-    const { schoolId, studentId, subjectId, classId, week, year, date, score, maxScore, gradeLevel, remarks, assessmentType } =
+    const { schoolId, studentId, subjectId, classId, week, year, date, score, maxScore, gradeLevel, remarks, assessmentType, topicIds } =
       await req.json();
 
     if (!userId || !schoolId) {
@@ -70,6 +72,12 @@ async function postHandler(req: NextRequest) {
     }
     const locked = await featureGateFor(req, user, schoolId, "learning-data");
     if (locked) return locked;
+
+    // The student must be in this class, and the class and subject at this school
+    const place = await checkRecordPlace(schoolId, { studentId, classId, subjectId });
+    if ("error" in place) return Response.json({ error: place.error }, { status: 400 });
+    const topics = await topicsForAssessment(schoolId, subjectId, topicIds ?? []);
+    if ("error" in topics) return Response.json({ error: topics.error }, { status: 400 });
 
     // Check if assessment already exists for this week
     // const existing = await Assessment.findOne({
@@ -112,6 +120,8 @@ async function postHandler(req: NextRequest) {
       remarks,
       assessmentType: type,
       teacher: userId,
+      updatedBy: userId,
+      ...(topics.ids.length ? { topics: topics.ids } : {}),
     });
 
     // Calculate trend and update AssessmentTrend
@@ -147,7 +157,8 @@ async function postHandler(req: NextRequest) {
     const populatedAssessment = await Assessment.findById(newAssessment._id)
       .populate("student", "firstName lastName")
       .populate("subject", "name")
-      .populate("class", "name");
+      .populate("class", "name")
+      .populate("topics", "name");
 
     return Response.json(
       { message: "Assessment recorded successfully", assessment: populatedAssessment },
@@ -191,6 +202,7 @@ export async function GET(req: NextRequest) {
       .populate("student", "firstName lastName")
       .populate("subject", "name")
       .populate("class", "name")
+      .populate("topics", "name")
       .sort({ date: -1 });
 
     return Response.json({ assessments }, { status: 200 });

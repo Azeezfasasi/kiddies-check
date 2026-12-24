@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BookOpenCheck, ClipboardList, FileText, GraduationCap, Hand, Loader2, NotebookPen, PenLine, Sparkles, X } from "lucide-react";
+import { BookOpenCheck, ClipboardList, Info, FileText, GraduationCap, Hand, Loader2, NotebookPen, PenLine, Sparkles, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { btn, inputClass } from "@/components/dashboard-ui";
 import { ASSESSMENT_TYPES, DEFAULT_MAX_SCORES, gradeBandFor, percentOf, resolveGradeScale, resolveMaxScores, WAEC_SCALE, type GradeBand, type MaxScores } from "@/utils/assessmentScoring";
 import { isoWeek } from "@/utils/bulkImport";
+import TopicPicker, { type TopicChip } from "@/components/TopicPicker";
+import { useAuth } from "@/context/AuthContext";
 
 const today = () => new Date().toISOString().split("T")[0];
 
@@ -26,6 +28,7 @@ function gradeLook(pct: number) {
  */
 export default function AssessmentModal({ assessmentData, schoolId, userId, classes, students, subjects, onClose, onSave }) {
   const editing = !!assessmentData;
+  const { user } = useAuth();
   const [defaults, setDefaults] = useState<MaxScores>(DEFAULT_MAX_SCORES);
   const [scale, setScale] = useState<GradeBand[]>(WAEC_SCALE);
   const [form, setForm] = useState({
@@ -38,6 +41,9 @@ export default function AssessmentModal({ assessmentData, schoolId, userId, clas
     maxScore: assessmentData ? String(assessmentData.maxScore || 100) : String(DEFAULT_MAX_SCORES.classwork),
     remarks: assessmentData?.remarks || "",
   });
+  const [topics, setTopics] = useState<TopicChip[]>(
+    (assessmentData?.topics || []).filter((t) => t && t._id).map((t) => ({ _id: String(t._id), name: t.name || "Topic" }))
+  );
   // Once the teacher types a total, switching type doesn't overwrite it
   const [maxTouched, setMaxTouched] = useState(editing);
   const [saving, setSaving] = useState(false);
@@ -64,6 +70,15 @@ export default function AssessmentModal({ assessmentData, schoolId, userId, clas
       if (name === "classId") next.studentId = "";
       return next;
     });
+  // Topics belong to a subject, so a new subject starts with none
+  const setSubject = (value: string) => {
+    if (value !== form.subjectId) setTopics([]);
+    set("subjectId", value);
+  };
+  // Not blocking: a teacher who isn't the subject's teacher can still record, but is told how to fix it
+  const chosenSubject = subjects.find((s) => s._id === form.subjectId);
+  const subjectTeacherId = chosenSubject?.teacher?._id || chosenSubject?.teacher || "";
+  const notSubjectTeacher = user?.role === "teacher" && !!chosenSubject && String(subjectTeacherId) !== String(user?._id || userId);
 
   const score = Number(form.score);
   const max = Number(form.maxScore);
@@ -98,6 +113,7 @@ export default function AssessmentModal({ assessmentData, schoolId, userId, clas
           score,
           maxScore: max,
           remarks: form.remarks,
+          topicIds: topics.map((t) => t._id),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -172,7 +188,7 @@ export default function AssessmentModal({ assessmentData, schoolId, userId, clas
               <label htmlFor="as-subject" className={label}>
                 Subject
               </label>
-              <select id="as-subject" value={form.subjectId} onChange={(e) => set("subjectId", e.target.value)} className={inputClass} required>
+              <select id="as-subject" value={form.subjectId} onChange={(e) => setSubject(e.target.value)} className={inputClass} required>
                 <option value="">Choose a subject</option>
                 {subjects.map((s) => (
                   <option key={s._id} value={s._id}>
@@ -191,6 +207,17 @@ export default function AssessmentModal({ assessmentData, schoolId, userId, clas
               </p>
             </div>
           </div>
+
+          {notSubjectTeacher && (
+            <p className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900" role="note">
+              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              {subjectTeacherId
+                ? "You aren't set as this subject's teacher. You can still record; ask your school leader to update the subject's teacher if this should be you."
+                : "This subject has no teacher set yet. You can still record; ask your school leader to set you as its teacher."}
+            </p>
+          )}
+
+          <TopicPicker id="as-topics" schoolId={schoolId} subjectId={form.subjectId} classId={form.classId} value={topics} onChange={setTopics} disabled={saving} />
 
           <div>
             <p id="as-type-label" className={label}>

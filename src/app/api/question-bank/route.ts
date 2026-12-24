@@ -9,6 +9,7 @@ import QuestionBankItem from "@/app/server/models/QuestionBankItem";
 import { type ItemDoc, presentItems, readQuestion } from "@/app/server/lib/questionBankView";
 import { theoryGate } from "@/app/server/lib/examQuestionInput";
 import { ensureBankBackfilled, isDifficulty, QuestionBankError } from "@/app/server/lib/questionBank";
+import { registerTopicNames } from "@/app/server/lib/topics";
 
 const isId = (v: unknown): v is string => typeof v === "string" && mongoose.isValidObjectId(v);
 const fail = (error: unknown) => {
@@ -112,6 +113,7 @@ async function postHandler(req: NextRequest) {
       );
     }
     const created = await QuestionBankItem.create({ ...item, school: ctx.schoolId, createdBy: ctx.user._id, updatedBy: ctx.user._id });
+    await registerTopicNames(ctx.schoolId, created.subject, created.topics, ctx.user._id as never).catch((e) => console.error("[Topic list sync error]", e));
     const [shown] = await presentItems([created.toObject()], ctx.user);
     return NextResponse.json({ success: true, item: shown }, { status: 201 });
   } catch (error) {
