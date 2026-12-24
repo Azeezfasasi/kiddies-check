@@ -5,6 +5,27 @@ import { Building2, Check, ChevronDown, Search } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { cachedFetch } from '@/utils/clientCache';
 
+/**
+ * Makes a school the one selected in the header (admins and platform roles), exactly as picking it
+ * in the switcher does. Returns the school, or throws with the server's message.
+ */
+export async function switchHeaderSchool(schoolId) {
+  const response = await fetch('/api/school/switch', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ schoolId }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Failed to switch school');
+  const switchedSchool = data.data?.school || {};
+  localStorage.setItem('schoolId', schoolId);
+  // Pages read activeSchoolId before schoolId; an old value would override the header's choice
+  localStorage.removeItem('activeSchoolId');
+  localStorage.setItem('schoolName', switchedSchool.name || '');
+  localStorage.setItem('schoolLogo', switchedSchool.logo || switchedSchool.schoolLogo || '');
+  return switchedSchool;
+}
+
 export function SchoolSwitcher({ currentSchoolId, onSchoolSwitch, isAdmin = false }) {
   const [isOpen, setIsOpen] = useState(false);
   const [schools, setSchools] = useState([]);
@@ -101,34 +122,17 @@ export function SchoolSwitcher({ currentSchoolId, onSchoolSwitch, isAdmin = fals
 
   const handleSwitchSchool = async (schoolId) => {
     try {
-      const response = await fetch('/api/school/switch', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ schoolId }),
-      });
+      const switchedSchool = await switchHeaderSchool(schoolId);
+      setCurrentSchool(switchedSchool);
+      setIsOpen(false);
+      toast.success(`Switched to ${switchedSchool.name || 'the selected school'}`);
+      onSchoolSwitch?.(schoolId);
 
-      if (response.ok) {
-        const data = await response.json();
-        const switchedSchool = data.data?.school || {};
-        localStorage.setItem('schoolId', schoolId);
-        localStorage.setItem('schoolName', switchedSchool.name || '');
-        localStorage.setItem('schoolLogo', switchedSchool.logo || switchedSchool.schoolLogo || '');
-        setCurrentSchool(switchedSchool);
-        setIsOpen(false);
-        toast.success(`Switched to ${switchedSchool.name || 'the selected school'}`);
-        onSchoolSwitch?.(schoolId);
-        
-        // Reload page to update all data
-        window.location.reload();
-      } else {
-        const error = await response.json();
-        toast.error(error.error || 'Failed to switch school');
-      }
+      // Reload page to update all data
+      window.location.reload();
     } catch (err) {
       console.error('Error switching school:', err);
-      toast.error('Failed to switch school');
+      toast.error(err.message || 'Failed to switch school');
     }
   };
 

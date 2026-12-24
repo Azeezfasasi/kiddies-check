@@ -55,6 +55,8 @@ const schoolMemberSchema = new mongoose.Schema(
       ref: 'User',
     },
     invitedAt: Date,
+    // When an invitation email was last sent (invite or resend); older invitations only have invitedAt
+    lastInvitedAt: Date,
 
     // Acceptance
     acceptedAt: Date,

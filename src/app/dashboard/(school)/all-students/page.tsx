@@ -72,6 +72,8 @@ export default function AllStudentsPage() {
   const [schoolName, setSchoolName] = useState("");
   const [noSchool, setNoSchool] = useState(false);
   const [selectedClass, setSelectedClass] = useState("all");
+  // "none": students without a parent linked (the setup checklist links here with ?filter=no-parent)
+  const [parentFilter, setParentFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [page, setPage] = useState(1);
   const [modal, setModal] = useState<Modal>(null);
@@ -111,20 +113,30 @@ export default function AllStudentsPage() {
       return;
     }
     setActiveSchoolId(schoolId);
+    // Links from the setup checklist open the list already filtered
+    const filter = new URLSearchParams(window.location.search).get("filter");
+    if (filter === "no-class") setSelectedClass("none");
+    if (filter === "no-parent") setParentFilter("none");
     fetchData(schoolId);
   }, [router, fetchData]);
+
+  // A student whose class was deleted has no class, like one who never had one (same as the setup checklist)
+  const activeClassIds = useMemo(() => new Set(classes.map((c) => c._id)), [classes]);
+  const hasClass = useCallback((s: StudentRow) => !!s.class?._id && (classes.length === 0 || activeClassIds.has(s.class._id)), [classes.length, activeClassIds]);
+  const classLabel = (s: StudentRow) => (hasClass(s) ? s.class?.name : s.class?.name ? `No class (${s.class.name} was deleted)` : "");
 
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return students.filter((s) => {
-      if (selectedClass !== "all" && s.class?._id !== selectedClass) return false;
+      if (selectedClass === "none" ? hasClass(s) : selectedClass !== "all" && s.class?._id !== selectedClass) return false;
+      if (parentFilter === "none" && s.parent) return false;
       if (!q) return true;
       const age = calculateAge(s.dateOfBirth);
       return [fullName(s), s.enrollmentNo, schoolTypeLabel(s.schoolType), fullName(s.parent), age != null ? String(age) : ""]
         .filter(Boolean)
         .some((v) => v.toLowerCase().includes(q));
     });
-  }, [students, selectedClass, searchQuery]);
+  }, [students, selectedClass, parentFilter, searchQuery, hasClass]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
@@ -256,6 +268,7 @@ export default function AllStudentsPage() {
               className={`${inputClass} sm:w-56`}
             >
               <option value="all">All classes</option>
+              <option value="none">No class</option>
               {classes.map((cls) => (
                 <option key={cls._id} value={cls._id}>
                   {cls.name}
@@ -263,19 +276,32 @@ export default function AllStudentsPage() {
                 </option>
               ))}
             </select>
+            <select
+              aria-label="Filter by parent"
+              value={parentFilter}
+              onChange={(e) => {
+                setParentFilter(e.target.value);
+                setPage(1);
+              }}
+              className={`${inputClass} sm:w-52`}
+            >
+              <option value="all">All parents</option>
+              <option value="none">No parent linked</option>
+            </select>
           </div>
 
           {filtered.length === 0 ? (
             <EmptyState
               icon={Users}
               title="No students match"
-              text="Try a different search or class."
+              text="Try a different search, class or parent filter."
               action={
                 <button
                   type="button"
                   onClick={() => {
                     setSearchQuery("");
                     setSelectedClass("all");
+                    setParentFilter("all");
                   }}
                   className={btn.secondary}
                 >
@@ -314,10 +340,10 @@ export default function AllStudentsPage() {
                             </button>
                           </td>
                           <td className="px-5 py-3">
-                            {student.class?.name ? (
+                            {hasClass(student) ? (
                               <span className="rounded-full bg-kc-sky px-2.5 py-1 text-xs font-medium text-kc-navy">{student.class.name}</span>
                             ) : (
-                              <span className="text-sm text-slate-400">No class</span>
+                              <span className="text-sm text-slate-400">{classLabel(student) || "No class"}</span>
                             )}
                           </td>
                           <td className="max-w-[15rem] px-5 py-3">
@@ -351,7 +377,7 @@ export default function AllStudentsPage() {
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-semibold text-kc-ink">{fullName(student)}</p>
                         <p className="text-xs text-slate-500">
-                          {[student.class?.name || "No class", student.enrollmentNo].filter(Boolean).join(" · ")}
+                          {[classLabel(student) || "No class", student.enrollmentNo].filter(Boolean).join(" · ")}
                         </p>
                       </div>
                       <ActionMenu label={`More actions for ${fullName(student)}`} items={actionsFor(student)} />

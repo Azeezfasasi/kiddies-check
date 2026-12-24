@@ -15,9 +15,10 @@ const readStoredScope = () => {
 };
 
 /**
- * Shared school / session / term selection for the billing pages. The
- * choice is remembered so moving between Student Bills, Fee Setup and
- * Payment History keeps the same context.
+ * Shared school / session / term selection for the billing pages. The school is always the one
+ * selected in the header (for admins too), so billing never opens on a different school from
+ * the rest of the dashboard. The session and term are remembered so moving between Student
+ * Bills, Fee Setup and Payment History keeps the same context.
  */
 export default function useBillingScope() {
   const router = useRouter();
@@ -26,7 +27,6 @@ export default function useBillingScope() {
   const { user, loading: authLoading } = useAuth();
   const role = user?.role || "";
   const [token, setToken] = useState("");
-  const [schools, setSchools] = useState([]);
   const [schoolId, setSchoolId] = useState("");
   const [schoolName, setSchoolName] = useState("");
   const [calendarTerms, setCalendarTerms] = useState([]);
@@ -50,31 +50,18 @@ export default function useBillingScope() {
     const stored = readStoredScope();
     const headers = { Authorization: `Bearer ${t}` };
 
+    // The school selected in the header (admins switch it there), as on every other page
     const loadSchools = async () => {
-      if (role === "admin") {
-        const res = await fetch("/api/schools?pageSize=500", { headers });
-        const data = await res.json().catch(() => ({}));
-        const list = data.schools || [];
-        setSchools(list);
-        const initial = list.find((s) => s._id === stored.schoolId) || list[0];
-        if (initial) {
-          setSchoolId(initial._id);
-          setSchoolName(initial.name);
-        }
-      } else {
-        // School leaders and learning specialists are locked to their
-        // active school, matching grade promotion.
-        const ownId =
-          localStorage.getItem("activeSchoolId") ||
-          localStorage.getItem("schoolId") ||
-          ((user?.schoolId as { _id?: string } | undefined)?._id || user?.schoolId || "").toString();
-        if (!ownId) return;
-        setSchoolId(ownId);
-        setSchoolName(localStorage.getItem("schoolName") || "");
-        const res = await fetch(`/api/schools/${ownId}`, { headers });
-        const data = await res.json().catch(() => ({}));
-        if (data.success && data.school?.name) setSchoolName(data.school.name);
-      }
+      const ownId =
+        localStorage.getItem("activeSchoolId") ||
+        localStorage.getItem("schoolId") ||
+        (role === "admin" ? "" : ((user?.schoolId as { _id?: string } | undefined)?._id || user?.schoolId || "").toString());
+      if (!ownId) return;
+      setSchoolId(ownId);
+      setSchoolName(localStorage.getItem("schoolName") || "");
+      const res = await fetch(`/api/schools/${ownId}`, { headers });
+      const data = await res.json().catch(() => ({}));
+      if (data.success && data.school?.name) setSchoolName(data.school.name);
     };
 
     const loadCalendar = async () => {
@@ -117,11 +104,6 @@ export default function useBillingScope() {
     .map((t) => t.term)
     .sort((a, b) => ["first", "second", "third"].indexOf(a) - ["first", "second", "third"].indexOf(b));
 
-  const selectSchool = (id) => {
-    setSchoolId(id);
-    setSchoolName(schools.find((s) => s._id === id)?.name || "");
-  };
-
   const selectSession = (session) => {
     setAcademicSession(session);
     const available = calendarTerms.filter((t) => t.session === session).map((t) => t.term);
@@ -131,7 +113,6 @@ export default function useBillingScope() {
   return {
     token,
     role,
-    schools,
     schoolId,
     schoolName,
     sessions,
@@ -141,7 +122,6 @@ export default function useBillingScope() {
     term,
     initialised,
     ready: initialised && !!token && !!schoolId && !!academicSession && !!term,
-    selectSchool,
     selectSession,
     setTerm,
   };

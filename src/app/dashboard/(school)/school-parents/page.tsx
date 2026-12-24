@@ -62,6 +62,9 @@ export default function SchoolParentList() {
       return;
     }
     setSchoolId(stored);
+    // The setup checklist links here with ?status=invited
+    const status = new URLSearchParams(window.location.search).get('status');
+    if (status === 'invited' || status === 'no-children') setStatusFilter(status);
     fetchParents(stored);
   }, [fetchParents]);
 

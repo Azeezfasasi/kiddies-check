@@ -120,6 +120,8 @@ assessmentSchema.index({ school: 1, class: 1 });
 assessmentSchema.index({ school: 1, student: 1, subject: 1 });
 assessmentSchema.index({ school: 1, week: 1, year: 1 });
 assessmentSchema.index({ date: 1 });
+// School setup checklist: has the school recorded anything this term?
+assessmentSchema.index({ school: 1, date: 1 });
 // A class's scores in a subject over time (score sheets, topic results)
 assessmentSchema.index({ school: 1, class: 1, subject: 1, date: 1 });
 // One score per student per score sheet: a retried save can't add a second

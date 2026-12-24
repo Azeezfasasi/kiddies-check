@@ -6,7 +6,7 @@ import { Clock, Download, School, UserCheck, UserPlus, Users } from 'lucide-reac
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { withFeature } from '@/utils/roles';
 import type { Loose } from '@/types/loose';
-import { btn, EmptyState, LoadingBlock, PageHeader, SearchInput, StatTile } from '@/components/dashboard-ui';
+import { btn, EmptyState, inputClass, LoadingBlock, PageHeader, SearchInput, StatTile } from '@/components/dashboard-ui';
 
 const SCHOOL_ACCOUNT_ROLES = ['school-leader', 'learning-specialist', 'teacher', 'parent'];
 
@@ -44,11 +44,16 @@ export default function SchoolMembersPage() {
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
+  // 'invited': invitations not accepted yet (the setup checklist links here with ?status=invited&role=teacher)
+  const [statusFilter, setStatusFilter] = useState('all');
 
   useEffect(() => {
     // Admins who switched schools use activeSchoolId
     const stored = localStorage.getItem('activeSchoolId') || localStorage.getItem('schoolId');
     if (stored) setSchoolId(stored);
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('status') === 'invited') setStatusFilter('invited');
+    if (params.get('role')) setRoleFilter(params.get('role'));
     else {
       setNoSchool(true);
       setLoading(false);
@@ -94,13 +99,14 @@ export default function SchoolMembersPage() {
     const byRole: Record<string, Loose[]> = {};
     members
       .filter((m) => roleFilter === 'all' || roleOf(m) === roleFilter)
+      .filter((m) => statusFilter === 'all' || m.status === statusFilter)
       .filter((m) => !q || `${fullName(m.user)} ${m.user.email || ''}`.toLowerCase().includes(q))
       .forEach((m) => {
         (byRole[roleOf(m)] ||= []).push(m);
       });
     Object.values(byRole).forEach((list) => list.sort((a, b) => fullName(a.user).localeCompare(fullName(b.user))));
     return Object.entries(byRole).sort(([a], [b]) => roleOrder(a) - roleOrder(b));
-  }, [members, query, roleFilter]);
+  }, [members, query, roleFilter, statusFilter]);
 
   const exportMembers = () => {
     const rows = [['Name', 'Email', 'Role', 'Status', 'Joined', 'Last active']];
@@ -177,10 +183,15 @@ export default function SchoolMembersPage() {
                       </button>
                     ))}
                   </div>
+                  <select aria-label="Filter by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={`${inputClass} lg:w-52`}>
+                    <option value="all">Active and invited</option>
+                    <option value="invited">Invitation pending</option>
+                    <option value="active">Active</option>
+                  </select>
                 </div>
 
                 {groups.length === 0 ? (
-                  <EmptyState icon={Users} title="No members match" text="Try a different name, email or role." />
+                  <EmptyState icon={Users} title="No members match" text="Try a different name, email, role or status." />
                 ) : (
                   <div className="space-y-5">
                     {groups.map(([role, list]) => (

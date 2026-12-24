@@ -26,11 +26,14 @@ export default function ClassAssignment() {
   const [lastChanges, setLastChanges] = useState([]); // newest first: {classId, className, before, after}
   const [activityLogs, setActivityLogs] = useState([]);
   const [query, setQuery] = useState("");
+  // Only classes without a teacher (the setup checklist links here with ?filter=no-teacher)
+  const [onlyUnassigned, setOnlyUnassigned] = useState(false);
 
   useEffect(() => {
     const sid = localStorage.getItem("activeSchoolId") || localStorage.getItem("schoolId");
     setSchoolId(sid || "");
     if (!sid) setLoading(false);
+    if (new URLSearchParams(window.location.search).get("filter") === "no-teacher") setOnlyUnassigned(true);
   }, []);
 
   useEffect(() => {
@@ -83,8 +86,10 @@ export default function ClassAssignment() {
 
   const visibleClasses = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return q ? classes.filter((c) => `${c.name} ${c.section || ""} ${personName(c.classTeacher)}`.toLowerCase().includes(q)) : classes;
-  }, [classes, query]);
+    // A class assigned just now stays in view, so it doesn't vanish while you're working
+    const list = onlyUnassigned ? classes.filter((c) => !c.classTeacher || lastChanges.some((x) => x.classId === c._id)) : classes;
+    return q ? list.filter((c) => `${c.name} ${c.section || ""} ${personName(c.classTeacher)}`.toLowerCase().includes(q)) : list;
+  }, [classes, query, onlyUnassigned, lastChanges]);
 
   const assign = async (classId: string, teacherId: string | null, { quiet = false } = {}) => {
     setSaving((s) => ({ ...s, [classId]: true }));
@@ -162,9 +167,24 @@ export default function ClassAssignment() {
           <div className="min-w-0">
             <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
               <SearchInput value={query} onChange={setQuery} placeholder="Search classes or teachers" label="Search classes" />
-              {unassignedCount > 0 && <span className="whitespace-nowrap rounded-full bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-700">{unassignedCount} without a teacher</span>}
+              {(unassignedCount > 0 || onlyUnassigned) && (
+                <button
+                  type="button"
+                  onClick={() => setOnlyUnassigned((v) => !v)}
+                  aria-pressed={onlyUnassigned}
+                  className={`whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-kc-navy/30 ${onlyUnassigned ? "bg-amber-600 text-white" : "bg-amber-50 text-amber-700 hover:bg-amber-100"}`}
+                >
+                  {onlyUnassigned ? "Showing " : ""}
+                  {unassignedCount} without a teacher
+                </button>
+              )}
             </div>
 
+            {visibleClasses.length === 0 && (
+              <p className="rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-6 text-center text-sm text-slate-500">
+                {onlyUnassigned && !query ? "Every class has a class teacher." : "No classes match your search."}
+              </p>
+            )}
             <ul className="overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-sm">
               {visibleClasses.map((cls) => {
                 const value = pending[cls._id] ?? currentTeacherId(cls);

@@ -6,7 +6,7 @@ import { BookOpen, Clock, Edit2, FileSpreadsheet, Plus, School, Trash2, UserRoun
 import toast from "react-hot-toast";
 import SubjectModal from "@/app/components/SubjectModal";
 import { useAuth } from "@/context/AuthContext";
-import { btn, ConfirmDialog, EmptyState, LoadingBlock, PageHeader, SearchInput } from "@/components/dashboard-ui";
+import { btn, ConfirmDialog, EmptyState, inputClass, LoadingBlock, PageHeader, SearchInput } from "@/components/dashboard-ui";
 import BulkImportModal from "@/components/dashboard-components/BulkImportModal";
 
 // Cycle soft accents so the grid is easy to scan
@@ -40,6 +40,8 @@ export default function AllSubjectsPage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [query, setQuery] = useState("");
+  // Only subjects without a teacher (the setup checklist links here with ?filter=no-teacher)
+  const [noTeacher, setNoTeacher] = useState(false);
 
   const fetchSubjects = useCallback(async (schoolId: string) => {
     try {
@@ -69,16 +71,18 @@ export default function AllSubjectsPage() {
       return;
     }
     setActiveSchoolId(schoolId);
+    if (new URLSearchParams(window.location.search).get("filter") === "no-teacher") setNoTeacher(true);
     fetchSubjects(schoolId);
   }, [router, fetchSubjects]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return subjects;
-    return subjects.filter((s) =>
+    const list = noTeacher ? subjects.filter((s) => !s.teacher) : subjects;
+    if (!q) return list;
+    return list.filter((s) =>
       [s.name, s.code, s.description, s.teacher?.firstName, s.teacher?.lastName].filter(Boolean).some((v) => String(v).toLowerCase().includes(q))
     );
-  }, [subjects, query]);
+  }, [subjects, query, noTeacher]);
 
   const openNew = () => {
     setEditingSubject(null);
@@ -146,12 +150,16 @@ export default function AllSubjectsPage() {
         />
       ) : (
         <>
-          <div className="mb-5 max-w-xl">
+          <div className="mb-5 flex max-w-2xl flex-col gap-3 sm:flex-row">
             <SearchInput value={query} onChange={setQuery} placeholder="Search subjects, codes or teachers" label="Search subjects" />
+            <select aria-label="Show subjects" value={noTeacher ? "no-teacher" : "all"} onChange={(e) => setNoTeacher(e.target.value === "no-teacher")} className={`${inputClass} sm:w-56`}>
+              <option value="all">All subjects</option>
+              <option value="no-teacher">Without a teacher</option>
+            </select>
           </div>
 
           {filtered.length === 0 ? (
-            <EmptyState icon={BookOpen} title="No subjects match" text={`Nothing found for “${query}”.`} action={<button type="button" onClick={() => setQuery("")} className={btn.secondary}>Clear search</button>} />
+            <EmptyState icon={BookOpen} title="No subjects match" text={query ? `Nothing found for “${query}”.` : "Every subject has a teacher."} action={<button type="button" onClick={() => { setQuery(""); setNoTeacher(false); }} className={btn.secondary}>Clear filters</button>} />
           ) : (
             <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {filtered.map((subject, i) => {

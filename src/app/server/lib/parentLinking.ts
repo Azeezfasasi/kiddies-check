@@ -161,7 +161,7 @@ async function inviteParent(email: string, schoolId: string, inviter: Actor, gua
     if ((e as { code?: number })?.code === 11000) return { ok: false as const, reason: "An account with this email was just created" };
     throw e;
   }
-  await SchoolMember.create({ school: schoolId, user: user._id, role: "parent", status: "invited", invitationToken: token, invitedBy: inviter._id, invitedAt: new Date() });
+  await SchoolMember.create({ school: schoolId, user: user._id, role: "parent", status: "invited", invitationToken: token, invitedBy: inviter._id, invitedAt: new Date(), lastInvitedAt: new Date() });
 
   const link = invitationLink("new-user", token, schoolId, email);
   sendEmailViaBrevo(email, `You've been invited to join ${school.name} on Kiddies Check`, generateInvitationEmail(school.name, "parent", link, "new-user")).catch((err) =>

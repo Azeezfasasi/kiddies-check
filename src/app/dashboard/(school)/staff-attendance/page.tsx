@@ -116,10 +116,20 @@ export default function StaffAttendancePage() {
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<{ staff: Staff; day: string; row: Row | null } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // The setup checklist links here with ?settings=1 to open the sign-in rules once the page has loaded
+  const [wantSettings, setWantSettings] = useState(false);
 
   useEffect(() => {
     setSchoolId(localStorage.getItem("activeSchoolId") || localStorage.getItem("schoolId"));
+    if (new URLSearchParams(window.location.search).get("settings") === "1") setWantSettings(true);
   }, []);
+
+  useEffect(() => {
+    if (wantSettings && data) {
+      setSettingsOpen(true);
+      setWantSettings(false);
+    }
+  }, [wantSettings, data]);
 
   const range = useMemo(() => {
     if (!anchor || view === "today") return null;

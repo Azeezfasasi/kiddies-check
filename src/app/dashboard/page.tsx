@@ -62,6 +62,7 @@ const UserChart = dynamic(() => import("@/components/dashboard-component/UserCha
 
 const BursarDashboard = dynamic(() => import("@/components/dashboard-component/BursarDashboard"), { ssr: false });
 const StarsOfTheWeek = dynamic(() => import("@/components/dashboard-component/StarsOfTheWeek"), { ssr: false });
+const SchoolSetupCard = dynamic(() => import("@/components/school-setup/SchoolSetup").then((m) => m.SchoolSetupCard), { ssr: false });
 const StaffSignInCard = dynamic(() => import("@/components/dashboard-component/StaffSignInCard"), { ssr: false });
 const StaffAttendanceChart = dynamic(() => import("@/components/dashboard-component/StaffAttendanceChart"), {
   ssr: false,
@@ -137,6 +138,7 @@ export default function Dashboard() {
         </>
       ) : user?.role === 'school-leader' || user?.role === 'learning-specialist' || (isPlatformRole(user?.role) && hasAllSchoolAccess(user?.role)) ? (
         <>
+          {(user?.role === 'school-leader' || user?.role === 'learning-specialist') && <SchoolSetupCard />}
           <SchoolLeaderStats />
           <section className="mt-10">
             {insightsHeading}

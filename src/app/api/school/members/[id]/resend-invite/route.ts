@@ -56,6 +56,8 @@ async function postHandler(request: NextRequest, { params }: { params: Promise<{
       `Reminder: you've been invited to join ${school.name} on Kiddies Check`,
       generateInvitationEmail(school.name, member.role, link, 'new-user')
     );
+    // When it was last sent, so reminders can skip people emailed in the last few days
+    await SchoolMember.updateOne({ _id: member._id }, { $set: { lastInvitedAt: new Date() } });
 
     return NextResponse.json({ success: true, message: `Invitation resent to ${email}` }, { status: 200 });
   } catch (error) {
