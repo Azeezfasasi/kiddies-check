@@ -9,6 +9,8 @@ import {
   KIND_LABELS,
   MAX_ROWS,
   SCORE_SHEET_ID_COLUMNS,
+  TOPIC_ROW_LABEL,
+  isTopicRowLabel,
   cellText,
   normHeader,
   parseCsv,
@@ -81,8 +83,10 @@ interface TemplateSpec {
   widths: number[];
   /** Column index → dropdown choices */
   lists: Record<number, string[]>;
-  /** Columns that take a number from 0 to max */
-  scoreColumns?: { from: number; to: number; max: number };
+  /** Columns that take a number from 0 to max, from `firstRow` (sheet row number) down */
+  scoreColumns?: { from: number; to: number; max: number; firstRow?: number };
+  /** Sheet row shown as a light "fill in if you like" row (the score sheet's Topic row) */
+  noteRow?: number;
 }
 
 async function downloadXlsx(spec: TemplateSpec) {
@@ -118,10 +122,15 @@ async function downloadXlsx(spec: TemplateSpec) {
     }
     listCol++;
   }
+  if (spec.noteRow) {
+    const r = ws.getRow(spec.noteRow);
+    r.font = { italic: true, color: { argb: "FF475569" } };
+    r.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF1F5F9" } };
+  }
   if (spec.scoreColumns) {
-    const { from, to, max } = spec.scoreColumns;
+    const { from, to, max, firstRow = 2 } = spec.scoreColumns;
     for (let c = from; c <= to; c++) {
-      for (let r = 2; r <= spec.rows.length + 1; r++) {
+      for (let r = firstRow; r <= spec.rows.length + 1; r++) {
         ws.getCell(r, c + 1).dataValidation = {
           type: "decimal",
           operator: "between",
@@ -256,15 +265,21 @@ export default function BulkImportModal({
         filename: `scores-${className.replace(/\s+/g, "-").toLowerCase() || "class"}-${date}`,
         sheetName: "Scores",
         headers: [...SCORE_SHEET_ID_COLUMNS, ...subjects],
-        rows: classStudents.map((s) => [s.enrollmentNo || "", `${s.firstName} ${s.lastName}`.trim(), ...subjects.map(() => "")]),
+        // Row 2 (optional): the topics each subject column covers
+        rows: [
+          [TOPIC_ROW_LABEL, "Optional: topics, e.g. Fractions; Decimals", ...subjects.map(() => "")],
+          ...classStudents.map((s) => [s.enrollmentNo || "", `${s.firstName} ${s.lastName}`.trim(), ...subjects.map(() => "")]),
+        ],
+        noteRow: 2,
         widths: [18, 26, ...subjects.map((s) => Math.min(24, Math.max(10, s.length + 2)))],
         lists: {},
-        scoreColumns: subjects.length ? { from: 2, to: 1 + subjects.length, max } : undefined,
+        scoreColumns: subjects.length ? { from: 2, to: 1 + subjects.length, max, firstRow: 3 } : undefined,
         help: [
           ["What", "", "How to fill it in", ""],
           ["Class", "", className, ""],
           ["Assessment", "", `${assessmentType} on ${date}, scored out of ${max}`, ""],
           ["Scores", "", `Type each student's score under the subject (0 to ${max}). Leave a cell empty to skip it.`, ""],
+          ["Topics (optional)", "", "On the Topic row (row 2), type the topics each subject covered, separated by ; (e.g. Fractions; Decimals). New topics are added to the subject's list. You can leave the row empty or delete it.", ""],
           ["Students and subjects", "", "Keep the Enrolment number column as it is. You can delete subject columns you're not recording.", ""],
         ],
       };
@@ -333,6 +348,10 @@ export default function BulkImportModal({
         const nameIdx = h.findIndex((x) => x === "student name" || x === "name");
         if (enrolIdx < 0 && nameIdx < 0) throw new Error('The first row needs an "Enrolment number" or "Student name" column. Download the template for this class and fill that in.');
         const subjectIdx = header.map((_, i) => i).filter((i) => i !== enrolIdx && i !== nameIdx && cellText(header[i]) !== "");
+        // Optional Topic row straight under the header (older files don't have it)
+        const first = rest[0] || [];
+        const hasTopicRow = isTopicRowLabel(enrolIdx >= 0 ? first[enrolIdx] : "") || isTopicRowLabel(nameIdx >= 0 ? first[nameIdx] : "");
+        const topics = hasTopicRow ? subjectIdx.map((j) => cellText(first[j])) : undefined;
         const rows = rest
           .map((cells, i) => ({
             row: i + 2,
@@ -340,9 +359,9 @@ export default function BulkImportModal({
             studentName: nameIdx >= 0 ? cellText(cells?.[nameIdx]) : "",
             scores: subjectIdx.map((j) => cellText(cells?.[j])),
           }))
-          .filter((r) => r.enrollmentNo || r.studentName);
+          .filter((r) => !(hasTopicRow && r.row === 2) && (r.enrollmentNo || r.studentName));
         if (rows.length > MAX_ROWS) throw new Error(`The file has ${rows.length} rows. Upload at most ${MAX_ROWS} at a time.`);
-        body = { sheet: { classId, assessmentType, date, maxScore: Number(maxScore), subjects: subjectIdx.map((j) => cellText(header[j])), rows } };
+        body = { sheet: { classId, assessmentType, date, maxScore: Number(maxScore), subjects: subjectIdx.map((j) => cellText(header[j])), ...(topics?.some(Boolean) ? { topics } : {}), rows } };
       } else {
         const { records, missing } = rowsToRecords(sheet, COLUMNS[kind]);
         if (missing.length) throw new Error(`The file is missing ${missing.join(", ")}. Download the template and copy your data into it.`);
@@ -563,6 +582,13 @@ export default function BulkImportModal({
                         <p className="text-xs text-red-800">need fixing</p>
                       </div>
                     </div>
+                    {!!preview.notes?.length && (
+                      <ul className="space-y-1 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
+                        {preview.notes.map((n) => (
+                          <li key={n}>{n}</li>
+                        ))}
+                      </ul>
+                    )}
                     {issues.length > 0 && (
                       <div className="max-h-56 overflow-y-auto rounded-xl border border-slate-200">
                         <ul className="divide-y divide-slate-100 text-sm">

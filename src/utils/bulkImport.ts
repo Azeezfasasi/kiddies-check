@@ -68,6 +68,9 @@ export const COLUMNS: Record<Exclude<BulkKind, "assessments">, Column[]> = {
 
 /** Score sheet columns before the subject columns. */
 export const SCORE_SHEET_ID_COLUMNS = ["Enrolment number", "Student name"] as const;
+/** The optional row under the header where each subject column lists its topics ("Fractions; Decimals"). */
+export const TOPIC_ROW_LABEL = "Topic";
+export const isTopicRowLabel = (v: unknown) => /^topics?\b/i.test(String(v ?? "").trim());
 
 export const KIND_LABELS: Record<BulkKind, { noun: string; plural: string }> = {
   students: { noun: "student", plural: "students" },
@@ -217,6 +220,8 @@ export interface BulkResult {
   /** Rows that need fixing before they can be imported. */
   errors: RowIssue[];
   message?: string;
+  /** Extra information for the preview, e.g. topics that will be added. */
+  notes?: string[];
   /** Students uploaded: how many were linked to a parent account by the guardian email. */
   parentsLinked?: number;
 }

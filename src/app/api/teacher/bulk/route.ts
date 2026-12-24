@@ -60,6 +60,7 @@ async function postHandler(req: NextRequest) {
       const result = await importAssessments(ctx, {
         ...sheet,
         subjects: sheet.subjects.map((s) => String(s ?? "").slice(0, 120)),
+        topics: Array.isArray(sheet.topics) ? sheet.topics.slice(0, sheet.subjects.length).map((t) => String(t ?? "").slice(0, 400)) : undefined,
         rows: sheet.rows.map((r) => ({
           row: Number(r.row) || 0,
           enrollmentNo: String(r.enrollmentNo ?? "").slice(0, 40),

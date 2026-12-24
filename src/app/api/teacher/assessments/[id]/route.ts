@@ -10,6 +10,8 @@ import { Types } from "mongoose";
 import { canUseAcademics } from "@/app/server/lib/schoolAccess";
 import { cleanMaxScore, gradeFromPercent, percentOf } from "@/utils/assessmentScoring";
 import { getSchoolScoring } from "@/app/server/lib/schoolScoring";
+import { checkRecordPlace } from "@/app/server/lib/assessmentInput";
+import { topicsForAssessment } from "@/app/server/lib/topics";
 
 async function recalculateTrend(studentId, subjectId, schoolId, year) {
   // Fetch all assessments for this student-subject combination
@@ -86,6 +88,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       .populate("student", "firstName lastName")
       .populate("subject", "name")
       .populate("class", "name")
+      .populate("topics", "name")
       .populate("teacher", "firstName lastName");
 
     if (!assessment) {
@@ -116,6 +119,7 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
       gradeLevel,
       remarks,
       assessmentType,
+      topicIds,
     } = await req.json();
 
     if (!userId || !schoolId) {
@@ -139,6 +143,24 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
     }
 
     // Score and "scored out of" may both change; the grade always follows the percentage
+    // The student must (still) be in the class, and the class and subject at this school
+    const finalStudent = studentId || assessment.student;
+    const finalClass = classId || assessment.class;
+    const finalSubject = subjectId || assessment.subject;
+    const moved = [studentId, classId, subjectId].some((v, i) => v && String(v) !== String([assessment.student, assessment.class, assessment.subject][i]));
+    if (moved) {
+      const place = await checkRecordPlace(schoolId, { studentId: String(finalStudent), classId: String(finalClass), subjectId: String(finalSubject) });
+      if ("error" in place) return Response.json({ error: place.error }, { status: 400 });
+    }
+    // Topics: the ones sent (archived ones already on the record may stay); a new subject drops the old subject's topics
+    const subjectChanged = String(finalSubject) !== String(assessment.subject);
+    let finalTopics = subjectChanged ? [] : assessment.topics || [];
+    if (topicIds !== undefined) {
+      const topics = await topicsForAssessment(schoolId, finalSubject, topicIds, subjectChanged ? [] : assessment.topics || []);
+      if ("error" in topics) return Response.json({ error: topics.error }, { status: 400 });
+      finalTopics = topics.ids;
+    }
+
     const finalScore = score !== undefined ? Number(score) : assessment.score;
     const finalMaxScore = (maxScore !== undefined ? cleanMaxScore(maxScore) : null) ?? assessment.maxScore ?? 100;
     if (!Number.isFinite(finalScore) || finalScore < 0 || finalScore > finalMaxScore) {
@@ -159,9 +181,11 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
     const updatedAssessment = await Assessment.findByIdAndUpdate(
       id,
       {
-        student: studentId || assessment.student,
-        subject: subjectId || assessment.subject,
-        class: classId || assessment.class,
+        student: finalStudent,
+        subject: finalSubject,
+        class: finalClass,
+        ...(finalTopics.length ? { topics: finalTopics } : { $unset: { topics: 1 } }),
+        updatedBy: userId,
         week: week ?? assessment.week,
         year: year ?? assessment.year,
         date: finalDate,
@@ -178,6 +202,7 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
       .populate("student", "firstName lastName")
       .populate("subject", "name")
       .populate("class", "name")
+      .populate("topics", "name")
       .populate("teacher", "firstName lastName");
 
     // Recalculate trend for the new combination, and the old one if the record moved

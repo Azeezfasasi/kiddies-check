@@ -126,6 +126,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     localStorage.removeItem("schoolId");
     localStorage.removeItem("userId");
     localStorage.removeItem("userRole");
+    // Unsaved class score sheets belong to this user; don't leave them for the next person
+    Object.keys(localStorage)
+      .filter((k) => k.startsWith("kc_scoresheet_draft:"))
+      .forEach((k) => localStorage.removeItem(k));
   }, []);
 
   // Load token from localStorage on mount and fetch profile

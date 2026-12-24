@@ -10,6 +10,7 @@ import { deleteUnusedExamImages } from "@/app/server/lib/examImages";
 import QuestionBankItem from "@/app/server/models/QuestionBankItem";
 import { canEditBankItem, QuestionBankError } from "@/app/server/lib/questionBank";
 import { presentItems, readQuestion } from "@/app/server/lib/questionBankView";
+import { registerTopicNames } from "@/app/server/lib/topics";
 
 // PATCH /api/question-bank/:id  { action: "archive" | "restore" }  or the question's fields
 // Only the author, the school's leaders and platform admins can change a bank question.
@@ -44,6 +45,7 @@ async function patchHandler(req: NextRequest, { params }: { params: Promise<{ id
       const oldImage = item.imagePublicId;
       item.set({ ...next, updatedBy: auth.user._id });
       await item.save();
+      await registerTopicNames(item.school, item.subject, item.topics, auth.user._id as never).catch((e) => console.error("[Topic list sync error]", e));
       // Exams keep their own copies, so a replaced diagram is only removed when nothing uses it
       if (oldImage && oldImage !== item.imagePublicId) await deleteUnusedExamImages([oldImage]);
     }

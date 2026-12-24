@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BarChart3, CalendarDays, ChevronDown, Edit2, FileSpreadsheet, LineChart, Plus, School, Settings2, Trash2, Users } from "lucide-react";
+import { BarChart3, CalendarDays, ChevronDown, Edit2, FileSpreadsheet, LineChart, Plus, School, Settings2, Table2, Tags, Trash2, Users } from "lucide-react";
 import toast from "react-hot-toast";
 import AssessmentModal from "@/app/components/AssessmentModal";
 import TrendChart from "@/app/components/TrendChart";
@@ -11,6 +11,8 @@ import { can } from "@/utils/roles";
 import { btn, ConfirmDialog, EmptyState, inputClass, LoadingBlock, PageHeader, Pager, SearchInput, StatTile } from "@/components/dashboard-ui";
 import BulkImportModal from "@/components/dashboard-components/BulkImportModal";
 import ScoringSettings from "./ScoringSettings";
+import TopicManager from "./TopicManager";
+import ClassScoreSheet from "./ClassScoreSheet";
 import { cachedFetch } from "@/utils/clientCache";
 
 const fullName = (p?: { firstName?: string; lastName?: string } | null) => [p?.firstName, p?.lastName].filter(Boolean).join(" ") || "Unknown student";
@@ -30,6 +32,8 @@ export default function StudentAssessmentsPage() {
   const canEdit = isAdmin || isSchoolLeader || isLearningSpecialist || isTeacher || can(user?.role, "academics", "edit");
   // School leadership sets the default "scored out of" for each assessment type
   const canSetScoring = isAdmin || isSchoolLeader || isLearningSpecialist || can(user?.role, "academics", "edit");
+  // School leaders (and admins) rename, merge and archive topics
+  const canManageTopics = isAdmin || isSchoolLeader || can(user?.role, "academics", "edit");
 
   const [assessments, setAssessments] = useState([]);
   const [classes, setClasses] = useState([]);
@@ -39,6 +43,9 @@ export default function StudentAssessmentsPage() {
   const [activeSchoolId, setActiveSchoolId] = useState("");
   const [bulkOpen, setBulkOpen] = useState(false);
   const [scoringOpen, setScoringOpen] = useState(false);
+  const [topicsOpen, setTopicsOpen] = useState(false);
+  // The class score sheet: true for a new one, or the id of a saved sheet to reopen
+  const [sheetOpen, setSheetOpen] = useState<boolean | string>(false);
   const [userId, setUserId] = useState("");
   const [noSchool, setNoSchool] = useState(false);
   const [showModal, setShowModal] = useState(false);
@@ -48,6 +55,8 @@ export default function StudentAssessmentsPage() {
   const [selectedClass, setSelectedClass] = useState("");
   const [selectedStudent, setSelectedStudent] = useState("");
   const [selectedSubject, setSelectedSubject] = useState("");
+  // A topic id, "none" for records without a topic, or "" for all
+  const [selectedTopic, setSelectedTopic] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(1);
@@ -92,7 +101,17 @@ export default function StudentAssessmentsPage() {
   }, [router, fetchData]);
 
   // Back to the first page whenever the filters change
-  useEffect(() => setPage(1), [selectedClass, selectedStudent, selectedSubject, searchQuery, pageSize]);
+  useEffect(() => setPage(1), [selectedClass, selectedStudent, selectedSubject, selectedTopic, searchQuery, pageSize]);
+
+  // Topics used by the loaded records (for the chosen subject), for the topic filter
+  const topicOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const a of assessments) {
+      if (selectedSubject && a.subject?._id !== selectedSubject) continue;
+      for (const t of a.topics || []) if (t?._id && !seen.has(t._id)) seen.set(t._id, t.name);
+    }
+    return [...seen.entries()].map(([_id, name]) => ({ _id, name })).sort((x, y) => x.name.localeCompare(y.name));
+  }, [assessments, selectedSubject]);
 
   // The student list follows the chosen class
   const studentOptions = useMemo(
@@ -106,15 +125,20 @@ export default function StudentAssessmentsPage() {
       if (selectedClass && a.class?._id !== selectedClass) return false;
       if (selectedStudent && a.student?._id !== selectedStudent) return false;
       if (selectedSubject && a.subject?._id !== selectedSubject) return false;
+      if (selectedTopic === "none" && a.topics?.length) return false;
+      if (selectedTopic && selectedTopic !== "none" && !(a.topics || []).some((t) => t?._id === selectedTopic)) return false;
       if (!q) return true;
-      return [fullName(a.student), a.subject?.name, a.class?.name, a.week != null ? `week ${a.week}` : ""]
+      return [fullName(a.student), a.subject?.name, a.class?.name, a.week != null ? `week ${a.week}` : "", ...(a.topics || []).map((t) => t?.name)]
         .filter(Boolean)
         .some((v) => String(v).toLowerCase().includes(q));
     });
-  }, [assessments, selectedClass, selectedStudent, selectedSubject, searchQuery]);
+  }, [assessments, selectedClass, selectedStudent, selectedSubject, selectedTopic, searchQuery]);
 
   const summary = useMemo(() => {
-    const scores = filtered.map((a) => Number(a.score)).filter((n) => Number.isFinite(n));
+    // Percentages, so scores out of different totals compare fairly (8/10 counts as 80)
+    const scores = filtered
+      .map((a) => (typeof a.percentage === "number" ? a.percentage : (Number(a.score) / (Number(a.maxScore) || 100)) * 100))
+      .filter((n) => Number.isFinite(n));
     return {
       count: filtered.length,
       average: scores.length ? scores.reduce((s, n) => s + n, 0) / scores.length : 0,
@@ -122,11 +146,12 @@ export default function StudentAssessmentsPage() {
     };
   }, [filtered]);
 
-  const filtersActive = Boolean(selectedClass || selectedStudent || selectedSubject || searchQuery);
+  const filtersActive = Boolean(selectedClass || selectedStudent || selectedSubject || selectedTopic || searchQuery);
   const clearFilters = () => {
     setSelectedClass("");
     setSelectedStudent("");
     setSelectedSubject("");
+    setSelectedTopic("");
     setSearchQuery("");
   };
 
@@ -183,15 +208,37 @@ export default function StudentAssessmentsPage() {
                 <Settings2 className="h-4 w-4" aria-hidden="true" /> Scoring
               </button>
             )}
+            {canManageTopics && !noSchool && (
+              <button type="button" onClick={() => setTopicsOpen(true)} className={btn.secondary}>
+                <Tags className="h-4 w-4" aria-hidden="true" /> Topics
+              </button>
+            )}
             {canEdit && !noSchool && (
               <button type="button" onClick={() => setBulkOpen(true)} className={btn.secondary}>
                 <FileSpreadsheet className="h-4 w-4" aria-hidden="true" /> Upload
+              </button>
+            )}
+            {canEdit && !noSchool && (
+              <button type="button" onClick={() => setSheetOpen(true)} className={btn.secondary}>
+                <Table2 className="h-4 w-4" aria-hidden="true" /> Class score sheet
               </button>
             )}
             {noSchool ? null : recordButton}
           </>
         } />
       {scoringOpen && <ScoringSettings schoolId={activeSchoolId} onClose={() => setScoringOpen(false)} />}
+      {sheetOpen && (
+        <ClassScoreSheet
+          schoolId={activeSchoolId}
+          userId={userId}
+          userRole={user?.role}
+          classes={classes}
+          openSheetId={typeof sheetOpen === "string" ? sheetOpen : undefined}
+          onClose={() => setSheetOpen(false)}
+          onSaved={() => fetchData(activeSchoolId)}
+        />
+      )}
+      {topicsOpen && <TopicManager schoolId={activeSchoolId} subjects={subjects} onClose={() => setTopicsOpen(false)} />}
       {bulkOpen && (
         <BulkImportModal kind="assessments" schoolId={activeSchoolId} onClose={() => setBulkOpen(false)} onDone={() => fetchData(activeSchoolId)} />
       )}
@@ -210,8 +257,8 @@ export default function StudentAssessmentsPage() {
 
           {/* Filters */}
           <div className="mb-4 rounded-2xl border border-slate-200/70 bg-white p-3 shadow-sm sm:p-4">
-            <div className="grid gap-3 md:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))]">
-              <SearchInput value={searchQuery} onChange={setSearchQuery} placeholder="Search student, subject, class or week" label="Search assessments" />
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_repeat(4,minmax(0,1fr))]">
+              <SearchInput value={searchQuery} onChange={setSearchQuery} placeholder="Search student, subject, topic or class" label="Search assessments" />
               <select
                 aria-label="Filter by class"
                 value={selectedClass}
@@ -237,11 +284,28 @@ export default function StudentAssessmentsPage() {
                   </option>
                 ))}
               </select>
-              <select aria-label="Filter by subject" value={selectedSubject} onChange={(e) => setSelectedSubject(e.target.value)} className={inputClass}>
+              <select
+                aria-label="Filter by subject"
+                value={selectedSubject}
+                onChange={(e) => {
+                  setSelectedSubject(e.target.value);
+                  setSelectedTopic("");
+                }}
+                className={inputClass}
+              >
                 <option value="">All subjects</option>
                 {subjects.map((s) => (
                   <option key={s._id} value={s._id}>
                     {s.name}
+                  </option>
+                ))}
+              </select>
+              <select aria-label="Filter by topic" value={selectedTopic} onChange={(e) => setSelectedTopic(e.target.value)} className={inputClass}>
+                <option value="">All topics</option>
+                <option value="none">No topic yet</option>
+                {topicOptions.map((t) => (
+                  <option key={t._id} value={t._id}>
+                    {t.name}
                   </option>
                 ))}
               </select>
@@ -259,7 +323,7 @@ export default function StudentAssessmentsPage() {
           </div>
 
           {filtered.length === 0 ? (
-            <EmptyState icon={LineChart} title="No records match" text="Try a different class, student, subject or search." action={<button type="button" onClick={clearFilters} className={btn.secondary}>Clear filters</button>} />
+            <EmptyState icon={LineChart} title="No records match" text="Try a different class, student, subject, topic or search." action={<button type="button" onClick={clearFilters} className={btn.secondary}>Clear filters</button>} />
           ) : (
             <>
               <ul className="overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-sm">
@@ -282,6 +346,11 @@ export default function StudentAssessmentsPage() {
                             <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                               <span className="truncate font-semibold text-kc-ink">{fullName(a.student)}</span>
                               {a.subject?.name && <span className="rounded-full bg-kc-sky px-2 py-0.5 text-xs font-medium text-kc-navy">{a.subject.name}</span>}
+                              {(a.topics || []).filter((t) => t?.name).slice(0, 3).map((t) => (
+                                <span key={t._id} className="hidden rounded-full border border-slate-200 px-2 py-0.5 text-xs text-slate-600 sm:inline">
+                                  {t.name}
+                                </span>
+                              ))}
                             </span>
                             <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
                               {a.class?.name && <span>{a.class.name}</span>}
@@ -335,6 +404,21 @@ export default function StudentAssessmentsPage() {
                               <dd className="font-semibold text-kc-ink">{a.date ? new Date(a.date).toLocaleDateString() : "—"}</dd>
                             </div>
                           </dl>
+                          {!!a.topics?.length && (
+                            <p className="flex flex-wrap items-center gap-1.5 text-sm">
+                              <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Topics</span>
+                              {a.topics.filter((t) => t?.name).map((t) => (
+                                <span key={t._id} className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-xs text-slate-700">
+                                  {t.name}
+                                </span>
+                              ))}
+                            </p>
+                          )}
+                          {a.scoreSheet && canEdit && (
+                            <button type="button" onClick={() => setSheetOpen(String(a.scoreSheet))} className={btn.secondary}>
+                              <Table2 className="h-4 w-4" aria-hidden="true" /> Open class sheet{a.title ? `: ${a.title}` : ""}
+                            </button>
+                          )}
                           {a.remarks && (
                             <div className="rounded-xl border-l-4 border-kc-sun bg-white px-4 py-3">
                               <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Remarks</p>
