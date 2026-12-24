@@ -1,22 +1,78 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Bot, Loader2, RotateCcw, Send, Sparkles, X } from 'lucide-react';
+import { Bot, ChevronDown, Database, Loader2, RotateCcw, Send, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import ChatMarkdown from '@/components/ChatMarkdown';
+
+// What a data-based answer was drawn from (sent by the server in the X-KC-Data-Basis header)
+interface DataBasis {
+  className: string;
+  subjectName: string;
+  assessments: number;
+  lastUpdated: string | null;
+}
 
 interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   error?: boolean;
+  basis?: DataBasis[];
+}
+
+interface TeachingClass {
+  classId: string;
+  className: string;
+  subjects: { id: string; name: string }[];
 }
 
 interface Welcome {
   greeting: string;
   suggestions: string[];
   roleLabel?: string;
+  role?: string;
   school?: string | null;
+  /** Classes and subjects this user may ask about (empty when the teaching assistant isn't available) */
+  teaching?: TeachingClass[];
+}
+
+interface LessonFocus {
+  classId: string;
+  subjectId: string;
+  topic: string;
+}
+
+const NO_FOCUS: LessonFocus = { classId: '', subjectId: '', topic: '' };
+
+const readBasis = (header: string | null): DataBasis[] | undefined => {
+  if (!header) return undefined;
+  try {
+    const parsed = JSON.parse(decodeURIComponent(header));
+    return Array.isArray(parsed) && parsed.length ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const formatDay = (iso: string | null) =>
+  iso ? new Date(`${iso}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : null;
+
+/** "Based on 6 assessments (Basic 5 A, Mathematics), last updated 12 Nov 2026" */
+function BasisLine({ basis }: { basis: DataBasis[] }) {
+  return (
+    <div className="mt-2 pt-2 border-t border-gray-100 space-y-0.5">
+      {basis.map((b) => (
+        <p key={`${b.className}-${b.subjectName}`} className="flex items-start gap-1.5 text-[11px] text-gray-500">
+          <Database className="w-3 h-3 mt-0.5 shrink-0" />
+          <span>
+            Based on {b.assessments} assessment{b.assessments === 1 ? '' : 's'} ({b.className}, {b.subjectName})
+            {b.lastUpdated ? `, last updated ${formatDay(b.lastUpdated)}` : ''}
+          </span>
+        </p>
+      ))}
+    </div>
+  );
 }
 
 // Kept for the dashboard layout's existing props; data now comes from the server.
@@ -48,6 +104,8 @@ export default function FloatingAIChat(_props: FloatingAIChatProps) {
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [welcome, setWelcome] = useState<Welcome | null>(null);
+  const [focus, setFocus] = useState<LessonFocus>(NO_FOCUS);
+  const [showFocus, setShowFocus] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -61,6 +119,32 @@ export default function FloatingAIChat(_props: FloatingAIChatProps) {
       setMessages([]);
     }
   }, [storageKey]);
+
+  // The lesson focus (class, subject, topic) is kept for the browser session too
+  useEffect(() => {
+    if (!storageKey) return;
+    try {
+      const saved = sessionStorage.getItem(`${storageKey}_focus`);
+      setFocus(saved ? { ...NO_FOCUS, ...JSON.parse(saved) } : NO_FOCUS);
+    } catch {
+      setFocus(NO_FOCUS);
+    }
+  }, [storageKey]);
+
+  useEffect(() => {
+    if (!storageKey) return;
+    try {
+      sessionStorage.setItem(`${storageKey}_focus`, JSON.stringify(focus));
+    } catch {
+      // Not saved: the focus still applies until the page is reloaded
+    }
+  }, [focus, storageKey]);
+
+  // A saved class or subject the user can no longer see is dropped
+  const teaching = welcome?.teaching || [];
+  const focusClass = teaching.find((c) => c.classId === focus.classId);
+  const focusSubject = focusClass?.subjects.find((x) => x.id === focus.subjectId);
+  const focusLabel = [focusClass?.className, focusSubject?.name, focus.topic.trim()].filter(Boolean).join(' · ');
 
   useEffect(() => {
     if (!storageKey) return;
@@ -107,6 +191,9 @@ export default function FloatingAIChat(_props: FloatingAIChatProps) {
           body: JSON.stringify({
             messages: history.map(({ role, content: c }) => ({ role, content: c })),
             activeSchoolId: readActiveSchool() || undefined,
+            context: focusClass || focus.topic.trim()
+              ? { classId: focusClass?.classId, subjectId: focusSubject?.id, topic: focus.topic.trim() || undefined }
+              : undefined,
           }),
         });
 
@@ -119,8 +206,9 @@ export default function FloatingAIChat(_props: FloatingAIChatProps) {
           );
         }
 
+        const basis = readBasis(response.headers.get('X-KC-Data-Basis'));
         const reply = await response.text();
-        setMessages((prev) => [...prev, { id: `a-${Date.now()}`, role: 'assistant', content: reply }]);
+        setMessages((prev) => [...prev, { id: `a-${Date.now()}`, role: 'assistant', content: reply, ...(basis ? { basis } : {}) }]);
       } catch (error) {
         setMessages((prev) => [
           ...prev,
@@ -130,7 +218,7 @@ export default function FloatingAIChat(_props: FloatingAIChatProps) {
         setIsLoading(false);
       }
     },
-    [isLoading, messages]
+    [isLoading, messages, focusClass, focusSubject, focus.topic]
   );
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -238,6 +326,7 @@ export default function FloatingAIChat(_props: FloatingAIChatProps) {
                   }`}
                 >
                   {m.error ? m.content : <ChatMarkdown text={m.content} />}
+                  {!m.error && m.basis?.length ? <BasisLine basis={m.basis} /> : null}
                 </div>
               </div>
             )
@@ -265,13 +354,93 @@ export default function FloatingAIChat(_props: FloatingAIChatProps) {
         }}
         className="border-t border-gray-100 bg-white p-3 sm:rounded-b-2xl"
       >
+        {teaching.length > 0 && (
+          <div className="mb-2">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowFocus((v) => !v)}
+                aria-expanded={showFocus}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-700 px-2.5 py-1 rounded-full border border-indigo-100 bg-indigo-50 hover:bg-indigo-100 transition"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                {focusLabel ? 'Lesson focus' : 'Set lesson focus'}
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showFocus ? 'rotate-180' : ''}`} />
+              </button>
+              {focusLabel && !showFocus && (
+                <span className="flex items-center gap-1 min-w-0 text-xs text-gray-600">
+                  <span className="truncate">{focusLabel}</span>
+                  <button
+                    type="button"
+                    onClick={() => setFocus(NO_FOCUS)}
+                    aria-label="Clear lesson focus"
+                    title="Clear lesson focus"
+                    className="p-0.5 rounded hover:bg-gray-100 text-gray-400 hover:text-gray-600 shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </span>
+              )}
+            </div>
+            {showFocus && (
+              <div className="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <label className="sr-only" htmlFor="kc-ai-class">Class</label>
+                <select
+                  id="kc-ai-class"
+                  value={focusClass?.classId || ''}
+                  onChange={(e) => {
+                    const cls = teaching.find((c) => c.classId === e.target.value);
+                    setFocus((f) => ({ ...f, classId: e.target.value, subjectId: cls?.subjects.length === 1 ? cls.subjects[0].id : '' }));
+                  }}
+                  className="w-full text-xs rounded-lg border border-gray-300 px-2 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="">Any class</option>
+                  {teaching.map((c) => (
+                    <option key={c.classId} value={c.classId}>
+                      {c.className}
+                    </option>
+                  ))}
+                </select>
+                <label className="sr-only" htmlFor="kc-ai-subject">Subject</label>
+                <select
+                  id="kc-ai-subject"
+                  value={focusSubject?.id || ''}
+                  onChange={(e) => setFocus((f) => ({ ...f, subjectId: e.target.value }))}
+                  disabled={!focusClass}
+                  className="w-full text-xs rounded-lg border border-gray-300 px-2 py-1.5 bg-white disabled:bg-gray-50 disabled:text-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="">{focusClass ? 'Any subject' : 'Choose a class first'}</option>
+                  {focusClass?.subjects.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.name}
+                    </option>
+                  ))}
+                </select>
+                <label className="sr-only" htmlFor="kc-ai-topic">Topic</label>
+                <input
+                  id="kc-ai-topic"
+                  value={focus.topic}
+                  onChange={(e) => setFocus((f) => ({ ...f, topic: e.target.value }))}
+                  placeholder="Topic (optional)"
+                  maxLength={60}
+                  className="w-full text-xs rounded-lg border border-gray-300 px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+            )}
+          </div>
+        )}
+        {welcome?.role === 'teacher' && welcome.teaching && teaching.length === 0 && (
+          <p className="mb-2 text-[11px] text-gray-500">
+            No subjects are assigned to you yet, so I can only give general teaching advice. Ask your school leader to assign your subjects.
+          </p>
+        )}
         <div className="flex items-end gap-2 rounded-xl border border-gray-300 focus-within:ring-2 focus-within:ring-indigo-500 focus-within:border-transparent px-3 py-2">
           <textarea
             ref={inputRef}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Ask anything about your school…"
+            placeholder={teaching.length ? 'Ask how to teach a topic, or anything about your school…' : 'Ask anything about your school…'}
             rows={1}
             maxLength={2000}
             className="flex-1 resize-none bg-transparent text-sm focus:outline-none max-h-32"

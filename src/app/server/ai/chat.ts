@@ -8,6 +8,8 @@ import type { AiScope } from "@/app/server/ai/scope";
 import { AI_TOOLS, type AiTool } from "@/app/server/ai/tools";
 import { ADMIN_QUERY_TOOL } from "@/app/server/ai/adminQuery";
 import { buildSystemPrompt } from "@/app/server/ai/prompt";
+import { CLASS_PERFORMANCE_TOOL } from "@/app/server/ai/teaching/classPerformanceTool";
+import { teachingOptions } from "@/app/server/ai/teaching/teachingAccess";
 
 const MODEL = process.env.GROQ_MODEL || "openai/gpt-oss-20b";
 const MAX_TOOL_ROUNDS = 6;
@@ -21,7 +23,7 @@ export interface ChatTurn {
 }
 
 export function availableTools(scope: AiScope): AiTool[] {
-  return [...AI_TOOLS, ADMIN_QUERY_TOOL].filter((t) => t.available(scope));
+  return [...AI_TOOLS, CLASS_PERFORMANCE_TOOL, ADMIN_QUERY_TOOL].filter((t) => t.available(scope));
 }
 
 /**
@@ -41,6 +43,7 @@ const TOOL_FEATURES: Record<string, SchoolFeatureKey> = {
   get_attendance_summary: "student-attendance",
   get_staff_attendance: "staff-attendance",
   get_performance_summary: "learning-data",
+  get_class_performance: "learning-data",
   get_billing_summary: "billing",
   list_report_cards: "report-cards",
   list_exams: "cbt",
@@ -108,12 +111,41 @@ async function withGenerationRetry<T>(call: () => Promise<T>): Promise<T> {
 }
 
 /**
+ * Earlier replies show real student names (restored on our side). Before the conversation goes
+ * back to the AI provider, names of students in the classes this user may ask about are swapped
+ * for this request's labels, so the provider only ever sees "Student 1", "Student 2"...
+ */
+async function hideStudentNames(scope: AiScope, history: ChatTurn[]): Promise<ChatTurn[]> {
+  if (history.length < 2 || !availableTools(scope).some((t) => t.name === CLASS_PERFORMANCE_TOOL.name)) return history;
+  const classIds = (await teachingOptions(scope)).map((o) => o.classId);
+  if (!classIds.length) return history;
+  const earlier = history.map((t) => t.content.toLowerCase()).join("\n");
+  const students = await Student.find({ class: { $in: classIds }, isActive: true })
+    .select("firstName lastName")
+    .limit(5000)
+    .lean<{ _id: unknown; firstName?: string; lastName?: string }[]>();
+  for (const st of students) {
+    const name = `${st.firstName || ""} ${st.lastName || ""}`.trim();
+    if (name.length > 2 && earlier.includes(name.toLowerCase())) scope.names.label(String(st._id), name);
+  }
+  return scope.names.size ? history.map((t) => ({ ...t, content: scope.names.hide(t.content) })) : history;
+}
+
+/**
  * Runs one assistant turn: the model may call permission-filtered tools
- * (several rounds) before answering. Returns the reply text.
+ * (several rounds) before answering. Returns the reply text, with any student labels
+ * replaced by real names.
  * `trace`, when given, collects the tool calls made (for diagnostics).
  */
 export async function runChat(scope: AiScope, history: ChatTurn[], trace?: string[]): Promise<string> {
+  scope.userText = history.filter((t) => t.role === "user").map((t) => t.content).join("\n");
+  const reply = await runChatTurn(scope, await hideStudentNames(scope, history), trace);
+  return scope.names.restore(reply);
+}
+
+async function runChatTurn(scope: AiScope, history: ChatTurn[], trace?: string[]): Promise<string> {
   const tools = availableTools(scope);
+  const teaching = tools.some((t) => t.name === CLASS_PERFORMANCE_TOOL.name) ? await teachingOptions(scope) : [];
   const toolDefs: ChatCompletionTool[] = tools.map((t) => ({
     type: "function",
     function: { name: t.name, description: t.description, parameters: t.parameters },
@@ -121,7 +153,7 @@ export async function runChat(scope: AiScope, history: ChatTurn[], trace?: strin
 
   const client = new OpenAI({ apiKey: (process.env.GROQ_API_KEY || "").trim(), baseURL: "https://api.groq.com/openai/v1" });
   const messages: ChatCompletionMessageParam[] = [
-    { role: "system", content: buildSystemPrompt(scope, tools.map((t) => t.name)) },
+    { role: "system", content: buildSystemPrompt(scope, tools.map((t) => t.name), teaching) },
     ...history,
   ];
 
