@@ -51,6 +51,7 @@ import "./SchoolMessage";
 import "./SchoolMessageRecipient";
 import "./School";
 import "./SchoolMember";
+import "./SchoolSetupState";
 import "./ScoreSheet";
 import "./Services";
 import "./SliderMessage";

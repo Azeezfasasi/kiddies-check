@@ -35,22 +35,33 @@ export async function loadSchoolFeatures(schoolId: string): Promise<Loaded> {
   const id = String(schoolId);
   const hit = cache.get(id);
   if (hit && Date.now() - hit.at < TTL_MS) return hit.value;
-  const levels = { ...ALL_ON };
-  const details: Loaded["details"] = {};
-  if (mongoose.isValidObjectId(id)) {
-    const doc = await SchoolFeatureSettings.findOne({ school: id }).select("features").lean<{ features?: { key: string; level: FeatureLevel; reason?: string; until?: Date | null; changedAt?: Date }[] } | null>();
-    const now = Date.now();
-    for (const f of doc?.features || []) {
-      if (!(SCHOOL_FEATURE_KEYS as string[]).includes(f.key) || f.level === "on") continue;
-      if (f.until && new Date(f.until).getTime() <= now) continue;
-      const key = f.key as SchoolFeatureKey;
-      levels[key] = f.level;
-      details[key] = { level: f.level, reason: f.reason || "", until: f.until ?? null, changedAt: f.changedAt ?? null };
-    }
-  }
-  const value = { levels, details };
+  const doc = mongoose.isValidObjectId(id) ? await SchoolFeatureSettings.findOne({ school: id }).select("features").lean<FeatureDoc | null>() : null;
+  const value = parseFeatures(doc);
   cache.set(id, { at: Date.now(), value });
   return value;
+}
+
+type FeatureDoc = { school?: unknown; features?: { key: string; level: FeatureLevel; reason?: string; until?: Date | null; changedAt?: Date }[] };
+
+function parseFeatures(doc: FeatureDoc | null): Loaded {
+  const levels = { ...ALL_ON };
+  const details: Loaded["details"] = {};
+  const now = Date.now();
+  for (const f of doc?.features || []) {
+    if (!(SCHOOL_FEATURE_KEYS as string[]).includes(f.key) || f.level === "on") continue;
+    if (f.until && new Date(f.until).getTime() <= now) continue;
+    const key = f.key as SchoolFeatureKey;
+    levels[key] = f.level;
+    details[key] = { level: f.level, reason: f.reason || "", until: f.until ?? null, changedAt: f.changedAt ?? null };
+  }
+  return { levels, details };
+}
+
+/** Levels for many schools in one query (schools without settings are all On). */
+export async function featureLevelsForSchools(schoolIds: string[]): Promise<Map<string, FeatureLevels>> {
+  const docs = await SchoolFeatureSettings.find({ school: { $in: schoolIds.filter((x) => mongoose.isValidObjectId(x)) } }).select("school features").lean<FeatureDoc[]>();
+  const bySchool = new Map(docs.map((d) => [String(d.school), d]));
+  return new Map(schoolIds.map((id) => [id, parseFeatures(bySchool.get(id) || null).levels]));
 }
 
 export const schoolFeatureLevels = async (schoolId: string) => (await loadSchoolFeatures(schoolId)).levels;

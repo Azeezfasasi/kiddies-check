@@ -9,7 +9,7 @@ import ClassModal from "@/app/components/ClassModal";
 import DuplicateClassModal from "@/app/components/DuplicateClassModal";
 import ClassStudentsList from "@/app/components/ClassStudentsList";
 import StudentDetailsModal from "@/app/components/StudentDetailsModal";
-import { btn, ConfirmDialog, EmptyState, LoadingBlock, PageHeader, SearchInput, StatTile } from "@/components/dashboard-ui";
+import { btn, ConfirmDialog, EmptyState, inputClass, LoadingBlock, PageHeader, SearchInput, StatTile } from "@/components/dashboard-ui";
 import BulkImportModal from "@/components/dashboard-components/BulkImportModal";
 import { cachedFetch } from "@/utils/clientCache";
 
@@ -42,16 +42,26 @@ export default function AllClassesPage() {
   const [selectedStudentId, setSelectedStudentId] = useState(null);
   const [query, setQuery] = useState("");
   const [level, setLevel] = useState("all");
+  // "no-teacher" / "no-subjects": the setup checklist links here with ?filter=...
+  const [need, setNeed] = useState("all");
+  // Classes that a subject lists (subjects can be linked from either side)
+  const [linkedBySubject, setLinkedBySubject] = useState<Set<string>>(new Set());
   const [studentCounts, setStudentCounts] = useState<Record<string, number> | null>(null);
   const [openSubjects, setOpenSubjects] = useState<Set<string>>(new Set());
 
   const fetchClasses = useCallback(async (schoolId: string) => {
     try {
       setLoading(true);
-      const [response, studentRes] = await Promise.all([
+      const [response, studentRes, subjectRes] = await Promise.all([
         cachedFetch(`/api/teacher/classes?schoolId=${schoolId}`),
         cachedFetch(`/api/teacher/students?schoolId=${schoolId}`),
+        cachedFetch(`/api/teacher/subjects?schoolId=${schoolId}`).catch(() => null),
       ]);
+      if (subjectRes?.ok) {
+        const linked = new Set<string>();
+        ((await subjectRes.json()).subjects || []).forEach((sub) => (sub.classes || []).forEach((c) => linked.add(String(c?._id || c))));
+        setLinkedBySubject(linked);
+      }
       if (!response.ok) throw new Error("Failed to fetch classes");
       const data = await response.json();
       setClasses(data.classes || []);
@@ -87,6 +97,8 @@ export default function AllClassesPage() {
       return;
     }
     setActiveSchoolId(schoolId);
+    const filter = new URLSearchParams(window.location.search).get("filter");
+    if (filter === "no-teacher" || filter === "no-subjects") setNeed(filter);
     fetchClasses(schoolId);
   }, [router, fetchClasses]);
 
@@ -96,12 +108,14 @@ export default function AllClassesPage() {
     return classes.filter(
       (c) =>
         (level === "all" || c.level === level) &&
+        (need !== "no-teacher" || !c.classTeacher) &&
+        (need !== "no-subjects" || (!(c.subjects?.length > 0) && !linkedBySubject.has(c._id))) &&
         (!q ||
           [c.name, c.section, teacherName(c.classTeacher), ...(c.subjects || []).map((s) => s.name)]
             .filter(Boolean)
             .some((v) => String(v).toLowerCase().includes(q)))
     );
-  }, [classes, query, level]);
+  }, [classes, query, level, need, linkedBySubject]);
 
   const countFor = useCallback((c) => (studentCounts ? studentCounts[c._id] || 0 : c.numberOfStudents || 0), [studentCounts]);
   const totals = useMemo(
@@ -196,6 +210,11 @@ export default function AllClassesPage() {
 
           <div className="mb-5 flex flex-col gap-3 sm:flex-row">
             <SearchInput value={query} onChange={setQuery} placeholder="Search classes, teachers or subjects" label="Search classes" />
+            <select aria-label="Show classes" value={need} onChange={(e) => setNeed(e.target.value)} className={`${inputClass} sm:w-60`}>
+              <option value="all">All classes</option>
+              <option value="no-teacher">Without a class teacher</option>
+              <option value="no-subjects">Without subjects</option>
+            </select>
             {levels.length > 1 && (
               <div className="flex gap-1 overflow-x-auto rounded-xl bg-white p-1 ring-1 ring-slate-200" role="group" aria-label="Filter by level">
                 {["all", ...levels].map((l) => (
@@ -214,7 +233,7 @@ export default function AllClassesPage() {
           </div>
 
           {filtered.length === 0 ? (
-            <EmptyState icon={Layers} title="No classes match" text="Try a different search or level." action={<button type="button" onClick={() => { setQuery(""); setLevel("all"); }} className={btn.secondary}>Clear filters</button>} />
+            <EmptyState icon={Layers} title="No classes match" text="Try a different search, level or filter." action={<button type="button" onClick={() => { setQuery(""); setLevel("all"); setNeed("all"); }} className={btn.secondary}>Clear filters</button>} />
           ) : (
             <ul className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
               {filtered.map((classData, i) => (

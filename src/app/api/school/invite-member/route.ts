@@ -127,6 +127,7 @@ async function postHandler(request: NextRequest) {
       invitationToken,
       invitedBy: inviter._id,
       invitedAt: new Date(),
+      ...(invitationType === 'new-user' && { lastInvitedAt: new Date() }),
     });
 
     await schoolMember.save();

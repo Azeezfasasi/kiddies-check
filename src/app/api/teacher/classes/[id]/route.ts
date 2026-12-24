@@ -10,6 +10,8 @@ import { connectDB } from "@/utils/db";
 import { Types } from "mongoose";
 import { canUseAcademics } from "@/app/server/lib/schoolAccess";
 import type { PopulatedUser } from "@/types/populated";
+import { clearSetupCache } from "@/app/server/lib/setupChecklist";
+import { isClassTeacherCandidate } from "@/app/server/lib/setupQuickFixes";
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -84,6 +86,10 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
     if (classTeacher !== undefined && String(classTeacher || "") !== String(classData.classTeacher || "")) {
       const locked = await featureGateFor(req, user, schoolId, "class-assignment");
       if (locked) return locked;
+      // The class teacher must be an active teacher or school leader here (the people Class Assignment lists)
+      if (classTeacher && !(await isClassTeacherCandidate(schoolId, String(classTeacher)))) {
+        return Response.json({ error: "Choose an active teacher at this school" }, { status: 400 });
+      }
     }
 
     // Check if new name conflicts
@@ -173,6 +179,7 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
       console.warn("Failed to create ActivityLog for class assignment:", e.message);
     }
 
+    clearSetupCache(schoolId); // the setup checklist counts class teachers and subjects
     return Response.json(
       { message: "Class updated successfully", class: updatedClass },
       { status: 200 }
@@ -209,11 +216,13 @@ async function deleteHandler(req: NextRequest, { params }: { params: Promise<{ i
 
     if (hardDelete) {
       await Class.findByIdAndDelete(id);
+      clearSetupCache(schoolId);
       return Response.json({ message: "Class permanently deleted" }, { status: 200 });
     }
 
     // Soft delete
     await Class.findByIdAndUpdate(id, { isActive: false });
+    clearSetupCache(schoolId);
 
     return Response.json({ message: "Class deleted successfully" }, { status: 200 });
   } catch (error) {

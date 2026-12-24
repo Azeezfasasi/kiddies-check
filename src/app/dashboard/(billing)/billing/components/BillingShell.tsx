@@ -65,20 +65,10 @@ export default function BillingShell({ scope, title, description, actions, child
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1">School</label>
-              {scope.role === "admin" ? (
-                <select value={scope.schoolId} onChange={(e) => scope.selectSchool(e.target.value)} className={selectClass}>
-                  {scope.schools.length === 0 && <option value="">No schools found</option>}
-                  {scope.schools.map((s) => (
-                    <option key={s._id} value={s._id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <div className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-slate-50 text-slate-700">
-                  {scope.schoolName || (scope.initialised ? "No school assigned" : "Loading your school…")}
-                </div>
-              )}
+              <div className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-slate-50 text-slate-700">
+                {scope.schoolName || (scope.initialised ? (scope.role === "admin" ? "Choose a school in the header" : "No school assigned") : "Loading your school…")}
+              </div>
+              {scope.role === "admin" && scope.schoolName && <p className="mt-1 text-xs text-slate-500">Change the school from the header.</p>}
             </div>
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1">
