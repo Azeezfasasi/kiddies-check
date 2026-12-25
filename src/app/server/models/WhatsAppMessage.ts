@@ -40,6 +40,12 @@ const whatsAppMessageSchema = new mongoose.Schema(
     billable: Boolean,
 
     related: { kind: String, id: String },
+    /** Alerts in the same group for the same number go as one message (brothers and sisters) */
+    group: String,
+    /** Sent together with this message instead of on its own */
+    combinedInto: { type: mongoose.Schema.Types.ObjectId, ref: "WhatsAppMessage" },
+    /** When the email fallback went (WhatsApp failed or the template was paused) */
+    fallbackAt: Date,
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   },
   { timestamps: true }
@@ -50,5 +56,6 @@ whatsAppMessageSchema.index({ status: 1, nextAttemptAt: 1 });
 whatsAppMessageSchema.index({ school: 1, createdAt: -1 });
 whatsAppMessageSchema.index({ phone: 1, sentAt: -1 });
 whatsAppMessageSchema.index({ sentAt: -1 });
+whatsAppMessageSchema.index({ status: 1, phone: 1, kind: 1, group: 1 });
 
 export default defineModel("WhatsAppMessage", whatsAppMessageSchema);

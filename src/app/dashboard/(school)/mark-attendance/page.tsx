@@ -154,6 +154,50 @@ export default function MarkAttendancePage() {
     });
   }, [classStudents, query, onlyUnmarked, statusById, pending]);
 
+  /**
+   * A WhatsApp absence alert already went to this child's parent today, and the child is now marked
+   * present or late: offer to send the parent a correction.
+   */
+  const offerCorrection = useCallback(
+    (student) => {
+      const send = async (id: string) => {
+        toast.dismiss(id);
+        try {
+          const res = await fetch("/api/whatsapp/absence-correction", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ schoolId: activeSchoolId, studentId: student._id, date: selectedDate }),
+          });
+          const json = await res.json().catch(() => ({}));
+          if (!res.ok || !json.success) throw new Error(json.message || "The correction couldn't be sent");
+          if (json.sent) toast.success(json.message);
+          else toast(json.message);
+        } catch (e) {
+          toast.error(e instanceof Error ? e.message : "The correction couldn't be sent");
+        }
+      };
+      toast(
+        (t) => (
+          <div className="text-sm">
+            <p>
+              A WhatsApp absence alert already went to {student.firstName || "this child"}&rsquo;s parent today.
+            </p>
+            <div className="mt-2 flex gap-2">
+              <button type="button" onClick={() => send(t.id)} className="rounded-lg bg-kc-navy px-3 py-1.5 font-semibold text-white">
+                Send a correction
+              </button>
+              <button type="button" onClick={() => toast.dismiss(t.id)} className="rounded-lg border border-slate-200 px-3 py-1.5 font-semibold text-slate-700">
+                Not now
+              </button>
+            </div>
+          </div>
+        ),
+        { id: `wa-correction-${student._id}`, duration: 20000 }
+      );
+    },
+    [activeSchoolId, selectedDate]
+  );
+
   /** Mark one student. Shows the new status straight away, then syncs with the server. */
   const markOne = useCallback(
     async (student, status: Status, via: "manual" | "qr-scan" = "manual", quiet = false) => {
@@ -165,7 +209,9 @@ export default function MarkAttendancePage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ schoolId: activeSchoolId, studentId: student._id, classId: selectedClass, date: selectedDate, status, markedVia: via }),
         });
-        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Failed to mark attendance");
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(json.error || "Failed to mark attendance");
+        if (json.whatsapp?.correctionAvailable) offerCorrection(student);
         setRecords((list) => {
           const others = list.filter((r) => r.student?._id?.toString() !== student._id);
           return [{ _id: `local-${student._id}`, student, status, markedVia: via }, ...others];
@@ -184,7 +230,7 @@ export default function MarkAttendancePage() {
         });
       }
     },
-    [canMark, activeSchoolId, selectedClass, selectedDate]
+    [canMark, activeSchoolId, selectedClass, selectedDate, offerCorrection]
   );
 
   const markRestPresent = async () => {

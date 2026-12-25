@@ -5,7 +5,7 @@ import WhatsAppWebhookEvent from "@/app/server/models/WhatsAppWebhookEvent";
 import { setConsent } from "@/app/server/lib/whatsappConsent";
 import { fromMetaNumber, isStopMessage, mergeStatus, parseWebhook, type StatusUpdate } from "@/utils/whatsappDelivery";
 import { whatsappConfig } from "./config";
-import { cancelQueuedFor } from "./queue";
+import { cancelQueuedFor, runFallback } from "./queue";
 import { applyTemplateEvent, pauseTemplate } from "./templates";
 
 /**
@@ -52,6 +52,7 @@ export async function applyStatus(s: StatusUpdate) {
   // Only fill step times that are missing, so repeats don't move them
   for (const k of ["sentAt", "deliveredAt", "readAt"]) if (k in set && (msg as unknown as Record<string, unknown>)[k]) delete set[k];
   if (Object.keys(set).length) await WhatsAppMessage.updateOne({ _id: msg._id }, { $set: set });
+  if (next === "failed") await runFallback(msg._id, s.error?.message || "Meta couldn't deliver this message.");
   if (s.status === "failed" && (s.error?.code === 132015 || s.error?.code === 132016)) {
     await pauseTemplate(msg.template.name, msg.template.language, s.error.code === 132015 ? "Meta paused this template because of low quality." : "Meta disabled this template.");
   }

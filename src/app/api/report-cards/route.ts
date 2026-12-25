@@ -1,3 +1,4 @@
+import { onReportCardPublished } from "@/app/server/lib/whatsapp/alerts";
 import { withAudit } from "@/app/server/lib/audit";
 import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { verifiedUserId } from "@/app/server/lib/requireAccess";
@@ -87,6 +88,11 @@ async function postHandler(req: NextRequest) {
       // Published straight away: print the head teacher's sign-off as it is today
       signoff: status === "published" ? signoffSnapshot(settings?.signoff) : null,
     });
+
+    if (status === "published") {
+      // WhatsApp alert to the parent (once per report card). Never blocks saving.
+      await onReportCardPublished(reportCard).catch((e) => console.error("[Report card WhatsApp]", e?.message));
+    }
 
     return NextResponse.json({ success: true, reportCard }, { status: 201 });
   } catch (error) {
