@@ -8,7 +8,7 @@ export const WHATSAPP_ALERTS = [
     key: "absence",
     label: "Absence alerts",
     description: "When a child is marked absent today. Sent 15 minutes after marking, and cancelled if the mark is corrected.",
-    preview: "Kiddies Check: {child} was marked absent today ({date}) at {school}. If this is unexpected, please contact the school.",
+    preview: "Kiddies Check: today's attendance at {school} ({date}) shows {child} as absent. If this is unexpected, please contact the school.",
   },
   {
     key: "fees",
@@ -20,13 +20,13 @@ export const WHATSAPP_ALERTS = [
     key: "results",
     label: "Report cards",
     description: "When a child's report card is published. Never includes scores or grades.",
-    preview: "Kiddies Check: {child}'s {term} report card from {school} is now available. Sign in to view it: {link}",
+    preview: "Kiddies Check: {school} has published new report cards ({term}) for {child}. Sign in to Kiddies Check to view them.",
   },
   {
     key: "cbt",
     label: "CBT results",
     description: "When staff close a CBT exam that a child took. Never includes scores.",
-    preview: "Kiddies Check: {child}'s results for {exam} at {school} are now available. Sign in to view them: {link}",
+    preview: "Kiddies Check: {school} has released the results of {exam} for {child}. Sign in to Kiddies Check to view them.",
   },
 ] as const;
 

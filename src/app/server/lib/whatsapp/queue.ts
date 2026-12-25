@@ -28,6 +28,31 @@ const prechecks = new Map<string, Precheck>();
 /** Alerts register their own last-minute check (e.g. "is the child still marked absent?"). */
 export const registerPrecheck = (kind: MessageKind, fn: Precheck) => void prechecks.set(kind, fn);
 
+/** What to do when WhatsApp can't deliver an alert that was due (e.g. email the parent instead). */
+export type Fallback = (msg: MessageDoc, reason: string) => Promise<void>;
+const fallbacks = new Map<string, Fallback>();
+export const registerFallback = (kind: MessageKind, fn: Fallback) => void fallbacks.set(kind, fn);
+
+/** The alert rules (prechecks and fallbacks) register themselves when this loads. */
+const loadAlerts = () => import("./alerts");
+
+/**
+ * Runs the alert's fallback once: Meta refused or failed it, or its template is paused.
+ * Not for alerts that were cancelled or skipped on purpose (no consent, test mode, corrected).
+ */
+export async function runFallback(id: unknown, reason: string) {
+  try {
+    await loadAlerts();
+    const msg = await WhatsAppMessage.findOneAndUpdate({ _id: id, fallbackAt: { $exists: false } }, { $set: { fallbackAt: new Date() } }, { new: true });
+    if (!msg) return;
+    const fn = fallbacks.get(msg.kind);
+    if (fn) await fn(msg, reason);
+    else await WhatsAppMessage.updateOne({ _id: id }, { $unset: { fallbackAt: "" } });
+  } catch (error) {
+    console.error("[WhatsApp fallback]", (error as Error)?.message);
+  }
+}
+
 let providerOverride: WhatsAppProvider | null = null;
 /** Tests swap in a mock; nothing else should call this. */
 export const setProviderForTests = (p: WhatsAppProvider | null) => void (providerOverride = p);
@@ -56,6 +81,7 @@ export type EnqueueInput = {
   sendAt?: Date;
   expiresAt?: Date;
   related?: { kind: string; id: string };
+  group?: string;
   createdBy?: unknown;
 };
 
@@ -77,6 +103,7 @@ export async function enqueue(input: EnqueueInput) {
         nextAttemptAt: input.sendAt || new Date(),
         expiresAt: input.expiresAt,
         related: input.related,
+        group: input.group,
         createdBy: input.createdBy,
         status: "queued",
         attempts: 0,
@@ -156,6 +183,7 @@ async function sendOne(msg: MessageDoc, provider: WhatsAppProvider, cfg: WhatsAp
     }
     const cancelled = "cancel" in check;
     await WhatsAppMessage.updateOne({ _id: msg._id }, { $set: { status: cancelled ? "cancelled" : "skipped", skipReason: cancelled ? check.cancel : check.skip }, $unset: { lockedAt: "" } });
+    if (!cancelled && check.skip.startsWith("Template paused")) await runFallback(msg._id, check.skip);
     return { outcome: cancelled ? "cancelled" : "skipped" };
   }
 
@@ -192,6 +220,7 @@ async function sendOne(msg: MessageDoc, provider: WhatsAppProvider, cfg: WhatsAp
       const wait = retryDelayMs(attempts);
       if (wait == null) {
         await WhatsAppMessage.updateOne({ _id: msg._id }, { $set: { status: "failed", failedAt: at, lastError }, $unset: { lockedAt: "" } });
+        await runFallback(msg._id, result.message);
         return { outcome: "failed" };
       }
       await WhatsAppMessage.updateOne({ _id: msg._id }, { $set: { status: "queued", nextAttemptAt: new Date(at.getTime() + wait), lastError }, $unset: { lockedAt: "" } });
@@ -200,12 +229,14 @@ async function sendOne(msg: MessageDoc, provider: WhatsAppProvider, cfg: WhatsAp
     case "template-paused":
       await pauseTemplate(msg.template.name, msg.template.language, result.message);
       await WhatsAppMessage.updateOne({ _id: msg._id }, { $set: { status: "skipped", skipReason: `Template paused: ${result.message}`, lastError }, $unset: { lockedAt: "" } });
+      await runFallback(msg._id, result.message);
       return { outcome: "skipped" };
     case "unknown":
       await WhatsAppMessage.updateOne({ _id: msg._id }, { $set: { status: "unknown", lastError }, $unset: { lockedAt: "" } });
       return { outcome: "unknown" };
     default:
       await WhatsAppMessage.updateOne({ _id: msg._id }, { $set: { status: "failed", failedAt: at, lastError }, $unset: { lockedAt: "" } });
+      await runFallback(msg._id, result.message);
       return { outcome: "failed" };
   }
 }
@@ -221,6 +252,7 @@ export async function processQueue({ limit = 50, timeBudgetMs = 40_000, onlyId }
   const summary: RunSummary = { picked: 0, sent: 0, retrying: 0, failed: 0, unknown: 0, skipped: 0, cancelled: 0, deferred: 0 };
   const now = new Date();
   await releaseStale(now);
+  await loadAlerts();
   const { reconcileUnmatched } = await import("./webhook");
   await reconcileUnmatched().catch((e) => console.error("[WhatsApp reconcile]", e?.message));
 

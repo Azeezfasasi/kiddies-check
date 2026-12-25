@@ -1,3 +1,4 @@
+import { onReportCardPublished } from "@/app/server/lib/whatsapp/alerts";
 import { withAudit } from "@/app/server/lib/audit";
 import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { verifiedUserId } from "@/app/server/lib/requireAccess";
@@ -145,6 +146,13 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
     const updated = await ReportCard.findByIdAndUpdate(id, payload, { new: true })
       .populate({ path: "student", select: "firstName lastName enrollmentNo" })
       .populate({ path: "class", select: "name level section" });
+
+    if (status === "published" && existing.status !== "published" && updated) {
+      // WhatsApp alert to the parent. Once per report card: republishing or editing doesn't resend.
+      await onReportCardPublished({ _id: updated._id, school: existing.school, student: existing.student, term: updated.term, academicYear: updated.academicYear }).catch((e) =>
+        console.error("[Report card WhatsApp]", e?.message)
+      );
+    }
 
     return NextResponse.json({ success: true, reportCard: updated }, { status: 200 });
   } catch (error) {

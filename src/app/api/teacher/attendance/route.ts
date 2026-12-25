@@ -11,6 +11,7 @@ import ActivityLog from "@/app/server/models/ActivityLog";
 import { connectDB } from "@/utils/db";
 import { isAcademicAdmin } from "@/utils/roles";
 import SchoolMember from "@/app/server/models/SchoolMember";
+import { onAttendanceMarked } from "@/app/server/lib/whatsapp/alerts";
 
 // Staff roles that take attendance at their own school
 const ATTENDANCE_ROLES = ["school-leader", "learning-specialist", "teacher"];
@@ -102,6 +103,17 @@ async function postHandler(req: NextRequest) {
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
 
+    // WhatsApp absence alert (or the chance to correct one that already went). Never blocks attendance.
+    let whatsapp = { correctionAvailable: false };
+    try {
+      const ymd = typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date)
+        ? date
+        : `${attendanceDate.getFullYear()}-${String(attendanceDate.getMonth() + 1).padStart(2, "0")}-${String(attendanceDate.getDate()).padStart(2, "0")}`;
+      whatsapp = await onAttendanceMarked({ schoolId, studentId, attendanceId: attendance._id, status, ymd });
+    } catch (waError) {
+      console.error("[Attendance WhatsApp]", (waError as Error)?.message);
+    }
+
     // Send notification email to parent if assigned
     if (student.parent && student.parent.email) {
       try {
@@ -151,7 +163,7 @@ async function postHandler(req: NextRequest) {
     }
 
     return Response.json(
-      { message: "Attendance marked successfully", attendance },
+      { message: "Attendance marked successfully", attendance, whatsapp },
       { status: 200 }
     );
   } catch (error) {

@@ -248,3 +248,27 @@ export function parseWebhook(payload: unknown): ParsedWebhook {
 
 /** Template events that mean "don't use this template now". */
 export const TEMPLATE_STOP_EVENTS = new Set(["PAUSED", "DISABLED", "REJECTED", "PENDING_DELETION", "DELETED", "ARCHIVED", "LIMIT_EXCEEDED"]);
+
+// ---------------------------------------------------------------------------------------------
+// School days (absence alerts): not at weekends or on the academic calendar's holidays
+// ---------------------------------------------------------------------------------------------
+
+/** Saturday or Sunday, for a Lagos date "2026-12-26". */
+export function isWeekend(ymd: string) {
+  const day = new Date(`${ymd}T12:00:00Z`).getUTCDay();
+  return day === 0 || day === 6;
+}
+
+/**
+ * Whether a holiday falls on the Lagos date `ymd`. Holiday dates may be saved as midnight UTC or
+ * midnight Lagos time; either way the Lagos date is the holiday.
+ */
+export function isHolidayOn(ymd: string, holidayDates: (Date | string | null | undefined)[]) {
+  return holidayDates.some((d) => {
+    if (!d) return false;
+    const at = new Date(d);
+    if (Number.isNaN(at.getTime())) return false;
+    // Midnight UTC is 1am in Lagos and midnight Lagos is 11pm UTC the day before: both read as the same Lagos date
+    return lagosDate(at) === ymd;
+  });
+}

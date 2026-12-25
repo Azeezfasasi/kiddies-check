@@ -8,6 +8,8 @@ import { alertLabel } from "@/utils/whatsapp";
 type Row = {
   id: string;
   kind: string;
+  correction?: boolean;
+  children?: string[];
   status: string;
   phone: string;
   parentName: string;
@@ -107,7 +109,8 @@ export default function DeliveryLog({ schoolId, all = false, refreshKey = 0 }: {
                     <div className="min-w-0">
                       <p className="font-medium text-kc-ink">{r.parentName || "Parent"} <span className="font-normal text-slate-500">· {r.phone}</span></p>
                       <p className="text-xs text-slate-500">
-                        {r.kind === "test" ? "Test message" : alertLabel(r.kind)}
+                        {r.kind === "test" ? "Test message" : r.correction ? "Absence correction" : alertLabel(r.kind)}
+                        {r.children?.length ? ` for ${r.children.join(", ")}` : ""}
                         {r.schoolName ? ` · ${r.schoolName}` : ""} · {latest}
                         {r.attempts > 1 ? ` · ${r.attempts} tries` : ""}
                       </p>

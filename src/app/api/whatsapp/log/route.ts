@@ -6,6 +6,7 @@ import { canActOnSchool, canManageMembers } from "@/app/server/lib/schoolMembers
 import WhatsAppMessage from "@/app/server/models/WhatsAppMessage";
 import "@/app/server/models/User";
 import "@/app/server/models/School";
+import "@/app/server/models/Student";
 import { maskPhone } from "@/utils/phone";
 import { hasAllSchoolAccess } from "@/utils/roles";
 import { MESSAGE_STATUSES } from "@/utils/whatsappDelivery";
@@ -30,6 +31,9 @@ type Row = {
   failedAt?: Date;
   parent?: { firstName?: string; lastName?: string } | null;
   school?: { name?: string } | null;
+  students?: { firstName?: string }[];
+  related?: { kind?: string };
+  combinedInto?: unknown;
 };
 
 /**
@@ -72,9 +76,10 @@ export async function GET(req: NextRequest) {
         .sort({ createdAt: -1 })
         .skip((page - 1) * PAGE)
         .limit(PAGE)
-        .select("kind status phone skipReason lastError attempts createdAt nextAttemptAt sentAt deliveredAt readAt failedAt parent school")
+        .select("kind status phone skipReason lastError attempts createdAt nextAttemptAt sentAt deliveredAt readAt failedAt parent school students related combinedInto")
         .populate("parent", "firstName lastName")
         .populate("school", "name")
+        .populate("students", "firstName")
         .lean<Row[]>(),
       WhatsAppMessage.countDocuments(filter),
     ]);
@@ -87,6 +92,8 @@ export async function GET(req: NextRequest) {
       rows: rows.map((r) => ({
         id: String(r._id),
         kind: r.kind,
+        correction: r.related?.kind === "absence-correction",
+        children: (r.students || []).map((s) => s?.firstName).filter(Boolean),
         status: r.status,
         phone: maskPhone(r.phone),
         parentName: r.parent ? `${r.parent.firstName || ""} ${r.parent.lastName || ""}`.trim() : r.kind === "test" ? "Test message" : "",
