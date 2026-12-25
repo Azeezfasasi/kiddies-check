@@ -11,6 +11,9 @@ import { verifiedUserId } from '@/app/server/lib/requireAccess';
 import { syncAccountRoleWithMembership } from '@/app/server/lib/schoolMembers';
 import { linkWaitingChildren } from '@/app/server/lib/parentLinking';
 import { explainMissingInvitation } from '@/app/server/lib/invitationStatus';
+import School from '@/app/server/models/School';
+import { setConsent } from '@/app/server/lib/whatsappConsent';
+import { consentWording } from '@/utils/whatsapp';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key';
 const JWT_EXPIRE = process.env.JWT_EXPIRE || '30d';
@@ -208,6 +211,16 @@ async function postHandler(request: NextRequest) {
     await syncAccountRoleWithMembership(user._id, schoolMember.role, schoolId);
     // Children the school added with the invited email (it may have been changed on the form)
     await linkWaitingChildren(user._id, invitedEmail ? [invitedEmail] : []).catch((e) => console.error('Error linking children on accept:', e));
+
+    // WhatsApp alerts: only when an invited parent ticked the (unticked) box, for a usable number
+    if (schoolMember.role === 'parent' && body.whatsappConsent === true && user.whatsapp?.phoneStatus === 'valid') {
+      try {
+        const school = await School.findById(schoolId).select('name').lean<{ name?: string } | null>();
+        await setConsent(user, { status: 'granted', source: 'registration', wording: consentWording(school?.name), schoolId: String(schoolId) }, user);
+      } catch (consentError) {
+        console.error('Error recording WhatsApp consent on accept:', consentError.message);
+      }
+    }
 
     // Mark invitation as accepted
     schoolMember.status = 'active';

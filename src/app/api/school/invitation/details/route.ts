@@ -4,6 +4,7 @@ import SchoolMember from '@/app/server/models/SchoolMember';
 import { connectDB } from '@/app/server/db/connect';
 import type { PopulatedUser } from "@/types/populated";
 import { explainMissingInvitation } from "@/app/server/lib/invitationStatus";
+import School from "@/app/server/models/School";
 
 /**
  * GET /api/school/invitation/details?invitationToken=XXX&schoolId=YYY
@@ -59,11 +60,15 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    // The school name is shown in the WhatsApp consent wording on the sign-up form
+    const school = await School.findById(schoolId).select("name").lean<{ name?: string } | null>();
+
     return NextResponse.json(
       {
         success: true,
         data: {
           email,
+          schoolName: school?.name || "",
           firstName: schoolMember.user?.firstName,
           lastName: schoolMember.user?.lastName,
           role: schoolMember.role,

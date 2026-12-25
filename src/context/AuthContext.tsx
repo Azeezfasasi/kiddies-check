@@ -74,6 +74,8 @@ export interface RegistrationInput {
   role: string;
   password: string;
   confirmPassword: string;
+  // Parents only: they ticked the WhatsApp alerts box (never ticked for them)
+  whatsappConsent?: boolean;
   schoolType?: string;
   schoolId?: string;
   // School leaders

@@ -1,13 +1,14 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Baby, Edit2, Eye, Link2, Lock, LockOpen, Mail, School, Trash2, UserMinus, Users } from 'lucide-react';
+import { Baby, Edit2, Eye, Link2, Lock, LockOpen, Mail, MessageCircle, School, Trash2, UserMinus, Users } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import ParentDetailsModal from '@/app/components/ParentDetailsModal';
 import EditParentModal from '@/app/components/EditParentModal';
 import ParentChildrenModal from '@/app/components/ParentChildrenModal';
 import MessageParentModal from '@/app/components/MessageParentModal';
+import WhatsAppConsentModal from '@/components/whatsapp/WhatsAppConsentModal';
 import ParentMatchesModal from '@/app/components/ParentMatchesModal';
 import { useAuth } from '@/context/AuthContext';
 import { can, withFeature } from '@/utils/roles';
@@ -17,13 +18,15 @@ const PAGE_SIZE = 12;
 const fullName = (p) => [p?.firstName, p?.lastName].filter(Boolean).join(' ') || p?.email || 'Unnamed parent';
 const initials = (p) => `${p?.firstName?.[0] || ''}${p?.lastName?.[0] || ''}`.toUpperCase() || '?';
 
-type Modal = { kind: 'details' | 'edit' | 'children' | 'message' | 'toggle' | 'delete' | 'remove'; parent: any } | null;
+type Modal = { kind: 'details' | 'edit' | 'children' | 'message' | 'whatsapp' | 'toggle' | 'delete' | 'remove'; parent: any } | null;
 
 export default function SchoolParentList() {
   const { user } = useAuth();
   // Editing, disabling and deleting accounts are platform-admin actions; school staff remove
   // a parent from their own school instead
   const canManageAccounts = user?.role === 'admin' || can(user?.role, 'users', 'edit');
+  // School leaders record WhatsApp consent a parent gave them directly (checked again on the server)
+  const canRecordWhatsApp = ['admin', 'school-leader', 'learning-specialist'].includes(user?.role) || can(user?.role, 'school-manager', 'edit');
 
   const [parents, setParents] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -134,6 +137,7 @@ export default function SchoolParentList() {
 
   const actionsFor = (parent) => [
     { label: 'Message', icon: Mail, onClick: () => setModal({ kind: 'message', parent }) },
+    ...(canRecordWhatsApp ? [{ label: 'WhatsApp consent', icon: MessageCircle, onClick: () => setModal({ kind: 'whatsapp', parent }) }] : []),
     ...(canManageAccounts
       ? [
           { label: 'Edit details', icon: Edit2, onClick: () => setModal({ kind: 'edit', parent }) },
@@ -274,6 +278,7 @@ export default function SchoolParentList() {
           />
         )}
         {modal?.kind === 'message' && <MessageParentModal parent={modal.parent} onClose={() => setModal(null)} />}
+        {modal?.kind === 'whatsapp' && <WhatsAppConsentModal schoolId={schoolId} parent={modal.parent} onClose={() => setModal(null)} />}
         {confirmCopy && modal && (
           <ConfirmDialog title={confirmCopy.title} message={confirmCopy.message} confirmLabel={confirmCopy.label} tone={confirmCopy.tone} busy={busy} onConfirm={runConfirm} onCancel={() => setModal(null)} />
         )}

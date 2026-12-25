@@ -3,6 +3,7 @@ import { defineModel } from "./defineModel";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { ALL_ROLES, hasAllSchoolAccess, isPlatformRole } from "@/utils/roles";
+import { normalizePhone } from "@/utils/phone";
 
 const userSchema = new mongoose.Schema(
   {
@@ -178,6 +179,36 @@ const userSchema = new mongoose.Schema(
       default: false,
     },
 
+    // WhatsApp alerts (parents). The number comes from `phone` (kept as typed) and is
+    // recalculated whenever it changes. Consent counts only for the number it was given for.
+    whatsapp: {
+      phone: String, // international format, e.g. +2348012345678; empty when invalid
+      phoneOriginal: String,
+      phoneStatus: { type: String, enum: ["valid", "invalid", "missing"] },
+      phoneIssue: String,
+      phoneCheckedAt: Date,
+      consent: {
+        status: { type: String, enum: ["none", "granted", "withdrawn"] },
+        phone: String, // the number the consent was given for
+        at: Date,
+        source: { type: String, enum: ["registration", "profile", "staff", "stop-reply"] },
+        wording: String, // exactly what the parent was shown
+        wordingVersion: String,
+        recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+        method: { type: String, enum: ["in-person", "paper-form", "phone-call", "other"] }, // staff-recorded only
+        note: String,
+        school: { type: mongoose.Schema.Types.ObjectId, ref: "School" }, // the school whose staff recorded it
+      },
+      // Which alerts they want: missing means yes, false means they turned it off
+      alerts: {
+        absence: Boolean,
+        fees: Boolean,
+        results: Boolean,
+        cbt: Boolean,
+      },
+      waUserId: String, // WhatsApp's own user id, from webhooks (some users have no phone in webhooks)
+    },
+
     // Metadata
     createdAt: {
       type: Date,
@@ -201,6 +232,22 @@ userSchema.index({ isActive: 1 });
 userSchema.index({ role: 1, isActive: 1 });
 userSchema.index({ createdAt: -1 });
 // managedSchools already has index: true in field definition
+
+// Parents with a WhatsApp number on file, by number (STOP replies and the delivery log)
+userSchema.index({ "whatsapp.phone": 1 }, { sparse: true });
+
+// The WhatsApp number in international format, whenever the phone number is set or changed
+userSchema.pre("save", function (next) {
+  if (this.isNew || this.isModified("phone")) {
+    const check = normalizePhone(this.phone);
+    this.set("whatsapp.phone", check.e164 || undefined);
+    this.set("whatsapp.phoneOriginal", check.original || undefined);
+    this.set("whatsapp.phoneStatus", check.status);
+    this.set("whatsapp.phoneIssue", check.issue || undefined);
+    this.set("whatsapp.phoneCheckedAt", new Date());
+  }
+  next();
+});
 
 // Hash password before saving
 userSchema.pre("save", async function (next) {
