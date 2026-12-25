@@ -22,7 +22,7 @@ function preview(key: WhatsAppAlertKey, school: string) {
     .replace("{child}", "Ada")
     .replace("{school}", school || "your school")
     .replace("{date}", today)
-    .replace("{term}", "Second term")
+    .replace("{term}", "Second Term 2026/2027")
     .replace("{balance}", "₦45,000")
     .replace("{due date}", "15 Jan")
     .replace("{exam}", "Mathematics CBT")
@@ -137,7 +137,7 @@ export default function WhatsAppAlertsPage() {
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h2 className="font-semibold text-kc-ink">WhatsApp alerts for {data.schoolName || "your school"}</h2>
-                <p className="mt-0.5 text-sm text-slate-600">Only parents who agreed to WhatsApp alerts get them, and they can turn them off at any time. Alerts are held between 8pm and 7am.</p>
+                <p className="mt-0.5 text-sm text-slate-600">Only parents who agreed to WhatsApp alerts get them, and they can turn them off at any time. Alerts are held between 8pm and 7am. Parent invitations are still sent by email.</p>
               </div>
               <Switch checked={draft.enabled} onChange={(v) => setDraft({ ...draft, enabled: v })} disabled={!edit} label="WhatsApp alerts for this school" />
             </div>
@@ -176,7 +176,7 @@ export default function WhatsAppAlertsPage() {
                           );
                         })}
                       </div>
-                      <p className="mt-2 text-xs text-slate-500">At most one fee reminder per child per week. The balance is checked again just before sending.</p>
+                      <p className="mt-2 text-xs text-slate-500">Reminders go out from 7am on these days, only for bills that still have a balance. At most one per child per week, and the balance is checked again just before sending.</p>
                     </fieldset>
                   )}
                   <div className="mt-4 rounded-xl bg-emerald-50/60 p-3">

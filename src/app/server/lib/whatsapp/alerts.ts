@@ -25,15 +25,15 @@ import { enqueue, processQueue, registerFallback, registerPrecheck, type Prechec
  * number go as one message.
  */
 
-type Id = mongoose.Types.ObjectId | string;
-type MessageDoc = InstanceType<typeof WhatsAppMessage>;
+export type Id = mongoose.Types.ObjectId | string;
+export type MessageDoc = InstanceType<typeof WhatsAppMessage>;
 
-const SENT = ["sent", "delivered", "read", "unknown"];
-const tpl = (key: TemplateKey) => ({ name: TEMPLATES[key].name, language: TEMPLATES[key].language });
-const appUrl = () => (process.env.NEXT_PUBLIC_APP_URL || process.env.FRONTEND_URL || "http://localhost:3000").replace(/\/$/, "");
+export const SENT = ["sent", "delivered", "read", "unknown"];
+export const tpl = (key: TemplateKey) => ({ name: TEMPLATES[key].name, language: TEMPLATES[key].language });
+export const appUrl = () => (process.env.NEXT_PUBLIC_APP_URL || process.env.FRONTEND_URL || "http://localhost:3000").replace(/\/$/, "");
 
 /** The school has this alert switched on (and the feature isn't off in School Features). */
-async function schoolWants(schoolId: Id, kind: WhatsAppAlertKey) {
+export async function schoolWants(schoolId: Id, kind: WhatsAppAlertKey) {
   const [settings, levels] = await Promise.all([
     WhatsAppSettings.findOne({ school: schoolId }).select("enabled alerts").lean<{ enabled?: boolean; alerts?: Record<string, { on?: boolean }> } | null>(),
     schoolFeatureLevels(String(schoolId)),
@@ -42,7 +42,7 @@ async function schoolWants(schoolId: Id, kind: WhatsAppAlertKey) {
 }
 
 /** The child's linked parent, if they agreed to WhatsApp and want this alert. */
-async function parentFor(studentId: Id, kind: WhatsAppAlertKey) {
+export async function parentFor(studentId: Id, kind: WhatsAppAlertKey) {
   const student = await Student.findById(studentId).select("parent school isActive firstName").lean<{ parent?: Id; school?: Id; isActive?: boolean; firstName?: string } | null>();
   if (!student?.parent || student.isActive === false) return null;
   const parent = await User.findById(student.parent).select("whatsapp isActive accountStatus").lean<{ _id: Id; whatsapp?: Parameters<typeof consentState>[0]; isActive?: boolean; accountStatus?: string } | null>();
@@ -51,15 +51,15 @@ async function parentFor(studentId: Id, kind: WhatsAppAlertKey) {
   return { parentId: parent._id, phone: parent.whatsapp!.phone as string, student };
 }
 
-const schoolName = async (schoolId: unknown) => (await School.findById(schoolId).select("name").lean<{ name?: string } | null>())?.name || "your child's school";
-const firstNames = async (ids: unknown[]) => {
+export const schoolName = async (schoolId: unknown) => (await School.findById(schoolId).select("name").lean<{ name?: string } | null>())?.name || "your child's school";
+export const firstNames = async (ids: unknown[]) => {
   const list = await Student.find({ _id: { $in: ids } }).select("firstName").lean<{ _id: unknown; firstName?: string }[]>();
   const byId = new Map(list.map((s) => [String(s._id), s.firstName || ""]));
   return ids.map((id) => byId.get(String(id)) || "").filter(Boolean);
 };
 
 /** Queues an alert, or wakes it up again if it was called off before it went. */
-async function queueOrReopen(input: Parameters<typeof enqueue>[0]) {
+export async function queueOrReopen(input: Parameters<typeof enqueue>[0]) {
   const { created, message } = await enqueue(input);
   if (created) return { message, state: "queued" as const };
   if (message.status === "queued") {
@@ -81,7 +81,7 @@ async function queueOrReopen(input: Parameters<typeof enqueue>[0]) {
  * Folds brothers' and sisters' alerts that are due now (same kind, number and group) into this
  * message. Each must still be valid (`stillValid`); it is then marked as sent together with this one.
  */
-async function combineSiblings(msg: MessageDoc, stillValid: (sib: MessageDoc) => Promise<boolean>) {
+export async function combineSiblings(msg: MessageDoc, stillValid: (sib: MessageDoc) => Promise<boolean>) {
   const students = msg.students.map(String);
   if (!msg.group) return students;
   const siblings = await WhatsAppMessage.find({
@@ -101,7 +101,7 @@ async function combineSiblings(msg: MessageDoc, stillValid: (sib: MessageDoc) =>
 }
 
 /** Saves the final children and wording on the message just before it goes. */
-async function finalise(msg: MessageDoc, students: string[], params: string[]) {
+export async function finalise(msg: MessageDoc, students: string[], params: string[]) {
   msg.students = students.map((s) => new mongoose.Types.ObjectId(s)) as typeof msg.students;
   msg.bodyParams = params;
   await WhatsAppMessage.updateOne({ _id: msg._id }, { $set: { students: msg.students, bodyParams: params } });
@@ -323,14 +323,18 @@ const cbtPrecheck: Precheck = async (msg) => {
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
-async function emailFallback(msg: MessageDoc, key: TemplateKey, subject: string) {
+export async function emailFallback(msg: MessageDoc, key: TemplateKey, subject: string, buildParams?: (msg: MessageDoc) => Promise<string[]>) {
   const parent = await User.findById(msg.parent).select("email firstName isActive").lean<{ email?: string; firstName?: string; isActive?: boolean } | null>();
   if (!parent?.email || parent.isActive === false) return;
   // The wording is built just before sending; if WhatsApp never got that far, build it now
   // (for this message's own children only: nothing else is folded in)
   let params = msg.bodyParams;
   if (!params?.length) {
-    params = key === "results" ? await resultsParams(msg, await loadCard(msg), msg.students) : await cbtParams(msg, (await loadAttempt(msg)).exam?.title, msg.students);
+    params = buildParams
+      ? await buildParams(msg)
+      : key === "results"
+        ? await resultsParams(msg, await loadCard(msg), msg.students)
+        : await cbtParams(msg, (await loadAttempt(msg)).exam?.title, msg.students);
   }
   const text = renderTemplate(key, params);
   const link = `${appUrl()}${TEMPLATES[key].button?.path || "/dashboard/my-children"}`;

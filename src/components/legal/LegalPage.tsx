@@ -18,12 +18,15 @@ export default function LegalPage({
   intro,
   sections,
   related,
+  lastUpdated = LEGAL_LAST_UPDATED,
 }: {
   eyebrow: string;
   title: string;
   intro: ReactNode;
   sections: LegalSection[];
   related: { href: string; label: string };
+  /** Defaults to the shared date; a page changed on its own passes its own */
+  lastUpdated?: string;
 }) {
   return (
     <div className={`${displayFont.variable} bg-kc-cream`}>
@@ -35,7 +38,7 @@ export default function LegalPage({
             {eyebrow}
           </p>
           <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight text-kc-ink sm:text-5xl">{title}</h1>
-          <p className="mt-3 text-sm text-slate-500">Last updated: {LEGAL_LAST_UPDATED}</p>
+          <p className="mt-3 text-sm text-slate-500">Last updated: {lastUpdated}</p>
           <div className="mt-5 max-w-3xl text-lg leading-relaxed text-slate-600">{intro}</div>
         </div>
       </header>

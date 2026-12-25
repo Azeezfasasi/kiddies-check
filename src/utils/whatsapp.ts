@@ -14,7 +14,7 @@ export const WHATSAPP_ALERTS = [
     key: "fees",
     label: "Fee reminders",
     description: "Polite reminders about an unpaid balance, on the days you choose around the due date. Paid and waived bills are skipped.",
-    preview: "Kiddies Check: a reminder from {school} that {child}'s {term} fees have a balance of {balance}, due on {due date}. View the bill: {link}",
+    preview: "Kiddies Check: a reminder from {school} that the {term} school fees for {child} have an outstanding balance of {balance} (due date: {due date}). Sign in to Kiddies Check to view the bill.",
   },
   {
     key: "results",

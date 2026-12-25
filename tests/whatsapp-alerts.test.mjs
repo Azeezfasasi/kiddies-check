@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { TEMPLATES, cleanParam, joinNames, renderTemplate, sampleText, shortDate, termLabel } from "../src/utils/whatsappTemplates.ts";
+import { TEMPLATES, cleanParam, joinNames, naira, renderTemplate, sampleText, shortDate, termLabel } from "../src/utils/whatsappTemplates.ts";
 import { WHATSAPP_ALERTS } from "../src/utils/whatsapp.ts";
-import { isHolidayOn, isWeekend } from "../src/utils/whatsappDelivery.ts";
+import { addDays, billOwing, feeDueDatesFor, isHolidayOn, isWeekend } from "../src/utils/whatsappDelivery.ts";
 
 test("templates follow Meta's rules and ours", () => {
   for (const [key, t] of Object.entries(TEMPLATES)) {
@@ -27,11 +27,12 @@ test("results and CBT messages never carry scores or grades", () => {
 
 test("the settings page previews say exactly what the templates say", () => {
   const preview = (key) => WHATSAPP_ALERTS.find((a) => a.key === key).preview;
-  const fill = (s, v) => s.replace("{school}", v.school).replace("{date}", v.date).replace("{child}", v.child).replace("{term}", v.term).replace("{exam}", v.exam);
-  const v = { school: "Holy Kids School", date: "Mon 12 Jan", child: "Ada", term: "First Term 2026/2027", exam: "Maths test" };
+  const fill = (s, v) => s.replace("{school}", v.school).replace("{date}", v.date).replace("{child}", v.child).replace("{term}", v.term).replace("{exam}", v.exam).replace("{balance}", v.balance).replace("{due date}", v.due);
+  const v = { school: "Holy Kids School", date: "Mon 12 Jan", child: "Ada", term: "First Term 2026/2027", exam: "Maths test", balance: "₦25,000", due: "Mon 12 Jan" };
   assert.equal(fill(preview("absence"), v), renderTemplate("absence", [v.school, v.date, v.child]));
   assert.equal(fill(preview("results"), v), renderTemplate("results", [v.school, v.term, v.child]));
   assert.equal(fill(preview("cbt"), v), renderTemplate("cbt", [v.school, v.exam, v.child]));
+  assert.equal(fill(preview("fees"), v), renderTemplate("fees", [v.school, v.term, v.child, v.balance, v.due]));
   assert.match(sampleText("absence"), /Holy Kids School/);
 });
 
@@ -69,4 +70,32 @@ test("no absence alerts at weekends or on holidays", () => {
   assert.equal(isHolidayOn("2026-12-25", [new Date("2026-12-24T23:00:00Z")]), true);
   assert.equal(isHolidayOn("2026-12-24", [new Date("2026-12-24T23:00:00Z")]), false, "the day before isn't a holiday");
   assert.equal(isHolidayOn("2026-12-28", [new Date("2026-12-25T00:00:00Z"), null, "bad"]), false);
+});
+
+test("fee reminders go on the chosen days around the due date", () => {
+  assert.equal(addDays("2027-01-31", 1), "2027-02-01");
+  assert.equal(addDays("2027-03-01", -1), "2027-02-28");
+  assert.equal(addDays("2026-12-25", 7), "2027-01-01");
+  // Today 12 Jan: "7 days before" is for bills due 19 Jan, "on the day" for 12 Jan, "7 days after" for 5 Jan
+  const map = feeDueDatesFor("2027-01-12", [-7, 0, 7]);
+  assert.deepEqual([...map.entries()], [["2027-01-19", -7], ["2027-01-12", 0], ["2027-01-05", 7]]);
+});
+
+test("paid, waived, carried forward and overpaid bills get no reminder", () => {
+  assert.equal(billOwing({ status: "unpaid", balance: 5000 }), true);
+  assert.equal(billOwing({ status: "partial", balance: 0.5 }), true);
+  assert.equal(billOwing({ status: "paid", balance: 0 }), false);
+  assert.equal(billOwing({ status: "overpaid", balance: -100 }), false);
+  assert.equal(billOwing({ status: "waived", balance: 0, waived: true }), false);
+  assert.equal(billOwing({ status: "unpaid", balance: 5000, waived: true }), false);
+  assert.equal(billOwing({ status: "carried-forward", balance: 0 }), false);
+  assert.equal(billOwing({ status: "unpaid", balance: 0 }), false);
+  assert.equal(billOwing(null), false);
+});
+
+test("balances read like the bills", () => {
+  assert.equal(naira(25000), "₦25,000");
+  assert.equal(naira(1234.5), "₦1,234.50");
+  assert.equal(naira("90000"), "₦90,000");
+  assert.equal(naira(undefined), "₦0");
 });

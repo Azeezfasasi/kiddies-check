@@ -56,6 +56,8 @@ whatsAppMessageSchema.index({ status: 1, nextAttemptAt: 1 });
 whatsAppMessageSchema.index({ school: 1, createdAt: -1 });
 whatsAppMessageSchema.index({ phone: 1, sentAt: -1 });
 whatsAppMessageSchema.index({ sentAt: -1 });
+// "Was this child sent a fee reminder this week?"
+whatsAppMessageSchema.index({ kind: 1, students: 1, sentAt: -1 });
 whatsAppMessageSchema.index({ status: 1, phone: 1, kind: 1, group: 1 });
 
 export default defineModel("WhatsAppMessage", whatsAppMessageSchema);
