@@ -13,7 +13,53 @@ import { WHATSAPP_ALERTS, feeOffsetLabel, type SchoolAlertSettings, type WhatsAp
 const CAN_SEE = ["school-leader", "learning-specialist"];
 const OFFSET_CHOICES = [-14, -7, -3, -1, 0, 1, 3, 7, 14];
 
-type Data = { schoolName: string; settings: SchoolAlertSettings; canEdit: boolean; featureLevel: string; updatedAt: string | null };
+type Usage = { month: string; used: number; limit: number; left: number; pct: number; reached: boolean; warn: boolean; estimatedCost: number; costPerMessage: number; byKind: Record<string, number> };
+type Data = { schoolName: string; settings: SchoolAlertSettings; canEdit: boolean; featureLevel: string; updatedAt: string | null; usage: Usage | null };
+
+const naira = (n: number) => `₦${(Number(n) || 0).toLocaleString("en-NG", { maximumFractionDigits: n < 100 ? 2 : 0 })}`;
+const monthName = (key: string) => new Date(`${key}-15T12:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+
+/** This month's WhatsApp messages against the school's limit. */
+function MonthUsage({ usage }: { usage: Usage }) {
+  const bar = usage.reached ? "bg-red-500" : usage.warn ? "bg-amber-500" : "bg-emerald-500";
+  const kinds = WHATSAPP_ALERTS.filter((a) => usage.byKind[a.key]);
+  return (
+    <div className="mt-3 space-y-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="text-sm text-slate-700">
+          <strong className="text-2xl font-semibold text-kc-ink">{usage.used}</strong> of {usage.limit} messages
+        </p>
+        <p className="text-sm text-slate-600">
+          Estimated cost <strong className="text-kc-ink">{naira(usage.estimatedCost)}</strong>
+        </p>
+      </div>
+      <div className="h-2.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={usage.pct} aria-valuemin={0} aria-valuemax={100} aria-label="Share of this month's limit used">
+        <div className={`h-full rounded-full ${bar}`} style={{ width: `${usage.pct}%` }} />
+      </div>
+      {usage.reached ? (
+        <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+          This month&rsquo;s limit is reached. Until next month, alerts go to parents by email instead. A platform admin can raise the limit.
+        </p>
+      ) : usage.warn ? (
+        <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+          {usage.pct}% of this month&rsquo;s limit is used. When it&rsquo;s reached, alerts go by email until next month.
+        </p>
+      ) : null}
+      {kinds.length > 0 && (
+        <ul className="flex flex-wrap gap-2 text-xs text-slate-600" aria-label="Messages by alert">
+          {kinds.map((a) => (
+            <li key={a.key} className="rounded-full bg-slate-100 px-2.5 py-1">
+              {a.label}: {usage.byKind[a.key]}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-xs text-slate-500">
+        {monthName(usage.month)}. Estimates use {naira(usage.costPerMessage)} per message; Meta&rsquo;s bill is the final figure.
+      </p>
+    </div>
+  );
+}
 
 function preview(key: WhatsAppAlertKey, school: string) {
   const text = WHATSAPP_ALERTS.find((a) => a.key === key)!.preview;
@@ -196,7 +242,7 @@ export default function WhatsAppAlertsPage() {
 
           <Panel>
             <h2 className="font-semibold text-kc-ink">This month</h2>
-            <p className="mt-1 text-sm text-slate-600">Messages sent and their cost will show here once alerts start going out.</p>
+            {data.usage ? <MonthUsage usage={data.usage} /> : <p className="mt-1 text-sm text-slate-600">Messages sent and their cost will show here once alerts start going out.</p>}
           </Panel>
 
           {data.canEdit && (

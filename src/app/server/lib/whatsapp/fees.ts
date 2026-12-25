@@ -1,10 +1,14 @@
 import StudentBill from "@/app/server/models/StudentBill";
+import Student from "@/app/server/models/Student";
+import User from "@/app/server/models/User";
 import WhatsAppMessage from "@/app/server/models/WhatsAppMessage";
 import WhatsAppSettings from "@/app/server/models/WhatsAppSettings";
-import { DEFAULT_FEE_OFFSETS } from "@/utils/whatsapp";
+import { DEFAULT_FEE_OFFSETS, consentState, wantsAlert } from "@/utils/whatsapp";
 import { addDays, billOwing, feeDueDatesFor, inQuietHours, lagosDate, lagosTime } from "@/utils/whatsappDelivery";
 import { cleanParam, joinNames, naira, shortDate, termLabel } from "@/utils/whatsappTemplates";
-import { registerFallback, registerPrecheck, type Precheck } from "./queue";
+import { getState, registerFallback, registerPrecheck, type Precheck } from "./queue";
+import { whatsappConfig } from "./config";
+import { monthlyUsage } from "./usage";
 import {
   SENT,
   combineSiblings,
@@ -69,7 +73,7 @@ async function feeParams(msg: MessageDoc, bill: BillLean, students: unknown[], d
     cleanParam(termLabel(bill.term, bill.academicSession)),
     cleanParam(joinNames(await firstNames(students)), 80),
     naira(total),
-    shortDate(due),
+    due === "none" ? "not set" : shortDate(due),
   ];
 }
 
@@ -79,7 +83,8 @@ const feesPrecheck: Precheck = async (msg) => {
   const bill = await loadBill(msg);
   if (!billOwing(bill)) return { cancel: "The bill was paid, waived or carried forward" };
   const { due, day } = groupParts(msg.group);
-  if (!bill!.dueDate || lagosDate(bill!.dueDate) !== due) return { cancel: "The bill's due date changed" };
+  const dueNow = bill!.dueDate ? lagosDate(bill!.dueDate) : "none";
+  if (dueNow !== due) return { cancel: "The bill's due date changed" };
   if (await remindedThisWeek(msg.students, day, msg._id)) return { skip: "A fee reminder already went for this child this week" };
 
   const students = await combineSiblings(msg, async (sib) => {
@@ -161,6 +166,126 @@ export async function planFeeReminders({ now = new Date(), timeBudgetMs = 10_000
     summary.skipped += r.skipped;
   }
   return summary;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Bulk reminders sent by staff from Billing (with a preview of who gets one and the cost first)
+// ---------------------------------------------------------------------------------------------
+
+export const SKIP_REASONS = {
+  notOwing: "Not owing",
+  noParent: "No linked parent account",
+  noConsent: "Parent hasn't agreed to WhatsApp alerts",
+  turnedOff: "Parent turned fee reminders off",
+  thisWeek: "Already had a fee reminder this week",
+  queuedToday: "Already has a WhatsApp reminder today",
+} as const;
+
+type Planned = { bill: BillLean; parentId: Id; phone: string; group: string; key: string };
+
+/**
+ * Who would get a WhatsApp fee reminder for these bills, who wouldn't and why, how many messages
+ * that is (brothers and sisters share one) and the estimated cost against this month's limit.
+ */
+export async function checkFeeReminders(schoolId: Id, billIds: unknown[], now = new Date()) {
+  const today = lagosDate(now);
+  const cfg = whatsappConfig();
+  const [state, wants, usage] = await Promise.all([getState(), schoolWants(schoolId, "fees"), monthlyUsage(schoolId, now)]);
+  const blocked = state.emergencyStop
+    ? "WhatsApp sending is paused for the whole platform right now."
+    : !wants
+      ? "Fee reminders on WhatsApp are switched off for your school. A school leader can turn them on in WhatsApp Alerts."
+      : null;
+
+  const bills = await StudentBill.find({ _id: { $in: billIds }, school: schoolId }).select(BILL_FIELDS).lean<BillLean[]>();
+  const students = await Student.find({ _id: { $in: bills.map((b) => b.student) } }).select("parent school isActive").lean<{ _id: Id; parent?: Id; school?: Id; isActive?: boolean }[]>();
+  const studentById = new Map(students.map((s) => [String(s._id), s]));
+  const parents = await User.find({ _id: { $in: students.map((s) => s.parent).filter(Boolean) } })
+    .select("whatsapp isActive accountStatus")
+    .lean<{ _id: Id; whatsapp?: Parameters<typeof consentState>[0]; isActive?: boolean; accountStatus?: string }[]>();
+  const parentById = new Map(parents.map((p) => [String(p._id), p]));
+
+  const skipped: Record<string, number> = {};
+  const skip = (reason: string) => void (skipped[reason] = (skipped[reason] || 0) + 1);
+  const planned: Planned[] = [];
+  for (const bill of bills) {
+    if (!billOwing(bill)) {
+      skip(SKIP_REASONS.notOwing);
+      continue;
+    }
+    const student = studentById.get(String(bill.student));
+    const parent = student?.parent && student.isActive !== false && String(student.school) === String(schoolId) ? parentById.get(String(student.parent)) : undefined;
+    if (!parent || parent.isActive === false || parent.accountStatus === "deleted") {
+      skip(SKIP_REASONS.noParent);
+      continue;
+    }
+    if (!consentState(parent.whatsapp).active) {
+      skip(SKIP_REASONS.noConsent);
+      continue;
+    }
+    if (!wantsAlert(parent.whatsapp, "fees")) {
+      skip(SKIP_REASONS.turnedOff);
+      continue;
+    }
+    if (await remindedThisWeek([bill.student], today)) {
+      skip(SKIP_REASONS.thisWeek);
+      continue;
+    }
+    const key = `fees:${String(bill._id)}:${today}`;
+    if (await WhatsAppMessage.exists({ dedupeKey: key, status: { $nin: ["cancelled", "skipped"] } })) {
+      skip(SKIP_REASONS.queuedToday);
+      continue;
+    }
+    const due = bill.dueDate ? lagosDate(bill.dueDate) : "none";
+    planned.push({ bill, parentId: parent._id, phone: parent.whatsapp!.phone as string, group: `fees:${bill.academicSession}|${bill.term}:${due}:${today}`, key });
+  }
+
+  // Brothers and sisters for the same number, term and due date share one message
+  const messages = new Set(planned.map((p) => `${p.phone}|${p.group}`)).size;
+  const overLimit = Math.max(0, messages - usage.left);
+  return {
+    blocked,
+    bills: bills.length,
+    children: planned.length,
+    messages,
+    recipients: new Set(planned.map((p) => p.phone)).size,
+    skipped,
+    overLimit,
+    estimatedCost: Math.round((messages - overLimit) * cfg.costPerMessage * 100) / 100,
+    costPerMessage: cfg.costPerMessage,
+    usage,
+    quietHours: inQuietHours(now),
+    planned,
+  };
+}
+
+/** Queues the reminders the check allows. Returns the same summary (without the plan). */
+export async function queueFeeReminders(schoolId: Id, billIds: unknown[], actorId: Id, now = new Date()) {
+  const check = await checkFeeReminders(schoolId, billIds, now);
+  const { planned, ...summary } = check;
+  if (check.blocked) return { ...summary, queued: 0 };
+  const today = lagosDate(now);
+  // After 8pm a reminder waits for the morning, so it may go until 8pm tomorrow
+  const expiresAt = now >= lagosTime(today, 20) ? lagosTime(addDays(today, 1), 20) : lagosTime(today, 20);
+  let queued = 0;
+  for (const p of planned) {
+    const { state } = await queueOrReopen({
+      kind: "fees",
+      dedupeKey: p.key,
+      phone: p.phone,
+      template: tpl("fees"),
+      school: schoolId,
+      parent: p.parentId,
+      students: [p.bill.student],
+      sendAt: now,
+      expiresAt,
+      related: { kind: "bill", id: String(p.bill._id) },
+      group: p.group,
+      createdBy: actorId,
+    });
+    if (state !== "already-sent") queued++;
+  }
+  return { ...summary, queued };
 }
 
 registerPrecheck("fees", feesPrecheck);

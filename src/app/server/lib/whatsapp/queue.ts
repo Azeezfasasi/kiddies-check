@@ -11,12 +11,14 @@ import { inQuietHours, onTestList, quietHoursEnd, retryDelayMs } from "@/utils/w
 import { whatsappConfig, type WhatsAppConfig } from "./config";
 import { createCloudProvider, createMockProvider, type SendResult, type WhatsAppProvider } from "./provider";
 import { pauseTemplate } from "./templates";
+import { createUsageTracker } from "./usage";
 
 /**
  * The WhatsApp queue. Alerts are queued (one per dedupe key), then sent in batches by
  * processQueue(), which cron-job.org calls every 5 minutes (and the daily Vercel cron as a backstop).
  * Everything is checked again just before sending: consent, the school's settings, test mode,
- * quiet hours, paused templates and the alert's own condition (e.g. still absent).
+ * quiet hours, paused templates, the school's monthly limit and the alert's own condition
+ * (e.g. still absent).
  */
 
 export type MessageKind = WhatsAppAlertKey | "test";
@@ -174,7 +176,9 @@ async function releaseStale(now: Date) {
 }
 
 /** Sends one claimed message. Returns what happened, and whether the whole run must stop. */
-async function sendOne(msg: MessageDoc, provider: WhatsAppProvider, cfg: WhatsAppConfig, now: Date, recipients: Set<string>): Promise<{ outcome: keyof RunSummary; stop?: string }> {
+type UsageTracker = ReturnType<typeof createUsageTracker>;
+
+async function sendOne(msg: MessageDoc, provider: WhatsAppProvider, cfg: WhatsAppConfig, now: Date, recipients: Set<string>, usage: UsageTracker): Promise<{ outcome: keyof RunSummary; stop?: string }> {
   const check = (await sharedChecks(msg, cfg, now)) || (prechecks.has(msg.kind) ? await prechecks.get(msg.kind)!(msg) : null);
   if (check) {
     if ("later" in check) {
@@ -185,6 +189,15 @@ async function sendOne(msg: MessageDoc, provider: WhatsAppProvider, cfg: WhatsAp
     await WhatsAppMessage.updateOne({ _id: msg._id }, { $set: { status: cancelled ? "cancelled" : "skipped", skipReason: cancelled ? check.cancel : check.skip }, $unset: { lockedAt: "" } });
     if (!cancelled && check.skip.startsWith("Template paused")) await runFallback(msg._id, check.skip);
     return { outcome: cancelled ? "cancelled" : "skipped" };
+  }
+
+  // The school's monthly limit: once reached, alerts go by email until next month
+  if (msg.school && msg.kind !== "test" && !(await usage.allow(msg.school))) {
+    const reason = "This school's monthly WhatsApp limit is reached";
+    await WhatsAppMessage.updateOne({ _id: msg._id }, { $set: { status: "skipped", skipReason: reason }, $unset: { lockedAt: "" } });
+    await usage.reached(msg.school);
+    await runFallback(msg._id, reason);
+    return { outcome: "skipped" };
   }
 
   // Meta's messaging limit: new people per 24 hours
@@ -203,7 +216,10 @@ async function sendOne(msg: MessageDoc, provider: WhatsAppProvider, cfg: WhatsAp
     // A status from the webhook may already be here (it can beat this save): keep the furthest one
     await WhatsAppMessage.updateOne({ _id: msg._id, status: "sending" }, { $set: { status: "sent", waMessageId: result.id, sentAt: at }, $unset: { lockedAt: "", lastError: "", skipReason: "" } });
     await WhatsAppMessage.updateOne({ _id: msg._id, waMessageId: { $exists: false } }, { $set: { waMessageId: result.id, sentAt: at } });
+    // The estimate, unless Meta already said this one wasn't charged
+    await WhatsAppMessage.updateOne({ _id: msg._id, estimatedCost: { $exists: false } }, { $set: { estimatedCost: cfg.costPerMessage } });
     recipients.add(msg.phone);
+    if (msg.school) await usage.record(msg.school);
     return { outcome: "sent" };
   }
 
@@ -262,6 +278,7 @@ export async function processQueue({ limit = 50, timeBudgetMs = 40_000, onlyId }
   } else {
     const provider = getProvider(cfg);
     const recipients = await recentRecipients(now);
+    const usage = createUsageTracker(now);
     while (summary.picked < limit && Date.now() - started < timeBudgetMs) {
       const filter: Record<string, unknown> = { status: "queued", nextAttemptAt: { $lte: new Date() } };
       if (onlyId) filter._id = new mongoose.Types.ObjectId(onlyId);
@@ -270,7 +287,7 @@ export async function processQueue({ limit = 50, timeBudgetMs = 40_000, onlyId }
       summary.picked++;
       let r: Awaited<ReturnType<typeof sendOne>>;
       try {
-        r = await sendOne(msg, provider, cfg, new Date(), recipients);
+        r = await sendOne(msg, provider, cfg, new Date(), recipients, usage);
       } catch (error) {
         // Our own error before or after the call to Meta: whether it went is unclear, so don't resend
         console.error("[WhatsApp send error]", (error as Error)?.message);

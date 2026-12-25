@@ -16,7 +16,17 @@ import { parseTestNumbers } from "../../../../utils/whatsappDelivery";
  *   WHATSAPP_TEST_TEMPLATE         template for the admin test message (default hello_world, en_US)
  *   WHATSAPP_DAILY_RECIPIENT_LIMIT Meta's messaging limit: different people per 24 hours (default 250)
  *   WHATSAPP_PROVIDER              "mock" to record messages without calling Meta (local testing)
+ *   WHATSAPP_COST_PER_MESSAGE      estimated cost of one Utility message, in naira (default below)
+ *   WHATSAPP_MONTHLY_LIMIT         messages per school per month unless an admin sets another (default below)
  */
+
+export const DEFAULT_COST_PER_MESSAGE = 12; // naira: an estimate for Nigeria; set the real rate in the env
+export const DEFAULT_MONTHLY_LIMIT = 1000;
+
+const positive = (v: unknown, fallback: number) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 && String(v ?? "").trim() !== "" ? n : fallback;
+};
 
 export const DEFAULT_GRAPH_VERSION = "v25.0";
 
@@ -41,6 +51,8 @@ export function whatsappConfig() {
     testNumbers: parseTestNumbers(process.env.WHATSAPP_TEST_NUMBERS),
     testTemplate: { name: process.env.WHATSAPP_TEST_TEMPLATE || "hello_world", language: process.env.WHATSAPP_TEST_TEMPLATE_LANGUAGE || "en_US" },
     dailyRecipientLimit: Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 250,
+    costPerMessage: positive(process.env.WHATSAPP_COST_PER_MESSAGE, DEFAULT_COST_PER_MESSAGE),
+    defaultMonthlyLimit: Math.floor(positive(process.env.WHATSAPP_MONTHLY_LIMIT, DEFAULT_MONTHLY_LIMIT)),
   };
 }
 export type WhatsAppConfig = ReturnType<typeof whatsappConfig>;

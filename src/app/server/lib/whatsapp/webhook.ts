@@ -36,6 +36,7 @@ export async function applyStatus(s: StatusUpdate) {
   const set: Record<string, unknown> = {};
   if (s.category) set.category = s.category;
   if (s.billable != null) set.billable = s.billable;
+  if (s.billable === false) set.estimatedCost = 0; // Meta didn't charge for it (e.g. inside a free window)
   const at = s.at || new Date();
   // Record each step's time even when it arrives late (delivered after read, say)
   if (s.status === "sent") set.sentAt = at;

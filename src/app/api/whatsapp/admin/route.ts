@@ -9,7 +9,12 @@ import WhatsAppTemplate from "@/app/server/models/WhatsAppTemplate";
 import { whatsappConfig } from "@/app/server/lib/whatsapp/config";
 import { enqueue, getProvider, getState, processQueue } from "@/app/server/lib/whatsapp/queue";
 import { maskPhone, normalizePhone } from "@/utils/phone";
-import { onTestList } from "@/utils/whatsappDelivery";
+import mongoose from "mongoose";
+import School from "@/app/server/models/School";
+import WhatsAppSettings from "@/app/server/models/WhatsAppSettings";
+import { COUNTED } from "@/app/server/lib/whatsapp/usage";
+import { TEMPLATES } from "@/utils/whatsappTemplates";
+import { lagosMonthStart, monthKey, onTestList, usageLevel } from "@/utils/whatsappDelivery";
 
 const fail = (message: string, status: number) => NextResponse.json({ success: false, message }, { status });
 
@@ -20,6 +25,54 @@ async function adminOnly(req: NextRequest) {
   return { user: auth.user };
 }
 
+const MAX_LIMIT = 100_000;
+
+/** This month's messages and estimated cost per school, with each school's limit. */
+async function costBySchool(defaultLimit: number) {
+  const now = new Date();
+  const [rows, settings] = await Promise.all([
+    WhatsAppMessage.aggregate<{ _id: mongoose.Types.ObjectId; n: number; cost: number }>([
+      { $match: { school: { $ne: null }, status: { $in: COUNTED }, sentAt: { $gte: lagosMonthStart(now) } } },
+      { $group: { _id: "$school", n: { $sum: 1 }, cost: { $sum: { $ifNull: ["$estimatedCost", 0] } } } },
+    ]),
+    WhatsAppSettings.find({ $or: [{ enabled: true }, { monthlyLimit: { $exists: true } }] }).select("school enabled monthlyLimit").lean<{ school: mongoose.Types.ObjectId; enabled?: boolean; monthlyLimit?: number }[]>(),
+  ]);
+  const ids = [...new Set([...rows.map((r) => String(r._id)), ...settings.map((s) => String(s.school))])];
+  const schools = await School.find({ _id: { $in: ids } }).select("name").lean<{ _id: unknown; name?: string }[]>();
+  const nameOf = new Map(schools.map((s) => [String(s._id), s.name || "Unnamed school"]));
+  const settingsOf = new Map(settings.map((s) => [String(s.school), s]));
+  const usedOf = new Map(rows.map((r) => [String(r._id), r]));
+  const list = ids.map((id) => {
+    const s = settingsOf.get(id);
+    const u = usedOf.get(id);
+    const limit = typeof s?.monthlyLimit === "number" ? s.monthlyLimit : defaultLimit;
+    return { schoolId: id, name: nameOf.get(id) || "Unknown school", enabled: !!s?.enabled, customLimit: typeof s?.monthlyLimit === "number", ...usageLevel(u?.n || 0, limit), estimatedCost: Math.round((u?.cost || 0) * 100) / 100 };
+  });
+  list.sort((a, b) => b.used - a.used || a.name.localeCompare(b.name));
+  return { month: monthKey(now), schools: list, totals: { used: list.reduce((n, s) => n + s.used, 0), estimatedCost: Math.round(list.reduce((n, s) => n + s.estimatedCost, 0) * 100) / 100 } };
+}
+
+/** Recent messages that failed or may not have gone, newest first. */
+async function recentFailures() {
+  const list = await WhatsAppMessage.find({ status: { $in: ["failed", "unknown"] }, updatedAt: { $gte: new Date(Date.now() - 14 * 86_400_000) } })
+    .sort({ updatedAt: -1 })
+    .limit(25)
+    .select("school kind phone status lastError fallbackAt updatedAt")
+    .populate("school", "name")
+    .lean<{ _id: unknown; school?: { name?: string } | null; kind: string; phone: string; status: string; lastError?: { code?: number; message?: string }; fallbackAt?: Date; updatedAt: Date }[]>();
+  return list.map((m) => ({
+    id: String(m._id),
+    school: m.school?.name || (m.kind === "test" ? "Test message" : "—"),
+    kind: m.kind,
+    phone: maskPhone(m.phone),
+    status: m.status,
+    error: m.lastError?.message || "",
+    code: m.lastError?.code ?? null,
+    emailed: !!m.fallbackAt,
+    at: m.updatedAt,
+  }));
+}
+
 /** GET /api/whatsapp/admin: connection set-up (never the secrets themselves), queue and templates. */
 export async function GET(req: NextRequest) {
   try {
@@ -27,11 +80,19 @@ export async function GET(req: NextRequest) {
     if ("response" in a) return a.response;
     const cfg = whatsappConfig();
     const since = new Date(Date.now() - 30 * 86_400_000);
-    const [state, counts, templates] = await Promise.all([
+    const [state, counts, templates, cost, failures] = await Promise.all([
       getState(),
       WhatsAppMessage.aggregate<{ _id: string; n: number }>([{ $match: { createdAt: { $gte: since } } }, { $group: { _id: "$status", n: { $sum: 1 } } }]),
       WhatsAppTemplate.find().sort({ name: 1 }).select("name language status category paused pausedReason lastEventAt").lean(),
+      costBySchool(cfg.defaultMonthlyLimit),
+      recentFailures(),
     ]);
+    // The templates the alerts use, and what Meta last said about each
+    const known = new Map((templates as { name: string; status?: string; paused?: boolean; pausedReason?: string }[]).map((t) => [t.name, t]));
+    const required = Object.values(TEMPLATES).map((t) => {
+      const k = known.get(t.name);
+      return { name: t.name, language: t.language, status: k?.status || null, paused: !!k?.paused, pausedReason: k?.pausedReason || null };
+    });
     return NextResponse.json({
       success: true,
       config: {
@@ -48,15 +109,21 @@ export async function GET(req: NextRequest) {
         testNumbers: cfg.testNumbers.map(maskPhone),
         testTemplate: cfg.testTemplate,
         dailyRecipientLimit: cfg.dailyRecipientLimit,
+        costPerMessage: cfg.costPerMessage,
+        defaultMonthlyLimit: cfg.defaultMonthlyLimit,
       },
       state: {
         emergencyStop: !!state.emergencyStop,
+        emergencyStopAt: state.emergencyStopAt || null,
         authError: state.authError?.message ? { message: state.authError.message, at: state.authError.at } : null,
         lastRunAt: state.lastRunAt || null,
         lastRun: state.lastRun || null,
       },
       counts: Object.fromEntries(counts.map((c) => [c._id, c.n])),
       templates,
+      required,
+      cost,
+      failures,
     });
   } catch (error) {
     console.error("[WhatsApp admin GET]", (error as Error)?.message);
@@ -68,13 +135,50 @@ export async function GET(req: NextRequest) {
  * POST /api/whatsapp/admin
  *   { action: "check" }               asks Meta whether the token and number work
  *   { action: "test", phone }         sends the test template, only to an approved test number
+ *   { action: "emergency-stop", on }  stops (or restarts) all WhatsApp sending; queued alerts wait
+ *   { action: "set-limit", schoolId, limit }  a school's messages per month (null: platform default)
+ * The last two are recorded in Logs.
  */
 async function postHandler(req: NextRequest) {
   try {
     const a = await adminOnly(req);
     if ("response" in a) return a.response;
     const user = a.user;
-    const body = (await req.json().catch(() => ({}))) as { action?: string; phone?: string };
+    const body = (await req.json().catch(() => ({}))) as { action?: string; phone?: string; on?: unknown; schoolId?: unknown; limit?: unknown };
+    const log = async (entityType: string, entityId: string, entityName: string, description: string, school?: string) => {
+      await ActivityLog.create({ user: user._id, email: user.email, firstName: user.firstName, lastName: user.lastName, userRole: user.role, ...(school ? { school } : {}), action: "update", entityType, entityId, entityName, description });
+      markActivityLogged();
+    };
+
+    if (body.action === "emergency-stop") {
+      if (typeof body.on !== "boolean") return fail("Say whether to stop or restart sending", 400);
+      await WhatsAppState.updateOne(
+        { key: "global" },
+        body.on ? { $set: { emergencyStop: true, emergencyStopBy: user._id, emergencyStopAt: new Date() } } : { $set: { emergencyStop: false }, $unset: { emergencyStopBy: "", emergencyStopAt: "" } },
+        { upsert: true }
+      );
+      await log("whatsapp-emergency-stop", "global", "WhatsApp", body.on ? "Turned on the WhatsApp emergency stop: nothing is sent" : "Turned off the WhatsApp emergency stop: sending resumed");
+      return NextResponse.json({ success: true, emergencyStop: body.on });
+    }
+
+    if (body.action === "set-limit") {
+      const schoolId = typeof body.schoolId === "string" && mongoose.isValidObjectId(body.schoolId) ? body.schoolId : null;
+      if (!schoolId) return fail("Choose a school", 400);
+      const school = await School.findById(schoolId).select("name").lean<{ name?: string } | null>();
+      if (!school) return fail("School not found", 404);
+      const reset = body.limit === null || body.limit === "";
+      const limit = Number(body.limit);
+      if (!reset && (!Number.isInteger(limit) || limit < 0 || limit > MAX_LIMIT)) return fail(`Enter a whole number from 0 to ${MAX_LIMIT.toLocaleString("en-GB")}`, 400);
+      // A new limit means new 80% and "reached" notices for this month
+      await WhatsAppSettings.updateOne(
+        { school: schoolId },
+        { ...(reset ? { $unset: { monthlyLimit: "", limitWarnedFor: "", limitReachedFor: "" } } : { $set: { monthlyLimit: limit }, $unset: { limitWarnedFor: "", limitReachedFor: "" } }), $setOnInsert: { school: schoolId } },
+        { upsert: true }
+      );
+      const label = reset ? `the platform default (${whatsappConfig().defaultMonthlyLimit})` : String(limit);
+      await log("whatsapp-limit", schoolId, school.name || "School", `Set the WhatsApp monthly limit for ${school.name || "a school"} to ${label}`, schoolId);
+      return NextResponse.json({ success: true, limit: reset ? null : limit });
+    }
     const cfg = whatsappConfig();
 
     if (body.action === "check") {
