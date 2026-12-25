@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Loader } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Loader, MessageCircle } from "lucide-react";
 import toast from "react-hot-toast";
 import ModalFrame, { dangerButton, inputClass, labelClass, primaryButton, secondaryButton } from "./ModalFrame";
 import { PAYMENT_METHODS, billingRequest, feesOnly, formatCurrency, isCarriedForward, toInputDate } from "./billingUtils";
@@ -49,6 +49,50 @@ const ACTION_COPY = {
 
 const isOwing = (b) => !b.waived && b.balance > 0 && !isCarriedForward(b);
 
+const naira = (n) => `₦${(Number(n) || 0).toLocaleString("en-NG", { maximumFractionDigits: n < 100 ? 2 : 0 })}`;
+
+/** What a WhatsApp send would do, shown before anything is sent. */
+function WhatsAppPreview({ preview }) {
+  const skipped = Object.entries(preview.skipped || {}).map(([reason, n]) => [reason, Number(n)] as const);
+  const skippedTotal = skipped.reduce((sum, [, n]) => sum + n, 0);
+  const u = preview.usage;
+  return (
+    <div className="mt-3 space-y-2 rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 text-sm text-slate-700" aria-live="polite">
+      <p>
+        <strong>{preview.messages}</strong> WhatsApp message{preview.messages === 1 ? "" : "s"} to <strong>{preview.recipients}</strong> parent
+        {preview.recipients === 1 ? "" : "s"}
+        {preview.children > preview.messages ? ` (${preview.children} children: brothers and sisters share one message)` : ""}.
+      </p>
+      {skippedTotal > 0 && (
+        <div>
+          <p>{skippedTotal} skipped:</p>
+          <ul className="ml-4 list-disc text-xs text-slate-600">
+            {skipped.map(([reason, n]) => (
+              <li key={reason}>
+                {reason}: {n}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <p>
+        Estimated cost: <strong>{naira(preview.estimatedCost)}</strong> <span className="text-xs text-slate-500">({naira(preview.costPerMessage)} each)</span>
+      </p>
+      {u && (
+        <p className="text-xs text-slate-600">
+          This month: {u.used} of {u.limit} WhatsApp messages used.
+        </p>
+      )}
+      {preview.overLimit > 0 && (
+        <p className="rounded-md bg-amber-50 p-2 text-xs text-amber-800">
+          {preview.overLimit} {preview.overLimit === 1 ? "message is" : "messages are"} over this month&rsquo;s limit and will go by email instead.
+        </p>
+      )}
+      {preview.quietHours && <p className="text-xs text-slate-600">It&rsquo;s between 8pm and 7am, so WhatsApp messages will go at 7am.</p>}
+    </div>
+  );
+}
+
 export default function BulkActionModal({ token, schoolId, action, bills, onClose, onDone }) {
   const [amount, setAmount] = useState("");
   const [discountType, setDiscountType] = useState("fixed");
@@ -60,6 +104,9 @@ export default function BulkActionModal({ token, schoolId, action, bills, onClos
   const [message, setMessage] = useState("");
   const [notifyParent, setNotifyParent] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [useWhatsApp, setUseWhatsApp] = useState(false);
+  const [waPreview, setWaPreview] = useState(null);
+  const [waError, setWaError] = useState("");
 
   const copy = ACTION_COPY[action];
   const isPayment = action === "mark-paid" || action === "record-payment";
@@ -85,6 +132,22 @@ export default function BulkActionModal({ token, schoolId, action, bills, onClos
     }
   });
   const eligible = eligibleBills.length;
+  const owingBills = bills.filter(isOwing);
+  const owingKey = owingBills.map((b) => b._id).join(",");
+
+  // WhatsApp reminders: preview who would get one and the cost (nothing is sent until confirmed)
+  useEffect(() => {
+    if (action !== "remind" || !owingKey) return;
+    let live = true;
+    billingRequest(token, "/api/whatsapp/fee-reminders", { method: "POST", body: JSON.stringify({ schoolId, billIds: owingKey.split(",") }) })
+      .then((d) => live && setWaPreview(d.preview))
+      .catch((e) => live && setWaError(e.message));
+    return () => {
+      live = false;
+    };
+  }, [action, owingKey, schoolId, token]);
+  const waOffForSchool = waPreview?.blocked && /switched off/.test(waPreview.blocked);
+  const waMessages = useWhatsApp && waPreview && !waPreview.blocked ? waPreview.messages - (waPreview.overLimit || 0) : 0;
 
   let projected = null;
   if (action === "mark-paid") {
@@ -113,7 +176,7 @@ export default function BulkActionModal({ token, schoolId, action, bills, onClos
       numericAmount < 0 ||
       (action === "record-payment" && numericAmount === 0) ||
       (discountType === "percent" && action === "discount" && numericAmount > 100));
-  const disabled = saving || eligible === 0 || amountInvalid || (needsReason && !reason.trim());
+  const disabled = saving || (eligible === 0 && waMessages === 0) || amountInvalid || (needsReason && !reason.trim()) || (useWhatsApp && !waPreview);
 
   const submit = async () => {
     setSaving(true);
@@ -122,7 +185,8 @@ export default function BulkActionModal({ token, schoolId, action, bills, onClos
         action === "remind"
           ? await billingRequest(token, "/api/billing/reminders", {
               method: "POST",
-              body: JSON.stringify({ schoolId, billIds: eligibleBills.map((b) => b._id), message }),
+              // With WhatsApp, every owing bill goes: the server skips those it can't email or message
+              body: JSON.stringify({ schoolId, billIds: (useWhatsApp ? owingBills : eligibleBills).map((b) => b._id), message, whatsapp: useWhatsApp }),
             })
           : await billingRequest(token, "/api/billing/bills/bulk", {
               method: "POST",
@@ -163,7 +227,7 @@ export default function BulkActionModal({ token, schoolId, action, bills, onClos
           </button>
           <button className={action === "waive" ? dangerButton : primaryButton} onClick={submit} disabled={disabled}>
             {saving && <Loader className="w-4 h-4 animate-spin" />}
-            {copy.confirm} ({eligible})
+            {copy.confirm} ({action === "remind" && useWhatsApp ? `email ${eligible} · WhatsApp ${waMessages}` : eligible})
           </button>
         </>
       }
@@ -250,6 +314,32 @@ export default function BulkActionModal({ token, schoolId, action, bills, onClos
             </label>
           </>
         )}
+
+        {action === "remind" && waPreview && !waOffForSchool && (
+          <div className="rounded-lg border border-slate-200 p-3">
+            <label className="flex items-start gap-3 text-sm text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={useWhatsApp}
+                onChange={(e) => setUseWhatsApp(e.target.checked)}
+                disabled={!!waPreview.blocked}
+                className="mt-0.5 w-4 h-4 rounded border-slate-200"
+              />
+              <span>
+                <span className="inline-flex items-center gap-1.5 font-semibold text-kc-ink">
+                  <MessageCircle className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                  Also send on WhatsApp
+                </span>
+                <span className="block text-xs text-slate-500">
+                  To parents who agreed to WhatsApp alerts. The short WhatsApp message shows the balance and due date; your personal message is in the email only.
+                </span>
+              </span>
+            </label>
+            {waPreview.blocked && <p className="mt-2 text-xs text-amber-700">{waPreview.blocked}</p>}
+            {useWhatsApp && !waPreview.blocked && <WhatsAppPreview preview={waPreview} />}
+          </div>
+        )}
+        {action === "remind" && waError && <p className="text-xs text-slate-500">WhatsApp isn&rsquo;t available right now: {waError}</p>}
 
         {action === "remind" && (
           <div>

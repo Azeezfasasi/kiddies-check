@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, Loader2, MessageCircle, PlugZap, Send, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Loader2, MessageCircle, OctagonX, PlayCircle, PlugZap, Send, XCircle } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuth } from "@/context/AuthContext";
 import { EmptyState, LoadingBlock, PageHeader, Panel, btn, inputClass } from "@/components/dashboard-ui";
@@ -22,11 +22,76 @@ type Status = {
     testNumbers: string[];
     testTemplate: { name: string; language: string };
     dailyRecipientLimit: number;
+    costPerMessage: number;
+    defaultMonthlyLimit: number;
   };
-  state: { emergencyStop: boolean; authError: { message: string; at: string } | null; lastRunAt: string | null; lastRun: Record<string, number | string> | null };
+  state: { emergencyStopAt?: string | null; emergencyStop: boolean; authError: { message: string; at: string } | null; lastRunAt: string | null; lastRun: Record<string, number | string> | null };
   counts: Record<string, number>;
   templates: { _id: string; name: string; language: string; status?: string; category?: string; paused?: boolean; pausedReason?: string }[];
+  required: { name: string; language: string; status: string | null; paused: boolean; pausedReason: string | null }[];
+  cost: { month: string; totals: { used: number; estimatedCost: number }; schools: SchoolCost[] };
+  failures: { id: string; school: string; kind: string; phone: string; status: string; error: string; code: number | null; emailed: boolean; at: string }[];
 };
+
+type SchoolCost = { schoolId: string; name: string; enabled: boolean; customLimit: boolean; used: number; limit: number; pct: number; warn: boolean; reached: boolean; estimatedCost: number };
+
+const naira = (n: number) => `₦${(Number(n) || 0).toLocaleString("en-NG", { maximumFractionDigits: n < 100 ? 2 : 0 })}`;
+const KIND_LABEL: Record<string, string> = { absence: "Absence", fees: "Fees", results: "Report card", cbt: "CBT results", test: "Test" };
+
+/** One school's month: messages against its limit, estimated cost, and the limit to change. */
+function SchoolCostRow({ s, defaultLimit, onSave }: { s: SchoolCost; defaultLimit: number; onSave: (schoolId: string, limit: number | null) => Promise<void> }) {
+  const [value, setValue] = useState(String(s.limit));
+  const [saving, setSaving] = useState(false);
+  const bar = s.reached ? "bg-red-500" : s.warn ? "bg-amber-500" : "bg-emerald-500";
+  const save = async (limit: number | null) => {
+    setSaving(true);
+    try {
+      await onSave(s.schoolId, limit);
+    } finally {
+      setSaving(false);
+    }
+  };
+  const changed = value.trim() !== String(s.limit);
+  return (
+    <li className="py-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <p className="min-w-0 font-medium text-kc-ink">
+          {s.name}
+          {!s.enabled && <span className="ml-2 text-xs font-normal text-slate-500">alerts off</span>}
+        </p>
+        <p className="text-sm text-slate-600">
+          {s.used} of {s.limit} · {naira(s.estimatedCost)}
+        </p>
+      </div>
+      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={s.pct} aria-valuemin={0} aria-valuemax={100} aria-label={`${s.name}: share of monthly limit used`}>
+        <div className={`h-full rounded-full ${bar}`} style={{ width: `${s.pct}%` }} />
+      </div>
+      {s.reached && <p className="mt-1 text-xs font-medium text-red-700">Limit reached: alerts are going by email</p>}
+      <form
+        className="mt-2 flex flex-wrap items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (changed) save(Number(value));
+        }}
+      >
+        <label htmlFor={`limit-${s.schoolId}`} className="text-xs text-slate-600">
+          Monthly limit
+        </label>
+        <div className="w-28">
+          <input id={`limit-${s.schoolId}`} type="number" inputMode="numeric" min={0} step={1} value={value} onChange={(e) => setValue(e.target.value)} className={`${inputClass} py-1.5`} />
+        </div>
+        <button type="submit" disabled={saving || !changed || value.trim() === ""} className={btn.secondary}>
+          {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null} Save
+        </button>
+        {s.customLimit && (
+          <button type="button" disabled={saving} onClick={() => save(null)} className="text-xs font-semibold text-kc-navy underline-offset-2 hover:underline">
+            Use the default ({defaultLimit})
+          </button>
+        )}
+      </form>
+    </li>
+  );
+}
 
 type Connection = { ok: true; displayNumber: string; verifiedName: string; quality: string; throughput: string } | { ok: false; kind: string; message: string };
 
@@ -56,6 +121,8 @@ export default function WhatsAppAdminPage() {
   const [sending, setSending] = useState(false);
   const [testResult, setTestResult] = useState<{ sent: boolean; status: string; reason: string } | null>(null);
   const [logKey, setLogKey] = useState(0);
+  const [confirmStop, setConfirmStop] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const isAdmin = user?.role === "admin";
 
   const load = useCallback(async () => {
@@ -110,6 +177,31 @@ export default function WhatsAppAdminPage() {
     }
   };
 
+  const setStop = async (on: boolean) => {
+    setStopping(true);
+    try {
+      await post({ action: "emergency-stop", on });
+      toast.success(on ? "Emergency stop on: nothing will be sent" : "Sending resumed");
+      setConfirmStop(false);
+      load();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setStopping(false);
+    }
+  };
+
+  const saveLimit = async (schoolId: string, limit: number | null) => {
+    try {
+      await post({ action: "set-limit", schoolId, limit });
+      toast.success(limit === null ? "Back to the default limit" : "Limit saved");
+      load();
+    } catch (e) {
+      toast.error((e as Error).message);
+      throw e;
+    }
+  };
+
   if (authLoading) return <LoadingBlock label="Loading…" />;
   if (!isAdmin) return <EmptyState icon={MessageCircle} title="Not available" text="WhatsApp set-up is for platform admins." />;
 
@@ -118,7 +210,7 @@ export default function WhatsAppAdminPage() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHeader eyebrow="Platform" title="WhatsApp admin" subtitle="The Kiddies Check WhatsApp connection, test messages and every school's delivery log." />
+      <PageHeader eyebrow="Platform" title="WhatsApp admin" subtitle="The Kiddies Check WhatsApp connection, emergency stop, cost by school, failures and every school's delivery log." />
 
       {error && !data ? (
         <EmptyState icon={MessageCircle} title="The status couldn't be loaded" text={error} action={<button type="button" onClick={load} className={btn.primary}>Try again</button>} />
@@ -136,11 +228,44 @@ export default function WhatsAppAdminPage() {
               </div>
             </div>
           )}
-          {data.state.emergencyStop && (
-            <p role="alert" className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" /> The emergency stop is on: nothing is being sent.
-            </p>
-          )}
+          <Panel>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <h2 className="flex items-center gap-2 font-semibold text-kc-ink">
+                  <OctagonX className={`h-5 w-5 ${data.state.emergencyStop ? "text-red-600" : "text-slate-400"}`} aria-hidden="true" /> Emergency stop
+                </h2>
+                {data.state.emergencyStop ? (
+                  <p role="alert" className="mt-1 text-sm font-medium text-red-800">
+                    On since {fmt(data.state.emergencyStopAt || null)}: nothing is being sent. Waiting alerts stay queued; absence alerts expire at 8pm.
+                  </p>
+                ) : (
+                  <p className="mt-1 text-sm text-slate-600">Stops all WhatsApp sending for every school at once. Inbox and email carry on as normal.</p>
+                )}
+              </div>
+              {data.state.emergencyStop ? (
+                <button type="button" onClick={() => setStop(false)} disabled={stopping} className={btn.primary}>
+                  {stopping ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <PlayCircle className="h-4 w-4" aria-hidden="true" />} Restart sending
+                </button>
+              ) : !confirmStop ? (
+                <button type="button" onClick={() => setConfirmStop(true)} className={btn.secondary}>
+                  Stop all sending
+                </button>
+              ) : null}
+            </div>
+            {confirmStop && !data.state.emergencyStop && (
+              <div className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900" role="alertdialog" aria-label="Confirm emergency stop">
+                <p>Stop all WhatsApp messages for every school now?</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button type="button" onClick={() => setStop(true)} disabled={stopping} className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60">
+                    {stopping ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <OctagonX className="h-4 w-4" aria-hidden="true" />} Yes, stop sending
+                  </button>
+                  <button type="button" onClick={() => setConfirmStop(false)} disabled={stopping} className={btn.secondary}>
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+          </Panel>
 
           <Panel>
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -203,19 +328,71 @@ export default function WhatsAppAdminPage() {
             )}
           </Panel>
 
-          {data.templates.length > 0 && (
-            <Panel>
-              <h2 className="font-semibold text-kc-ink">Templates Meta told us about</h2>
+          <Panel>
+            <h2 className="font-semibold text-kc-ink">This month by school</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              {data.cost.totals.used} messages · estimated {naira(data.cost.totals.estimatedCost)} ({naira(c.costPerMessage)} each). Schools are warned at 80% of their limit; at 100% their alerts go by email until next month. Default limit: {c.defaultMonthlyLimit}.
+            </p>
+            {data.cost.schools.length ? (
               <ul className="mt-2 divide-y divide-slate-100">
-                {data.templates.map((t) => (
-                  <li key={t._id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-                    <span className="text-kc-ink">{t.name} <span className="text-slate-500">({t.language || "?"}{t.category ? ` · ${t.category}` : ""})</span></span>
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${t.paused ? "bg-red-50 text-red-800" : "bg-emerald-50 text-emerald-800"}`}>{t.paused ? `Paused: ${t.pausedReason || t.status}` : t.status || "OK"}</span>
+                {data.cost.schools.map((s) => (
+                  <SchoolCostRow key={`${s.schoolId}:${s.limit}`} s={s} defaultLimit={c.defaultMonthlyLimit} onSave={saveLimit} />
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-2 text-sm text-slate-500">No school has WhatsApp alerts on yet.</p>
+            )}
+          </Panel>
+
+          <Panel>
+            <h2 className="font-semibold text-kc-ink">Recent failures</h2>
+            <p className="mt-1 text-sm text-slate-600">Failed or unclear in the last 14 days. Unclear messages are never resent automatically.</p>
+            {data.failures.length ? (
+              <ul className="mt-2 divide-y divide-slate-100">
+                {data.failures.map((m) => (
+                  <li key={m.id} className="py-2.5 text-sm">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                      <p className="font-medium text-kc-ink">
+                        {KIND_LABEL[m.kind] || m.kind} · {m.school}
+                      </p>
+                      <p className="text-xs text-slate-500">{fmt(m.at)}</p>
+                    </div>
+                    <p className="text-xs text-slate-600">
+                      {m.phone} · <span className={m.status === "failed" ? "text-red-700" : "text-amber-700"}>{m.status === "failed" ? "Failed" : "Unclear"}</span>
+                      {m.code ? ` (${m.code})` : ""}
+                      {m.emailed ? " · emailed instead" : ""}
+                    </p>
+                    {m.error && <p className="mt-0.5 text-xs text-slate-500">{m.error}</p>}
                   </li>
                 ))}
               </ul>
-            </Panel>
-          )}
+            ) : (
+              <p className="mt-2 text-sm text-slate-500">No failures in the last 14 days.</p>
+            )}
+          </Panel>
+
+          <Panel>
+            <h2 className="font-semibold text-kc-ink">Templates</h2>
+            <p className="mt-1 text-sm text-slate-600">The templates the alerts use and what Meta last told us. Create them in WhatsApp Manager as Utility, English.</p>
+            <ul className="mt-2 divide-y divide-slate-100">
+              {data.required.map((t) => (
+                <li key={t.name} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                  <span className="text-kc-ink">{t.name}</span>
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${t.paused ? "bg-red-50 text-red-800" : t.status ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-600"}`}>
+                    {t.paused ? `Paused: ${t.pausedReason || t.status}` : t.status || "No update from Meta yet"}
+                  </span>
+                </li>
+              ))}
+              {data.templates
+                .filter((t) => !data.required.some((r) => r.name === t.name))
+                .map((t) => (
+                  <li key={t._id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                    <span className="text-slate-600">{t.name} <span className="text-slate-400">({t.language || "?"}{t.category ? ` · ${t.category}` : ""})</span></span>
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${t.paused ? "bg-red-50 text-red-800" : "bg-slate-100 text-slate-600"}`}>{t.paused ? `Paused: ${t.pausedReason || t.status}` : t.status || "OK"}</span>
+                  </li>
+                ))}
+            </ul>
+          </Panel>
 
           <Panel>
             <h2 className="font-semibold text-kc-ink">Delivery log (all schools)</h2>

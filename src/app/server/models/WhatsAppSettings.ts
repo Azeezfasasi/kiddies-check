@@ -21,6 +21,11 @@ const whatsAppSettingsSchema = new mongoose.Schema(
     feeOffsets: { type: [Number], default: () => [-7, 0, 7] },
     // The Lagos day this school's fee reminders were last planned ("2027-01-12"); cleared on save
     feesPlannedOn: String,
+    // Messages per month for this school, set by a platform admin (empty: the platform default)
+    monthlyLimit: { type: Number, min: 0 },
+    // The month ("2027-01") the 80% warning and the "limit reached" notice were sent, so each goes once
+    limitWarnedFor: String,
+    limitReachedFor: String,
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   },
   { timestamps: true }

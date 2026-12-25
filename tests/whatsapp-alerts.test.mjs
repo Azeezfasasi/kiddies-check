@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { TEMPLATES, cleanParam, joinNames, naira, renderTemplate, sampleText, shortDate, termLabel } from "../src/utils/whatsappTemplates.ts";
 import { WHATSAPP_ALERTS } from "../src/utils/whatsapp.ts";
-import { addDays, billOwing, feeDueDatesFor, isHolidayOn, isWeekend } from "../src/utils/whatsappDelivery.ts";
+import { addDays, billOwing, estimateLabel, feeDueDatesFor, isHolidayOn, isWeekend, lagosMonthStart, monthKey, usageLevel } from "../src/utils/whatsappDelivery.ts";
 
 test("templates follow Meta's rules and ours", () => {
   for (const [key, t] of Object.entries(TEMPLATES)) {
@@ -98,4 +98,32 @@ test("balances read like the bills", () => {
   assert.equal(naira(1234.5), "₦1,234.50");
   assert.equal(naira("90000"), "₦90,000");
   assert.equal(naira(undefined), "₦0");
+});
+
+test("monthly limits follow Lagos calendar months", () => {
+  // 11:30pm UTC on 31 January is already 1 February in Lagos
+  assert.equal(monthKey(new Date("2027-01-31T23:30:00Z")), "2027-02");
+  assert.equal(monthKey(new Date("2027-01-31T22:30:00Z")), "2027-01");
+  assert.equal(lagosMonthStart(new Date("2027-02-14T10:00:00Z")).toISOString(), "2027-01-31T23:00:00.000Z");
+});
+
+test("schools are warned at 80% and stopped at 100%", () => {
+  assert.deepEqual(usageLevel(0, 100), { used: 0, limit: 100, left: 100, pct: 0, reached: false, warn: false });
+  assert.equal(usageLevel(79, 100).warn, false);
+  assert.equal(usageLevel(80, 100).warn, true);
+  assert.equal(usageLevel(99, 100).reached, false);
+  const full = usageLevel(100, 100);
+  assert.equal(full.reached, true);
+  assert.equal(full.warn, false, "reached replaces the warning");
+  assert.equal(full.left, 0);
+  assert.equal(usageLevel(130, 100).pct, 100, "the bar never goes past full");
+  assert.equal(usageLevel(0, 0).reached, true, "a limit of 0 stops WhatsApp for the school");
+  assert.equal(usageLevel(4, 5).warn, true, "80% rounds up: 4 of 5");
+});
+
+test("cost estimates read in naira", () => {
+  assert.equal(estimateLabel(144), "₦144");
+  assert.equal(estimateLabel(12345.6), "₦12,346");
+  assert.equal(estimateLabel(10.5), "₦10.5");
+  assert.equal(estimateLabel(-3), "₦0");
 });

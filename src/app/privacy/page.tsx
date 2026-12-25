@@ -95,8 +95,7 @@ const SECTIONS: LegalSection[] = [
           <li>create and secure accounts, confirm email addresses and review new registrations before they are approved;</li>
           <li>provide the service your school uses: recording attendance and assessments, building report cards, running tests, and showing progress to the right people;</li>
           <li>send service emails, such as sign-in codes, approvals, password resets, school announcements and feedback notifications;</li>
-          <li>send WhatsApp alerts you have agreed to receive, such as account invitations, absence alerts, fee reminders and notices that results
-          are ready;</li>
+          <li>send WhatsApp alerts you have agreed to receive, such as absence alerts, fee reminders and notices that results are ready;</li>
           <li>provide the AI learning coach when you choose to use it;</li>
           <li>keep KiddiesCheck safe, for example by detecting suspicious sign-ins and locking accounts after repeated wrong passwords;</li>
           <li>respond to your questions and support requests;</li>

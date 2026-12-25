@@ -291,3 +291,27 @@ export function feeDueDatesFor(today: string, offsets: number[]) {
 /** A bill that still needs paying (not paid, waived, carried forward or overpaid). */
 export const billOwing = (bill: { status?: string | null; balance?: number | null; waived?: boolean | null } | null | undefined) =>
   !!bill && !bill.waived && (bill.status === "unpaid" || bill.status === "partial") && (Number(bill.balance) || 0) > 0;
+
+// ---------------------------------------------------------------------------------------------
+// Monthly limits (Lagos calendar months)
+
+/** "2027-01" for any moment in January 2027, Lagos time. */
+export const monthKey = (at: Date = new Date()) => lagosDate(at).slice(0, 7);
+
+/** The moment the Lagos month containing `at` began. */
+export const lagosMonthStart = (at: Date = new Date()) => lagosTime(`${monthKey(at)}-01`, 0);
+
+export const LIMIT_WARN_SHARE = 0.8;
+
+/** Where a school stands against its monthly limit. A limit of 0 means WhatsApp is stopped. */
+export function usageLevel(used: number, limit: number) {
+  const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 100;
+  const reached = used >= limit;
+  return { used, limit, left: Math.max(0, limit - used), pct, reached, warn: !reached && used >= Math.ceil(limit * LIMIT_WARN_SHARE) };
+}
+
+/** "₦1,234" for an estimate (whole naira unless it's under ₦100). */
+export function estimateLabel(naira: number) {
+  const n = Math.max(0, Number(naira) || 0);
+  return `₦${n.toLocaleString("en-NG", { maximumFractionDigits: n < 100 ? 2 : 0 })}`;
+}

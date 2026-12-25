@@ -38,6 +38,8 @@ const whatsAppMessageSchema = new mongoose.Schema(
     statusAt: Date,
     category: { type: String, default: "utility" },
     billable: Boolean,
+    /** Estimated cost in naira, recorded when sent (0 if Meta says it wasn't charged) */
+    estimatedCost: Number,
 
     related: { kind: String, id: String },
     /** Alerts in the same group for the same number go as one message (brothers and sisters) */
@@ -56,6 +58,8 @@ whatsAppMessageSchema.index({ status: 1, nextAttemptAt: 1 });
 whatsAppMessageSchema.index({ school: 1, createdAt: -1 });
 whatsAppMessageSchema.index({ phone: 1, sentAt: -1 });
 whatsAppMessageSchema.index({ sentAt: -1 });
+// A school's messages this month (limits and cost)
+whatsAppMessageSchema.index({ school: 1, sentAt: -1 });
 // "Was this child sent a fee reminder this week?"
 whatsAppMessageSchema.index({ kind: 1, students: 1, sentAt: -1 });
 whatsAppMessageSchema.index({ status: 1, phone: 1, kind: 1, group: 1 });

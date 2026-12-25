@@ -8,6 +8,10 @@ import School from "@/app/server/models/School";
 import { canActOnSchool, canManageMembers } from "@/app/server/lib/schoolMembers";
 import ActivityLog from "@/app/server/models/ActivityLog";
 import WhatsAppSettings from "@/app/server/models/WhatsAppSettings";
+import WhatsAppMessage from "@/app/server/models/WhatsAppMessage";
+import { COUNTED, monthlyUsage } from "@/app/server/lib/whatsapp/usage";
+import { whatsappConfig } from "@/app/server/lib/whatsapp/config";
+import { lagosMonthStart } from "@/utils/whatsappDelivery";
 import type { UserDocument } from "@/app/server/models/User";
 import { hasAllSchoolAccess } from "@/utils/roles";
 import { DEFAULT_SCHOOL_SETTINGS, WHATSAPP_ALERT_KEYS, cleanFeeOffsets, type SchoolAlertSettings } from "@/utils/whatsapp";
@@ -46,10 +50,15 @@ export async function GET(req: NextRequest) {
     const schoolId = req.nextUrl.searchParams.get("schoolId");
     const a = await access(req, schoolId, "read");
     if ("response" in a) return a.response;
-    const [doc, school, levels] = await Promise.all([
+    const [doc, school, levels, usage, byKind] = await Promise.all([
       WhatsAppSettings.findOne({ school: schoolId }).lean<SettingsLean | null>(),
       School.findById(schoolId).select("name").lean<{ name?: string } | null>(),
       schoolFeatureLevels(schoolId!),
+      monthlyUsage(schoolId!),
+      WhatsAppMessage.aggregate<{ _id: string; n: number }>([
+        { $match: { school: new mongoose.Types.ObjectId(schoolId!), status: { $in: COUNTED }, sentAt: { $gte: lagosMonthStart() } } },
+        { $group: { _id: "$kind", n: { $sum: 1 } } },
+      ]),
     ]);
     const featureLevel = levels["whatsapp-alerts"];
     return NextResponse.json({
@@ -60,7 +69,8 @@ export async function GET(req: NextRequest) {
       // View only (School Features) leaves the settings readable but unchangeable, except for platform admins
       canEdit: canEdit(a.user) && (featureLevel === "on" || bypassesSchoolFeatures(a.user)),
       updatedAt: doc?.updatedAt ? new Date(doc.updatedAt).toISOString() : null,
-      usage: null, // this month's messages and cost arrive with cost controls (stage 5)
+      // This month's messages, estimated cost and limit (the limit is set by platform admins)
+      usage: { ...usage, byKind: Object.fromEntries(byKind.map((k) => [k._id, k.n])), costPerMessage: whatsappConfig().costPerMessage },
     });
   } catch (error) {
     console.error("[WhatsApp settings GET error]", error);
