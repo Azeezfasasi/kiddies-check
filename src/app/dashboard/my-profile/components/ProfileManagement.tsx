@@ -6,6 +6,7 @@ import axios from 'axios';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { ALL_ROLES } from '@/utils/roles';
 import type { Loose } from "@/types/loose";
+import WhatsAppPreferences from "@/components/whatsapp/WhatsAppPreferences";
 
 export default function ProfileManagement() {
   const { user, token, updateUserData } = useAuth();
@@ -49,6 +50,8 @@ export default function ProfileManagement() {
   const [schoolLogoFile, setSchoolLogoFile] = useState(null);
   const [logoUploading, setLogoUploading] = useState(false);
   const [activeTab, setActiveTab] = useState('profile');
+  // Reloads the WhatsApp section after a save, since the phone number may have changed
+  const [waRefresh, setWaRefresh] = useState(0);
 
   // Load user data on mount
   useEffect(() => {
@@ -239,6 +242,7 @@ export default function ProfileManagement() {
 
       if (response.data.success) {
         setProfileSuccess('Profile updated successfully!');
+        setWaRefresh((n) => n + 1);
         setImageFile(null);
         setSchoolLogoFile(null);
 
@@ -667,6 +671,7 @@ export default function ProfileManagement() {
             </form>
           </div>
         )}
+        {activeTab === 'profile' && user?.role === 'parent' && <WhatsAppPreferences refreshKey={waRefresh} />}
 
         {/* Password Tab */}
         {activeTab === 'password' && (

@@ -28,6 +28,7 @@ export const SCHOOL_FEATURES = [
   { key: "promotion", label: "Grade promotion", short: "Promo­tion", description: "Moving students up to their next class" },
   { key: "billing", label: "Billing", short: "Billing", description: "Fees, bills, payments and reminders" },
   { key: "stars", plural: true, label: "Stars of the week", short: "Stars", description: "Teacher and student of the week on the dashboard, and the Monday announcements" },
+  { key: "whatsapp-alerts", plural: true, label: "WhatsApp alerts", short: "WhatsApp", description: "Absence, fee and results alerts to parents on WhatsApp, and their settings" },
 ] as const;
 
 export type SchoolFeatureKey = (typeof SCHOOL_FEATURES)[number]["key"];
@@ -69,6 +70,7 @@ export const FEATURE_PAGES: { prefix: string; feature: SchoolFeatureKey }[] = [
   { prefix: "/dashboard/prospective-students", feature: "prospective" },
   { prefix: "/dashboard/grade-promotion", feature: "promotion" },
   { prefix: "/dashboard/billing", feature: "billing" },
+  { prefix: "/dashboard/whatsapp-alerts", feature: "whatsapp-alerts" },
 ];
 
 export function featureForPath(pathname: string | null | undefined): SchoolFeatureKey | null {

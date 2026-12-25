@@ -20,6 +20,9 @@ import { subscribeToNewsletter } from "./newsletterController";
 import { ALL_ROLES, can, hasAllSchoolAccess, isPlatformRole } from "@/utils/roles";
 import type { Loose } from "@/types/loose";
 import { linkWaitingChildren } from "@/app/server/lib/parentLinking";
+import { setConsent } from "@/app/server/lib/whatsappConsent";
+import { consentWording } from "@/utils/whatsapp";
+import { normalizePhone } from "@/utils/phone";
 
 // Roles that may sign themselves up on the public registration page
 const SELF_REGISTER_ROLES = ["parent", "teacher", "school-leader"];
@@ -256,6 +259,15 @@ export const register = async (req) => {
     } catch (newsletterError) {
       console.error("Error auto-subscribing user to newsletter:", newsletterError);
       // Don't fail registration if newsletter subscription fails
+    }
+
+    // WhatsApp alerts: only when the parent ticked the (unticked) box, and only for a usable number
+    if (role === 'parent' && body.whatsappConsent === true && user.whatsapp?.phoneStatus === 'valid') {
+      try {
+        await setConsent(user, { status: 'granted', source: 'registration', wording: consentWording(requestedSchool?.name), schoolId: requestedSchool?._id ? String(requestedSchool._id) : null }, user);
+      } catch (consentError) {
+        console.error("Error recording WhatsApp consent at registration:", consentError.message);
+      }
     }
 
     // Set as school principal if role is school-leader
@@ -1203,6 +1215,17 @@ export const updateUserById = async (req, userId) => {
     // Prevent updating sensitive fields through this endpoint
     delete updates.password;
     delete updates.email;
+    // WhatsApp consent is only ever given by the parent or recorded with its reason; never set here
+    for (const key of Object.keys(updates)) if (key === "whatsapp" || key.startsWith("whatsapp.")) delete updates[key];
+    // A changed phone number gets its WhatsApp (international) form worked out again, as on save
+    if (Object.prototype.hasOwnProperty.call(updates, "phone")) {
+      const check = normalizePhone(updates.phone);
+      updates["whatsapp.phone"] = check.e164;
+      updates["whatsapp.phoneOriginal"] = check.original;
+      updates["whatsapp.phoneStatus"] = check.status;
+      updates["whatsapp.phoneIssue"] = check.issue;
+      updates["whatsapp.phoneCheckedAt"] = new Date();
+    }
     if (updates.avatar) updates.avatar = await storedImageUrl(updates.avatar, "kiddies-check/avatars");
 
     const user = await User.findByIdAndUpdate(userId, updates, {

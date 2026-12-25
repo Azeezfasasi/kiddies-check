@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import AuthShell, { authInputClass } from "@/components/auth/AuthShell";
+import { consentWording } from "@/utils/whatsapp";
 
 type Role = "parent" | "teacher" | "school-leader";
 type StepId = "about" | "role" | "children" | "school" | "password";
@@ -195,6 +196,7 @@ function RegisterContent() {
     password: "",
     confirmPassword: "",
     terms: false,
+    whatsappConsent: false, // never ticked for them: WhatsApp needs the parent's own yes
   });
   const [children, setChildren] = useState<Child[]>([]);
   const [newChild, setNewChild] = useState({ firstName: "", lastName: "", className: "", grade: "" });
@@ -205,6 +207,7 @@ function RegisterContent() {
   const [stepIndex, setStepIndex] = useState(0);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
+  const [invite, setInvite] = useState<{ role: string; schoolName: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [inviteProblem, setInviteProblem] = useState<{ code: string; error: string } | null>(null);
 
@@ -232,6 +235,7 @@ function RegisterContent() {
       .then((r) => r.json().catch(() => null))
       .then((d) => {
         if (d?.success && d.data?.email) setForm((f) => ({ ...f, email: f.email || d.data.email }));
+        if (d?.success && d.data) setInvite({ role: d.data.role || "", schoolName: d.data.schoolName || "" });
         else if (d && !d.success && d.code) setInviteProblem({ code: d.code, error: d.error });
       })
       .catch(() => {});
@@ -423,6 +427,7 @@ function RegisterContent() {
             phone: form.phone.trim(),
             password: form.password,
             confirmPassword: form.confirmPassword,
+            whatsappConsent: invite?.role === "parent" && form.whatsappConsent,
           }),
         });
         const data = await res.json();
@@ -460,6 +465,7 @@ function RegisterContent() {
         lastName: form.lastName.trim(),
         email,
         phone: form.phone.trim(),
+        whatsappConsent: form.role === "parent" && form.whatsappConsent,
         role: form.role,
         password: form.password,
         confirmPassword: form.confirmPassword,
@@ -955,6 +961,22 @@ function RegisterContent() {
                   </p>
                 </div>
                 <PasswordField label="Confirm password" name="confirmPassword" value={form.confirmPassword} error={errors.confirmPassword} onValue={setValue} autoComplete="new-password" />
+
+                {(isInvitation ? invite?.role === "parent" : form.role === "parent") && (
+                  <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-4">
+                    <input
+                      type="checkbox"
+                      checked={form.whatsappConsent}
+                      onChange={(e) => setForm((f) => ({ ...f, whatsappConsent: e.target.checked }))}
+                      className="mt-0.5 h-5 w-5 shrink-0 rounded accent-[#1e3a8a]"
+                    />
+                    <span className="text-sm text-slate-700">
+                      <span className="font-semibold text-kc-ink">WhatsApp alerts (optional)</span>
+                      <span className="mt-0.5 block">{consentWording(isInvitation ? invite?.schoolName : schools.find((x) => x._id === form.schoolId)?.name)}</span>
+                      <span className="mt-1 block text-xs text-slate-500">Sent to the phone number above. You can change this later in your profile.</span>
+                    </span>
+                  </label>
+                )}
 
                 {!isInvitation && (
                   <div>

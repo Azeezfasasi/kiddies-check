@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/utils/db";
 import { dispatchDueMessages } from "@/app/server/lib/schoolMessaging";
 import { announceAllStars } from "@/app/server/lib/weeklyStars";
+import { processQueue } from "@/app/server/lib/whatsapp/queue";
 
 export const maxDuration = 60;
 
@@ -21,7 +22,9 @@ export async function GET(req: NextRequest) {
     const result = await dispatchDueMessages(20);
     // Mondays (Tuesday as catch-up): tell last week's teacher and student of the week
     const stars = await announceAllStars().catch((error) => ({ error: error.message }));
-    return NextResponse.json({ success: true, ...result, stars });
+    // Backstop for WhatsApp alerts (cron-job.org normally runs the queue every 5 minutes)
+    const whatsapp = await processQueue({ limit: 40, timeBudgetMs: 20_000 }).catch((error) => ({ error: error.message }));
+    return NextResponse.json({ success: true, ...result, stars, whatsapp });
   } catch (error) {
     console.error("[Cron dispatch-messages error]", error);
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
