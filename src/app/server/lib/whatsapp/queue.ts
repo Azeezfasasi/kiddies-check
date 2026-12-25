@@ -178,6 +178,12 @@ async function releaseStale(now: Date) {
 /** Sends one claimed message. Returns what happened, and whether the whole run must stop. */
 type UsageTracker = ReturnType<typeof createUsageTracker>;
 
+/** Shown in the delivery log as "Sent by email", not as a failure. */
+export const FREE_MODE_REASON = "Free mode: sent by email instead of WhatsApp";
+
+/** Whether a template (paid) message may go: only in paid mode, or the admin test in test mode. */
+export const templateAllowed = (cfg: WhatsAppConfig, kind: string) => cfg.costMode === "paid" || (kind === "test" && cfg.mode === "test");
+
 async function sendOne(msg: MessageDoc, provider: WhatsAppProvider, cfg: WhatsAppConfig, now: Date, recipients: Set<string>, usage: UsageTracker): Promise<{ outcome: keyof RunSummary; stop?: string }> {
   const check = (await sharedChecks(msg, cfg, now)) || (prechecks.has(msg.kind) ? await prechecks.get(msg.kind)!(msg) : null);
   if (check) {
@@ -189,6 +195,15 @@ async function sendOne(msg: MessageDoc, provider: WhatsAppProvider, cfg: WhatsAp
     await WhatsAppMessage.updateOne({ _id: msg._id }, { $set: { status: cancelled ? "cancelled" : "skipped", skipReason: cancelled ? check.cancel : check.skip }, $unset: { lockedAt: "" } });
     if (!cancelled && check.skip.startsWith("Template paused")) await runFallback(msg._id, check.skip);
     return { outcome: cancelled ? "cancelled" : "skipped" };
+  }
+
+  // Free mode: never send a template Meta charges for. The one exception is the admin's test
+  // message in test mode (Meta's test number to an approved number). The alert goes by email instead.
+  if (!templateAllowed(cfg, msg.kind)) {
+    const reason = msg.kind === "test" ? "Free mode: test messages only go in test mode (approved numbers)" : FREE_MODE_REASON;
+    await WhatsAppMessage.updateOne({ _id: msg._id }, { $set: { status: "skipped", skipReason: reason }, $unset: { lockedAt: "" } });
+    if (msg.kind !== "test") await runFallback(msg._id, reason);
+    return { outcome: "skipped" };
   }
 
   // The school's monthly limit: once reached, alerts go by email until next month

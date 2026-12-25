@@ -48,7 +48,7 @@ export function consentWording(schoolNames: string[] | string | null | undefined
   return `Send me WhatsApp alerts from Kiddies Check about my child at ${schools}: absences, fee reminders and results. I can turn this off at any time, or reply STOP.`;
 }
 
-export const CONSENT_SOURCES = ["registration", "profile", "staff", "stop-reply"] as const;
+export const CONSENT_SOURCES = ["registration", "profile", "staff", "stop-reply", "start-reply"] as const;
 export type ConsentSource = (typeof CONSENT_SOURCES)[number];
 
 /** How a parent told the school directly. */

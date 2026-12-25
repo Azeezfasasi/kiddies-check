@@ -14,7 +14,7 @@ const CAN_SEE = ["school-leader", "learning-specialist"];
 const OFFSET_CHOICES = [-14, -7, -3, -1, 0, 1, 3, 7, 14];
 
 type Usage = { month: string; used: number; limit: number; left: number; pct: number; reached: boolean; warn: boolean; estimatedCost: number; costPerMessage: number; byKind: Record<string, number> };
-type Data = { schoolName: string; settings: SchoolAlertSettings; canEdit: boolean; featureLevel: string; updatedAt: string | null; usage: Usage | null };
+type Data = { schoolName: string; settings: SchoolAlertSettings; canEdit: boolean; featureLevel: string; updatedAt: string | null; usage: Usage | null; freeMode?: boolean };
 
 const naira = (n: number) => `₦${(Number(n) || 0).toLocaleString("en-NG", { maximumFractionDigits: n < 100 ? 2 : 0 })}`;
 const monthName = (key: string) => new Date(`${key}-15T12:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -179,6 +179,15 @@ export default function WhatsAppAlertsPage() {
             </p>
           )}
 
+          {data.freeMode && (
+            <p className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900" role="status">
+              <MessageCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>
+                Kiddies Check is on WhatsApp&rsquo;s free plan for now. The alerts you turn on here reach parents by email and in their inbox, at no cost. Parents who agreed to WhatsApp can also message Kiddies Check on WhatsApp to check attendance, fees and results.
+              </span>
+            </p>
+          )}
+
           <Panel>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
@@ -242,7 +251,13 @@ export default function WhatsAppAlertsPage() {
 
           <Panel>
             <h2 className="font-semibold text-kc-ink">This month</h2>
-            {data.usage ? <MonthUsage usage={data.usage} /> : <p className="mt-1 text-sm text-slate-600">Messages sent and their cost will show here once alerts start going out.</p>}
+            {data.freeMode ? (
+              <p className="mt-1 text-sm text-slate-600">Free plan: no WhatsApp alerts are charged to your school. Alerts go to parents by email.</p>
+            ) : data.usage ? (
+              <MonthUsage usage={data.usage} />
+            ) : (
+              <p className="mt-1 text-sm text-slate-600">Messages sent and their cost will show here once alerts start going out.</p>
+            )}
           </Panel>
 
           {data.canEdit && (

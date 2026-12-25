@@ -24,6 +24,8 @@ type Status = {
     dailyRecipientLimit: number;
     costPerMessage: number;
     defaultMonthlyLimit: number;
+    costMode: "free" | "paid";
+    publicNumber: string;
   };
   state: { emergencyStopAt?: string | null; emergencyStop: boolean; authError: { message: string; at: string } | null; lastRunAt: string | null; lastRun: Record<string, number | string> | null };
   counts: Record<string, number>;
@@ -31,7 +33,84 @@ type Status = {
   required: { name: string; language: string; status: string | null; paused: boolean; pausedReason: string | null }[];
   cost: { month: string; totals: { used: number; estimatedCost: number }; schools: SchoolCost[] };
   failures: { id: string; school: string; kind: string; phone: string; status: string; error: string; code: number | null; emailed: boolean; at: string }[];
+  replies: Replies;
 };
+
+type Replies = { month: string; used: number; freePerMonth: number; warnAt: number; stopAt: number; warn: boolean; stopped: boolean; byIntent: Record<string, number>; skipped: { reason: string; n: number }[] };
+
+const INTENT_LABEL: Record<string, string> = {
+  menu: "Menu",
+  attendance: "Attendance",
+  fees: "Fees",
+  results: "Results",
+  contact: "Contact",
+  start: "Turned back on (START)",
+  unmatched: "Number not matched",
+  ambiguous: "Number on 2+ accounts",
+  "opted-out": "Opted out",
+  "not-enabled": "School not using WhatsApp",
+};
+
+/** Free replies this month against Meta's 1,000 free replies, with our 800 warning and 950 stop marked. */
+function FreeReplies({ r, cost }: { r: Replies; cost: { mode: "free" | "paid"; publicNumber: string } }) {
+  const pct = (n: number) => Math.min(100, Math.round((n / r.freePerMonth) * 100));
+  const bar = r.stopped ? "bg-red-500" : r.warn ? "bg-amber-500" : "bg-emerald-500";
+  const intents = Object.entries(r.byIntent).sort((a, b) => b[1] - a[1]);
+  return (
+    <Panel>
+      <h2 className="font-semibold text-kc-ink">{cost.mode === "free" ? "Free plan: parent replies" : "Parent replies (free)"}</h2>
+      <p className="mt-1 text-sm text-slate-600">
+        {cost.mode === "free"
+          ? "No paid WhatsApp messages are sent. Alerts go to parents by email and inbox. Parents who message Kiddies Check on WhatsApp get free answers (attendance, fees, results, contact)."
+          : "Answers to parents who message Kiddies Check on WhatsApp. These are free within Meta's monthly allowance."}
+      </p>
+      <p className="mt-1 text-sm text-slate-600">
+        Parents&rsquo; WhatsApp number: {cost.publicNumber ? <span className="font-semibold text-kc-ink">{cost.publicNumber}</span> : <span className="font-semibold text-amber-800">not set (WHATSAPP_PUBLIC_NUMBER), so the parent &ldquo;Chat on WhatsApp&rdquo; button is hidden</span>}
+      </p>
+      <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2">
+        <p className="text-sm text-slate-700">
+          <strong className="text-2xl font-semibold text-kc-ink">{r.used}</strong> of {r.freePerMonth.toLocaleString("en-NG")} free replies this month
+        </p>
+        <p className="text-xs text-slate-500">Warning at {r.warnAt} · stops at {r.stopAt}</p>
+      </div>
+      <div className="relative mt-1.5 h-2.5 rounded-full bg-slate-100" role="progressbar" aria-valuenow={r.used} aria-valuemin={0} aria-valuemax={r.freePerMonth} aria-label="Free replies used this month">
+        <div className={`h-full rounded-full ${bar}`} style={{ width: `${pct(r.used)}%` }} />
+        <span className="absolute -top-0.5 h-3.5 w-0.5 bg-amber-600" style={{ left: `${pct(r.warnAt)}%` }} aria-hidden="true" />
+        <span className="absolute -top-0.5 h-3.5 w-0.5 bg-red-600" style={{ left: `${pct(r.stopAt)}%` }} aria-hidden="true" />
+      </div>
+      {r.stopped ? (
+        <p role="alert" className="mt-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+          Replies have stopped for this month, to stay inside Meta&rsquo;s free allowance. They start again next month. Parents still get everything by email and inbox.
+        </p>
+      ) : r.warn ? (
+        <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+          {r.used} free replies used. Replies stop at {r.stopAt} until next month.
+        </p>
+      ) : null}
+      {intents.length > 0 && (
+        <ul className="mt-3 flex flex-wrap gap-2 text-xs text-slate-600" aria-label="Replies by what parents asked">
+          {intents.map(([k, n]) => (
+            <li key={k} className="rounded-full bg-slate-100 px-2.5 py-1">
+              {INTENT_LABEL[k] || k}: {n}
+            </li>
+          ))}
+        </ul>
+      )}
+      {r.skipped.length > 0 && (
+        <div className="mt-3">
+          <p className="text-xs font-medium text-slate-600">No reply sent</p>
+          <ul className="mt-1 space-y-0.5 text-xs text-slate-600">
+            {r.skipped.map((s) => (
+              <li key={s.reason}>
+                {s.reason}: {s.n}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </Panel>
+  );
+}
 
 type SchoolCost = { schoolId: string; name: string; enabled: boolean; customLimit: boolean; used: number; limit: number; pct: number; warn: boolean; reached: boolean; estimatedCost: number };
 
@@ -39,7 +118,7 @@ const naira = (n: number) => `₦${(Number(n) || 0).toLocaleString("en-NG", { ma
 const KIND_LABEL: Record<string, string> = { absence: "Absence", fees: "Fees", results: "Report card", cbt: "CBT results", test: "Test" };
 
 /** One school's month: messages against its limit, estimated cost, and the limit to change. */
-function SchoolCostRow({ s, defaultLimit, onSave }: { s: SchoolCost; defaultLimit: number; onSave: (schoolId: string, limit: number | null) => Promise<void> }) {
+function SchoolCostRow({ s, defaultLimit, onSave, free }: { s: SchoolCost; defaultLimit: number; onSave: (schoolId: string, limit: number | null) => Promise<void>; free: boolean }) {
   const [value, setValue] = useState(String(s.limit));
   const [saving, setSaving] = useState(false);
   const bar = s.reached ? "bg-red-500" : s.warn ? "bg-amber-500" : "bg-emerald-500";
@@ -60,7 +139,8 @@ function SchoolCostRow({ s, defaultLimit, onSave }: { s: SchoolCost; defaultLimi
           {!s.enabled && <span className="ml-2 text-xs font-normal text-slate-500">alerts off</span>}
         </p>
         <p className="text-sm text-slate-600">
-          {s.used} of {s.limit} · {naira(s.estimatedCost)}
+          {s.used} of {s.limit}
+          {free ? "" : ` · ${naira(s.estimatedCost)}`}
         </p>
       </div>
       <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={s.pct} aria-valuemin={0} aria-valuemax={100} aria-label={`${s.name}: share of monthly limit used`}>
@@ -218,6 +298,7 @@ export default function WhatsAppAdminPage() {
         <LoadingBlock label="Loading the WhatsApp status…" />
       ) : (
         <div className="space-y-5">
+          {data.replies && <FreeReplies r={data.replies} cost={{ mode: c.costMode, publicNumber: c.publicNumber }} />}
           {authError && (
             <div role="alert" className="flex items-start gap-2 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
               <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
@@ -330,13 +411,19 @@ export default function WhatsAppAdminPage() {
 
           <Panel>
             <h2 className="font-semibold text-kc-ink">This month by school</h2>
-            <p className="mt-1 text-sm text-slate-600">
-              {data.cost.totals.used} messages · estimated {naira(data.cost.totals.estimatedCost)} ({naira(c.costPerMessage)} each). Schools are warned at 80% of their limit; at 100% their alerts go by email until next month. Default limit: {c.defaultMonthlyLimit}.
-            </p>
+            {c.costMode === "free" ? (
+              <p className="mt-1 text-sm text-slate-600">
+                Free plan: alerts go to parents by email, so no school is charged. These limits apply if paid alerts are turned on later (WHATSAPP_COST_MODE=paid). Default limit: {c.defaultMonthlyLimit}.
+              </p>
+            ) : (
+              <p className="mt-1 text-sm text-slate-600">
+                {data.cost.totals.used} messages · estimated {naira(data.cost.totals.estimatedCost)} ({naira(c.costPerMessage)} each). Schools are warned at 80% of their limit; at 100% their alerts go by email until next month. Default limit: {c.defaultMonthlyLimit}.
+              </p>
+            )}
             {data.cost.schools.length ? (
               <ul className="mt-2 divide-y divide-slate-100">
                 {data.cost.schools.map((s) => (
-                  <SchoolCostRow key={`${s.schoolId}:${s.limit}`} s={s} defaultLimit={c.defaultMonthlyLimit} onSave={saveLimit} />
+                  <SchoolCostRow key={`${s.schoolId}:${s.limit}`} s={s} defaultLimit={c.defaultMonthlyLimit} onSave={saveLimit} free={c.costMode === "free"} />
                 ))}
               </ul>
             ) : (

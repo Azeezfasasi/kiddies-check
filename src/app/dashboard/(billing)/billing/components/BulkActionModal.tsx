@@ -146,7 +146,8 @@ export default function BulkActionModal({ token, schoolId, action, bills, onClos
       live = false;
     };
   }, [action, owingKey, schoolId, token]);
-  const waOffForSchool = waPreview?.blocked && /switched off/.test(waPreview.blocked);
+  // Hidden when WhatsApp can't be used at all here (free plan, or the school has fee reminders off)
+  const waOffForSchool = waPreview?.freeMode || (waPreview?.blocked && /switched off/.test(waPreview.blocked));
   const waMessages = useWhatsApp && waPreview && !waPreview.blocked ? waPreview.messages - (waPreview.overLimit || 0) : 0;
 
   let projected = null;

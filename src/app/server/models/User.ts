@@ -191,7 +191,7 @@ const userSchema = new mongoose.Schema(
         status: { type: String, enum: ["none", "granted", "withdrawn"] },
         phone: String, // the number the consent was given for
         at: Date,
-        source: { type: String, enum: ["registration", "profile", "staff", "stop-reply"] },
+        source: { type: String, enum: ["registration", "profile", "staff", "stop-reply", "start-reply"] },
         wording: String, // exactly what the parent was shown
         wordingVersion: String,
         recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },

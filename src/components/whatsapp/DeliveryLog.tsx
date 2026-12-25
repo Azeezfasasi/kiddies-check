@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Check, CheckCheck, Clock, Eye, HelpCircle, Loader2, MinusCircle, RefreshCw, Send, XCircle } from "lucide-react";
+import { AlertTriangle, Check, CheckCheck, Clock, Eye, HelpCircle, Loader2, Mail, MinusCircle, RefreshCw, Send, XCircle } from "lucide-react";
 import { Pager, btn, inputClass } from "@/components/dashboard-ui";
 import { alertLabel } from "@/utils/whatsapp";
 
@@ -34,7 +34,11 @@ const STATUS: Record<string, { label: string; icon: typeof Check; tone: string }
   unknown: { label: "Unclear", icon: HelpCircle, tone: "bg-amber-50 text-amber-800" },
   skipped: { label: "Not sent", icon: MinusCircle, tone: "bg-slate-100 text-slate-700" },
   cancelled: { label: "Cancelled", icon: MinusCircle, tone: "bg-slate-100 text-slate-700" },
+  emailed: { label: "Sent by email", icon: Mail, tone: "bg-sky-50 text-sky-800" },
 };
+
+/** Alerts held back by free mode still went out by email, so they are not failures. */
+const rowStatus = (r: Row) => (r.status === "skipped" && r.reason.startsWith("Free mode: sent by email") ? "emailed" : r.status);
 
 const FILTERS = [
   { value: "", label: "All messages" },
@@ -100,7 +104,7 @@ export default function DeliveryLog({ schoolId, all = false, refreshKey = 0 }: {
         <>
           <ul className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-100">
             {rows.map((r) => {
-              const s = STATUS[r.status] || STATUS.queued;
+              const s = STATUS[rowStatus(r)] || STATUS.queued;
               const Icon = s.icon;
               const latest = r.readAt ? `Read ${fmt(r.readAt)}` : r.deliveredAt ? `Delivered ${fmt(r.deliveredAt)}` : r.sentAt ? `Sent ${fmt(r.sentAt)}` : r.nextAttemptAt ? `Next try ${fmt(r.nextAttemptAt)}` : `Queued ${fmt(r.createdAt)}`;
               return (

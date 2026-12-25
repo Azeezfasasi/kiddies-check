@@ -13,6 +13,7 @@ import mongoose from "mongoose";
 import School from "@/app/server/models/School";
 import WhatsAppSettings from "@/app/server/models/WhatsAppSettings";
 import { COUNTED } from "@/app/server/lib/whatsapp/usage";
+import { freeRepliesSummary } from "@/app/server/lib/whatsapp/replies";
 import { TEMPLATES } from "@/utils/whatsappTemplates";
 import { lagosMonthStart, monthKey, onTestList, usageLevel } from "@/utils/whatsappDelivery";
 
@@ -80,12 +81,13 @@ export async function GET(req: NextRequest) {
     if ("response" in a) return a.response;
     const cfg = whatsappConfig();
     const since = new Date(Date.now() - 30 * 86_400_000);
-    const [state, counts, templates, cost, failures] = await Promise.all([
+    const [state, counts, templates, cost, failures, replies] = await Promise.all([
       getState(),
       WhatsAppMessage.aggregate<{ _id: string; n: number }>([{ $match: { createdAt: { $gte: since } } }, { $group: { _id: "$status", n: { $sum: 1 } } }]),
       WhatsAppTemplate.find().sort({ name: 1 }).select("name language status category paused pausedReason lastEventAt").lean(),
       costBySchool(cfg.defaultMonthlyLimit),
       recentFailures(),
+      freeRepliesSummary(),
     ]);
     // The templates the alerts use, and what Meta last said about each
     const known = new Map((templates as { name: string; status?: string; paused?: boolean; pausedReason?: string }[]).map((t) => [t.name, t]));
@@ -111,6 +113,8 @@ export async function GET(req: NextRequest) {
         dailyRecipientLimit: cfg.dailyRecipientLimit,
         costPerMessage: cfg.costPerMessage,
         defaultMonthlyLimit: cfg.defaultMonthlyLimit,
+        costMode: cfg.costMode,
+        publicNumber: cfg.publicNumber ? `+${cfg.publicNumber}` : "",
       },
       state: {
         emergencyStop: !!state.emergencyStop,
@@ -124,6 +128,7 @@ export async function GET(req: NextRequest) {
       required,
       cost,
       failures,
+      replies,
     });
   } catch (error) {
     console.error("[WhatsApp admin GET]", (error as Error)?.message);

@@ -11,6 +11,9 @@ const whatsAppStateSchema = new mongoose.Schema(
     emergencyStopAt: Date,
     /** The last access-token problem; cleared by the next successful send or connection check */
     authError: { message: String, at: Date },
+    /** Months ("2026-12") when platform admins were told free replies passed 800, and hit the 950 stop */
+    repliesWarnedFor: String,
+    repliesStoppedFor: String,
     lastRunAt: Date,
     lastRun: { type: mongoose.Schema.Types.Mixed },
   },
