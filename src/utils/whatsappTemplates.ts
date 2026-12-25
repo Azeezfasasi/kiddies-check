@@ -6,7 +6,7 @@
  * owed beyond the balance reminder, or other sensitive details; links need a sign-in.
  */
 
-export type TemplateKey = "absence" | "absenceCorrection" | "results" | "cbt";
+export type TemplateKey = "absence" | "absenceCorrection" | "results" | "cbt" | "fees";
 
 export type TemplateDef = {
   /** Name in Meta (lower case, underscores) */
@@ -70,6 +70,20 @@ export const TEMPLATES: Record<TemplateKey, TemplateDef> = {
     ],
     button: { text: "View results", path: "/dashboard/my-children" },
   },
+  fees: {
+    name: "kc_fee_reminder",
+    language: "en",
+    category: "UTILITY",
+    body: "Kiddies Check: a reminder from {{1}} that the {{2}} school fees for {{3}} have an outstanding balance of {{4}} (due date: {{5}}). Sign in to Kiddies Check to view the bill.",
+    params: [
+      { label: "School", sample: "Holy Kids School" },
+      { label: "Term", sample: "First Term 2026/2027" },
+      { label: "Child or children", sample: "Ada" },
+      { label: "Balance", sample: "₦25,000" },
+      { label: "Due date", sample: "Mon 12 Jan" },
+    ],
+    button: { text: "View bill", path: "/dashboard/my-children" },
+  },
 };
 
 /**
@@ -108,4 +122,11 @@ export function termLabel(term: unknown, academicYear: unknown) {
   const nice = t.replace(/\b\w/g, (c) => c.toUpperCase());
   const withTerm = nice && !/term/i.test(nice) ? `${nice} Term` : nice;
   return [withTerm, String(academicYear ?? "").trim()].filter(Boolean).join(" ") || "this term";
+}
+
+/** "₦25,000" or "₦25,000.50" (Nigerian naira, as on the bills). */
+export function naira(amount: unknown) {
+  const n = Math.round((Number(amount) || 0) * 100) / 100;
+  const whole = Number.isInteger(n);
+  return `₦${n.toLocaleString("en-NG", { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 })}`;
 }

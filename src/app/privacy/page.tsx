@@ -71,6 +71,10 @@ const SECTIONS: LegalSection[] = [
           learning data you are allowed to see.
         </p>
         <p>
+          <strong>WhatsApp alerts.</strong> If you agree to receive WhatsApp alerts, we record your WhatsApp number, your consent (including when and
+          how you gave it), your alert choices, the messages we send, whether they were delivered or read, and any reply you send, such as STOP.
+        </p>
+        <p>
           <strong>Security and technical information.</strong> When you sign in we record the time, your IP address and your browser or device type,
           and we count failed sign-in attempts to protect accounts. Our servers also keep standard logs.
         </p>
@@ -91,6 +95,8 @@ const SECTIONS: LegalSection[] = [
           <li>create and secure accounts, confirm email addresses and review new registrations before they are approved;</li>
           <li>provide the service your school uses: recording attendance and assessments, building report cards, running tests, and showing progress to the right people;</li>
           <li>send service emails, such as sign-in codes, approvals, password resets, school announcements and feedback notifications;</li>
+          <li>send WhatsApp alerts you have agreed to receive, such as account invitations, absence alerts, fee reminders and notices that results
+          are ready;</li>
           <li>provide the AI learning coach when you choose to use it;</li>
           <li>keep KiddiesCheck safe, for example by detecting suspicious sign-ins and locking accounts after repeated wrong passwords;</li>
           <li>respond to your questions and support requests;</li>
@@ -122,8 +128,8 @@ const SECTIONS: LegalSection[] = [
           <li><strong>Contract</strong>: to provide the service to you and your school;</li>
           <li><strong>Legitimate interests</strong>: to keep the platform secure, to improve it, and to send our newsletter to members of the school
           communities that use KiddiesCheck, always balanced against your rights;</li>
-          <li><strong>Consent</strong>: for newsletter sign-ups from people without an account, and where your school relies on consent for particular
-          pupil data; and</li>
+          <li><strong>Consent</strong>: for newsletter sign-ups from people without an account, where your school relies on consent for particular
+          pupil data, and for WhatsApp alerts, which you can turn off at any time; and</li>
           <li><strong>Legal obligation</strong>: where the law requires us to keep or share information.</li>
         </ul>
         <p>
@@ -169,6 +175,8 @@ const SECTIONS: LegalSection[] = [
           <li>MongoDB Atlas: database hosting;</li>
           <li>Cloudinary: storage for images and uploaded files;</li>
           <li>Brevo: sending emails;</li>
+          <li>Meta (WhatsApp Business Platform): sending WhatsApp alerts and receiving replies and delivery updates. This includes your phone number
+          and the message content, which may include your child&rsquo;s name, school, attendance status, or fee balance;</li>
           <li>Groq: processing questions for the AI learning coach.</li>
         </ul>
         <p>
@@ -251,7 +259,9 @@ const SECTIONS: LegalSection[] = [
           <li>have your data deleted, or its use restricted, in certain cases;</li>
           <li>receive your data in a portable format;</li>
           <li>object to processing based on legitimate interests;</li>
-          <li>withdraw consent, and stop receiving our newsletter at any time using the unsubscribe link in every newsletter email; and</li>
+          <li>withdraw consent, and stop receiving our newsletter at any time using the unsubscribe link in every newsletter email;</li>
+          <li>stop WhatsApp alerts at any time by replying STOP or changing your alert choices in your profile. This does not affect your account or
+          other service messages; and</li>
           <li>complain to the Nigeria Data Protection Commission (NDPC).</li>
         </ul>
         <p>
@@ -296,6 +306,7 @@ export default function PrivacyPage() {
       }
       sections={SECTIONS}
       related={{ href: "/terms", label: "Terms & Conditions" }}
+      lastUpdated="25 December 2026"
     />
   );
 }

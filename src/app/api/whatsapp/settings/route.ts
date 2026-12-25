@@ -88,7 +88,7 @@ async function putHandler(req: NextRequest) {
 
     if (JSON.stringify(before) === JSON.stringify(next)) return NextResponse.json({ success: true, settings: next, canEdit: true, unchanged: true });
 
-    await WhatsAppSettings.updateOne({ school: schoolId }, { $set: { ...next, updatedBy: a.user._id }, $setOnInsert: { school: schoolId } }, { upsert: true });
+    await WhatsAppSettings.updateOne({ school: schoolId }, { $set: { ...next, updatedBy: a.user._id }, $unset: { feesPlannedOn: "" }, $setOnInsert: { school: schoolId } }, { upsert: true });
 
     const changes: string[] = [];
     if (before.enabled !== next.enabled) changes.push(`WhatsApp alerts ${next.enabled ? "on" : "off"}`);

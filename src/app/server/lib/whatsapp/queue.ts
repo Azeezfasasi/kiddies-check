@@ -34,7 +34,7 @@ const fallbacks = new Map<string, Fallback>();
 export const registerFallback = (kind: MessageKind, fn: Fallback) => void fallbacks.set(kind, fn);
 
 /** The alert rules (prechecks and fallbacks) register themselves when this loads. */
-const loadAlerts = () => import("./alerts");
+const loadAlerts = () => Promise.all([import("./alerts"), import("./fees")]);
 
 /**
  * Runs the alert's fallback once: Meta refused or failed it, or its template is paused.

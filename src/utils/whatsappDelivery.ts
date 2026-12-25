@@ -272,3 +272,22 @@ export function isHolidayOn(ymd: string, holidayDates: (Date | string | null | u
     return lagosDate(at) === ymd;
   });
 }
+
+/** A Lagos date moved by whole days: addDays("2027-01-31", 1) is "2027-02-01". */
+export function addDays(ymd: string, days: number) {
+  return new Date(Date.parse(`${ymd}T12:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/**
+ * The due dates whose bills get a fee reminder today: a reminder "7 days before" goes today for
+ * bills due in 7 days' time. Returns due date → offset.
+ */
+export function feeDueDatesFor(today: string, offsets: number[]) {
+  const map = new Map<string, number>();
+  for (const n of offsets) map.set(addDays(today, -n), n);
+  return map;
+}
+
+/** A bill that still needs paying (not paid, waived, carried forward or overpaid). */
+export const billOwing = (bill: { status?: string | null; balance?: number | null; waived?: boolean | null } | null | undefined) =>
+  !!bill && !bill.waived && (bill.status === "unpaid" || bill.status === "partial") && (Number(bill.balance) || 0) > 0;

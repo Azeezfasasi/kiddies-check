@@ -1,12 +1,15 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
+import { connectDB } from "@/utils/db";
 import { processQueue } from "@/app/server/lib/whatsapp/queue";
+import { planFeeReminders } from "@/app/server/lib/whatsapp/fees";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 /**
  * GET or POST /api/whatsapp/queue/run: sends the WhatsApp messages that are due.
+ * Also plans the day's fee reminders (once per school per day, from 7am Lagos time).
  * Called every 5 minutes by cron-job.org with the header `Authorization: Bearer <CRON_SECRET>`.
  * Refused without it.
  */
@@ -18,8 +21,13 @@ async function run(req: NextRequest) {
     return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
   }
   try {
-    const result = await processQueue({ limit: 60, timeBudgetMs: 45_000 });
-    return NextResponse.json({ success: true, ...result });
+    await connectDB();
+    const fees = await planFeeReminders({ timeBudgetMs: 10_000 }).catch((error) => {
+      console.error("[WhatsApp fee reminders]", (error as Error)?.message);
+      return { error: "Fee reminders couldn't be planned" };
+    });
+    const result = await processQueue({ limit: 60, timeBudgetMs: 35_000 });
+    return NextResponse.json({ success: true, ...result, fees });
   } catch (error) {
     console.error("[WhatsApp queue run]", (error as Error)?.message);
     return NextResponse.json({ success: false, message: "The WhatsApp queue couldn't run" }, { status: 500 });

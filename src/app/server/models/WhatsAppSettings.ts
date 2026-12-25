@@ -19,6 +19,8 @@ const whatsAppSettingsSchema = new mongoose.Schema(
     },
     // Fee reminder days relative to the due date, e.g. [-7, 0, 7]
     feeOffsets: { type: [Number], default: () => [-7, 0, 7] },
+    // The Lagos day this school's fee reminders were last planned ("2027-01-12"); cleared on save
+    feesPlannedOn: String,
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   },
   { timestamps: true }
