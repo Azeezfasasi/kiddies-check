@@ -13,6 +13,9 @@ export type OutgoingTemplate = {
   buttonParam?: string | null;
 };
 
+/** A normal text message: only allowed within 24 hours of the person messaging us (free replies). */
+export type OutgoingText = { to: string; body: string };
+
 export type SendResult =
   | { ok: true; id: string }
   | { ok: false; kind: ErrorKind; code: number | null; message: string; http?: number };
@@ -24,6 +27,7 @@ export type ConnectionResult =
 export interface WhatsAppProvider {
   readonly name: string;
   sendTemplate(msg: OutgoingTemplate): Promise<SendResult>;
+  sendText(msg: OutgoingText): Promise<SendResult>;
   checkConnection(): Promise<ConnectionResult>;
 }
 
@@ -43,6 +47,11 @@ export function templateBody(msg: OutgoingTemplate) {
     type: "template",
     template: { name: msg.template.name, language: { code: msg.template.language }, ...(components.length ? { components } : {}) },
   };
+}
+
+/** Builds the Cloud API request body for a text reply (links are not previewed). */
+export function textBody(msg: OutgoingText) {
+  return { messaging_product: "whatsapp", recipient_type: "individual", to: metaNumber(msg.to), type: "text", text: { preview_url: false, body: msg.body } };
 }
 
 type GraphError = { error?: { code?: number; message?: string; error_data?: { details?: string } } };
@@ -69,33 +78,37 @@ export function createCloudProvider({ token, phoneNumberId, graphVersion, fetchI
     return { ok: false as const, kind: c.kind, code, message, http: status };
   };
 
+  /** One POST to /messages. Timeouts and dropped connections are "unknown": never resent. */
+  async function postMessage(payload: unknown): Promise<SendResult> {
+    if (!token || !phoneNumberId) return missing();
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    let res: Awaited<ReturnType<FetchLike>>;
+    try {
+      res = await doFetch(`${base}/${phoneNumberId}/messages`, { method: "POST", headers, body: JSON.stringify(payload), signal: ctrl.signal });
+    } catch (error) {
+      const e = error as { name?: string; cause?: { code?: string } };
+      const code = e?.cause?.code || "";
+      // Couldn't connect at all: nothing reached Meta, so trying again is safe
+      if (["ENOTFOUND", "ECONNREFUSED", "EAI_AGAIN", "ENETUNREACH"].includes(code)) {
+        return { ok: false, kind: "retryable", code: null, message: "Couldn't reach Meta (network). Will try again." };
+      }
+      // Timed out or dropped mid-way: Meta may have sent it, so never resend automatically
+      return { ok: false, kind: "unknown", code: null, message: e?.name === "AbortError" ? "Meta didn't answer in time. It may or may not have been sent." : "The connection to Meta dropped. It may or may not have been sent." };
+    } finally {
+      clearTimeout(timer);
+    }
+    const body = (await res.json().catch(() => null)) as (GraphError & { messages?: { id?: string }[] }) | null;
+    const id = body?.messages?.[0]?.id;
+    if (res.status >= 200 && res.status < 300 && id) return { ok: true, id };
+    if (res.status >= 200 && res.status < 300) return { ok: false, kind: "unknown", code: null, message: "Meta accepted the request but returned no message id.", http: res.status };
+    return fromError(res.status, body || {});
+  }
+
   return {
     name: "cloud",
-    async sendTemplate(msg) {
-      if (!token || !phoneNumberId) return missing();
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-      let res: Awaited<ReturnType<FetchLike>>;
-      try {
-        res = await doFetch(`${base}/${phoneNumberId}/messages`, { method: "POST", headers, body: JSON.stringify(templateBody(msg)), signal: ctrl.signal });
-      } catch (error) {
-        const e = error as { name?: string; cause?: { code?: string } };
-        const code = e?.cause?.code || "";
-        // Couldn't connect at all: nothing reached Meta, so trying again is safe
-        if (["ENOTFOUND", "ECONNREFUSED", "EAI_AGAIN", "ENETUNREACH"].includes(code)) {
-          return { ok: false, kind: "retryable", code: null, message: "Couldn't reach Meta (network). Will try again." };
-        }
-        // Timed out or dropped mid-way: Meta may have sent it, so never resend automatically
-        return { ok: false, kind: "unknown", code: null, message: e?.name === "AbortError" ? "Meta didn't answer in time. It may or may not have been sent." : "The connection to Meta dropped. It may or may not have been sent." };
-      } finally {
-        clearTimeout(timer);
-      }
-      const body = (await res.json().catch(() => null)) as (GraphError & { messages?: { id?: string }[] }) | null;
-      const id = body?.messages?.[0]?.id;
-      if (res.status >= 200 && res.status < 300 && id) return { ok: true, id };
-      if (res.status >= 200 && res.status < 300) return { ok: false, kind: "unknown", code: null, message: "Meta accepted the request but returned no message id.", http: res.status };
-      return fromError(res.status, body || {});
-    },
+    sendTemplate: (msg) => postMessage(templateBody(msg)),
+    sendText: (msg) => postMessage(textBody(msg)),
     async checkConnection() {
       if (!token || !phoneNumberId) return missing();
       try {
@@ -114,14 +127,23 @@ export function createCloudProvider({ token, phoneNumberId, graphVersion, fetchI
 }
 
 /** Records messages instead of sending them. Used by tests and WHATSAPP_PROVIDER=mock. */
-export function createMockProvider(script: (msg: OutgoingTemplate, n: number) => SendResult = (_m, n) => ({ ok: true, id: `wamid.MOCK${Date.now()}${n}` })) {
+export function createMockProvider(
+  script: (msg: OutgoingTemplate, n: number) => SendResult = (_m, n) => ({ ok: true, id: `wamid.MOCK${Date.now()}${n}` }),
+  textScript: (msg: OutgoingText, n: number) => SendResult = (_m, n) => ({ ok: true, id: `wamid.MOCKTXT${Date.now()}${n}` })
+) {
   const sent: OutgoingTemplate[] = [];
-  const provider: WhatsAppProvider & { sent: OutgoingTemplate[] } = {
+  const texts: OutgoingText[] = [];
+  const provider: WhatsAppProvider & { sent: OutgoingTemplate[]; texts: OutgoingText[] } = {
     name: "mock",
     sent,
+    texts,
     async sendTemplate(msg) {
       sent.push(msg);
       return script(msg, sent.length);
+    },
+    async sendText(msg) {
+      texts.push(msg);
+      return textScript(msg, texts.length);
     },
     async checkConnection() {
       return { ok: true, displayNumber: "+1 555 000 0000 (mock)", verifiedName: "Mock", quality: "GREEN", throughput: "STANDARD" };

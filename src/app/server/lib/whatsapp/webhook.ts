@@ -7,6 +7,7 @@ import { fromMetaNumber, isStopMessage, mergeStatus, parseWebhook, type StatusUp
 import { whatsappConfig } from "./config";
 import { cancelQueuedFor, runFallback } from "./queue";
 import { applyTemplateEvent, pauseTemplate } from "./templates";
+import { applyReplyStatus, handleInbound } from "./replies";
 
 /**
  * Meta's webhook: delivery statuses, STOP replies and template changes. Each call is saved first
@@ -31,7 +32,8 @@ export async function saveEvent(raw: string, payload: unknown) {
 /** Applies one status update. Returns false when the message isn't known (yet). */
 export async function applyStatus(s: StatusUpdate) {
   const msg = await WhatsAppMessage.findOne({ waMessageId: s.waMessageId }).select("status template sentAt deliveredAt readAt");
-  if (!msg) return false;
+  // Not an alert: it may be a free reply to a parent
+  if (!msg) return applyReplyStatus(s.waMessageId, s.status, s.at);
   const next = mergeStatus(msg.status, s.status);
   const set: Record<string, unknown> = {};
   if (s.category) set.category = s.category;
@@ -91,7 +93,11 @@ export async function processEvent(eventId: unknown) {
       for (const s of parsed.statuses) {
         if (!(await applyStatus(s))) unmatched.push({ waMessageId: s.waMessageId, status: s.status, at: s.at, errorCode: s.error?.code ?? undefined, errorMessage: s.error?.message, category: s.category ?? undefined, billable: s.billable ?? undefined });
       }
-      for (const m of parsed.inbound) if (isStopMessage(m.text)) await optOut(m.from, m.userId);
+      for (const m of parsed.inbound) {
+        // STOP always wins and gets no reply; anything else gets a free reply (once per message)
+        if (isStopMessage(m.text)) await optOut(m.from, m.userId);
+        else await handleInbound(m).catch((e) => console.error("[WhatsApp reply]", e?.message));
+      }
     }
     for (const t of parsed.templates) await applyTemplateEvent(t);
     await WhatsAppWebhookEvent.updateOne({ _id: ev._id }, { $set: { processedAt: new Date(), unmatched }, $unset: { error: "" } });

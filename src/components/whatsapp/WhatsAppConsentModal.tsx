@@ -13,7 +13,7 @@ type View = {
   consent: { status: "none" | "granted" | "withdrawn"; active: boolean; reason: string; at: string | null; source: string | null; method: string | null; optedOutByParent: boolean };
 };
 
-const SOURCE: Record<string, string> = { registration: "at registration", profile: "in their profile", staff: "recorded by school staff", "stop-reply": "by replying STOP" };
+const SOURCE: Record<string, string> = { registration: "at registration", profile: "in their profile", staff: "recorded by school staff", "stop-reply": "by replying STOP", "start-reply": "by replying START" };
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 /**

@@ -94,7 +94,7 @@ export async function setConsent(user: UserDocument, change: ConsentChange, acto
   await user.save({ validateBeforeSave: false });
 
   const name = `${user.firstName || ""} ${user.lastName || ""}`.trim() || user.email;
-  const how = change.source === "staff" ? ` (recorded by staff: ${change.method || "other"})` : change.source === "registration" ? " at registration" : change.source === "stop-reply" ? " by replying STOP" : "";
+  const how = change.source === "staff" ? ` (recorded by staff: ${change.method || "other"})` : change.source === "registration" ? " at registration" : change.source === "stop-reply" ? " by replying STOP" : change.source === "start-reply" ? " by replying START" : "";
   await ActivityLog.create({
     user: actor._id,
     email: actor.email,

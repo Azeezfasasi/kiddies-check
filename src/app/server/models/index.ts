@@ -57,6 +57,7 @@ import "./WhatsAppMessage";
 import "./WhatsAppWebhookEvent";
 import "./WhatsAppTemplate";
 import "./WhatsAppState";
+import "./WhatsAppReply";
 import "./ScoreSheet";
 import "./Services";
 import "./SliderMessage";

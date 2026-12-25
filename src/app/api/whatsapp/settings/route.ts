@@ -71,6 +71,8 @@ export async function GET(req: NextRequest) {
       updatedAt: doc?.updatedAt ? new Date(doc.updatedAt).toISOString() : null,
       // This month's messages, estimated cost and limit (the limit is set by platform admins)
       usage: { ...usage, byKind: Object.fromEntries(byKind.map((k) => [k._id, k.n])), costPerMessage: whatsappConfig().costPerMessage },
+      // Free plan: no paid alerts, so alerts go by email and parents can message us for free answers
+      freeMode: whatsappConfig().costMode === "free",
     });
   } catch (error) {
     console.error("[WhatsApp settings GET error]", error);

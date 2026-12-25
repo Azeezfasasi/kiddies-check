@@ -4,6 +4,13 @@ import { withAudit } from "@/app/server/lib/audit";
 import { markActivityLogged } from "@/app/server/lib/auditContext";
 import { parentSchoolNames, setAlertChoices, setConsent, whatsappView } from "@/app/server/lib/whatsappConsent";
 import { consentWording, isWhatsAppAlert, type WhatsAppAlertKey } from "@/utils/whatsapp";
+import { whatsappConfig } from "@/app/server/lib/whatsapp/config";
+
+/** The "Chat on WhatsApp" link (opens a chat with "Hi" typed), only once the parents' number is set. */
+function chatInfo() {
+  const cfg = whatsappConfig();
+  return { freeMode: cfg.costMode === "free", chat: cfg.publicNumber ? { number: `+${cfg.publicNumber}`, link: `https://wa.me/${cfg.publicNumber}?text=Hi` } : null };
+}
 import type { UserDocument } from "@/app/server/models/User";
 
 const fail = (message: string, status: number) => NextResponse.json({ success: false, message }, { status });
@@ -23,7 +30,7 @@ export async function GET(req: NextRequest) {
     if (auth.user.role !== "parent") return fail("WhatsApp alerts are for parents", 403);
     await ensurePhoneChecked(auth.user);
     const names = await parentSchoolNames(auth.user);
-    return NextResponse.json({ success: true, whatsapp: whatsappView(auth.user.whatsapp, { forStaff: false }), wording: consentWording(names) });
+    return NextResponse.json({ success: true, whatsapp: whatsappView(auth.user.whatsapp, { forStaff: false }), wording: consentWording(names), ...chatInfo() });
   } catch (error) {
     console.error("[WhatsApp me GET error]", error);
     return fail("Your WhatsApp settings couldn't be loaded", 500);
@@ -56,7 +63,7 @@ async function putHandler(req: NextRequest) {
       await setAlertChoices(user, choices, user);
     }
     markActivityLogged();
-    return NextResponse.json({ success: true, whatsapp: whatsappView(user.whatsapp, { forStaff: false }) });
+    return NextResponse.json({ success: true, whatsapp: whatsappView(user.whatsapp, { forStaff: false }), ...chatInfo() });
   } catch (error) {
     console.error("[WhatsApp me PUT error]", error);
     return fail("Your WhatsApp settings couldn't be saved", 500);

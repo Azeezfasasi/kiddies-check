@@ -191,7 +191,10 @@ export async function checkFeeReminders(schoolId: Id, billIds: unknown[], now = 
   const today = lagosDate(now);
   const cfg = whatsappConfig();
   const [state, wants, usage] = await Promise.all([getState(), schoolWants(schoolId, "fees"), monthlyUsage(schoolId, now)]);
-  const blocked = state.emergencyStop
+  const freeMode = cfg.costMode === "free";
+  const blocked = freeMode
+    ? "Kiddies Check is on WhatsApp's free plan, so reminders go by email only."
+    : state.emergencyStop
     ? "WhatsApp sending is paused for the whole platform right now."
     : !wants
       ? "Fee reminders on WhatsApp are switched off for your school. A school leader can turn them on in WhatsApp Alerts."
@@ -245,6 +248,7 @@ export async function checkFeeReminders(schoolId: Id, billIds: unknown[], now = 
   const overLimit = Math.max(0, messages - usage.left);
   return {
     blocked,
+    freeMode,
     bills: bills.length,
     children: planned.length,
     messages,
