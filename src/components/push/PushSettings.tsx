@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { BellRing, Loader2, Send, Smartphone, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuth } from "@/context/AuthContext";
-import { currentSubscription, permissionState, pushSupport, turnedOnHere, turnOffHere, turnOn, type PushSupport } from "@/utils/pushClient";
+import { currentSubscription, permissionState, pushSupport, turnedOnHere, turnOffHere, turnOn, turnOnProblem, type PushSupport } from "@/utils/pushClient";
 import { BlockedHelp, HomeScreenSteps, pushBenefit } from "./PushHelp";
 
 type Settings = { enabled: boolean; alerts: { key: string; label: string; help: string; on: boolean }[]; ready: boolean; testMode: boolean; onTestList: boolean };
@@ -57,7 +57,7 @@ export default function PushSettings() {
     setBusy("");
     if (r.ok) toast.success("Notifications are on for this device");
     else if (r.reason === "dismissed") toast("Notifications weren't turned on.");
-    else if (r.reason !== "denied") toast.error("Notifications couldn't be turned on here.");
+    else if (r.reason !== "denied") toast.error(turnOnProblem(r) || "Notifications couldn't be turned on here.", { duration: 8000 });
     load();
   };
   const disableHere = async () => {

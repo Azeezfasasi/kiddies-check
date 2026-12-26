@@ -6,7 +6,7 @@ import { BellRing, Loader2, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuth } from "@/context/AuthContext";
 import { promptSnoozed } from "@/utils/push";
-import { permissionState, pushSupport, refreshSubscription, SNOOZE_KEY, turnedOnHere, turnOn, type PushSupport } from "@/utils/pushClient";
+import { permissionState, pushSupport, refreshSubscription, SNOOZE_KEY, turnedOnHere, turnOn, turnOnProblem, type PushSupport } from "@/utils/pushClient";
 import { BlockedHelp, HomeScreenSteps, pushBenefit } from "./PushHelp";
 
 /**
@@ -56,7 +56,7 @@ export default function PushPrompt() {
       setBlocked(true);
       setState((s) => (s ? { ...s, permission: "denied" } : s));
     } else if (r.reason === "dismissed") toast("No problem. You can turn notifications on any time in your profile.");
-    else toast.error("Notifications couldn't be turned on here. Try again from your profile.");
+    else toast.error(turnOnProblem(r) || "Notifications couldn't be turned on here.", { duration: 8000 });
   };
 
   return (
