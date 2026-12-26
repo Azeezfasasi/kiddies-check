@@ -128,6 +128,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     localStorage.removeItem("schoolId");
     localStorage.removeItem("userId");
     localStorage.removeItem("userRole");
+    localStorage.removeItem("kc_profile_cache");
+    // Attendance marked offline stays (kept per user): it's sent when they sign in again
     // Unsaved class score sheets belong to this user; don't leave them for the next person
     Object.keys(localStorage)
       .filter((k) => k.startsWith("kc_scoresheet_draft:"))
@@ -156,9 +158,28 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           // Keep the stored role in step with the account (it can be left over from another
           // sign-in, or change when a school updates the person's role)
           if (data.user?.role) localStorage.setItem("userRole", data.user.role);
+          // A copy for opening the app with no signal (attendance can be marked offline)
+          try {
+            localStorage.setItem("kc_profile_cache", JSON.stringify({ id: String(data.user._id || ""), user: data.user }));
+          } catch {
+            /* storage full */
+          }
         }
       } catch (error) {
         console.error("Failed to fetch profile:", error);
+        // No signal: stay signed in with the saved profile instead of signing the teacher out
+        const noSignal = (typeof navigator !== "undefined" && !navigator.onLine) || error instanceof TypeError;
+        if (noSignal) {
+          try {
+            const cached = JSON.parse(localStorage.getItem("kc_profile_cache") || "null");
+            if (cached?.user && cached.id && cached.id === localStorage.getItem("userId")) {
+              if (!canceled) setUser(cached.user);
+              return;
+            }
+          } catch {
+            /* no usable copy */
+          }
+        }
         logout();
       } finally {
         if (!canceled) setLoading(false);

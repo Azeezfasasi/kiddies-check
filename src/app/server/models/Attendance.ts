@@ -41,6 +41,9 @@ const attendanceSchema = new mongoose.Schema(
       type: String,
       trim: true,
     },
+    // When the mark was made on the teacher's device (it may reach us later after marking offline).
+    // The newest mark wins; records saved before this field existed use updatedAt.
+    markedAt: Date,
     createdAt: {
       type: Date,
       default: Date.now,

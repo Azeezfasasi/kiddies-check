@@ -11,6 +11,7 @@ import { usePathname, useRouter } from "next/navigation"
 import { displayFont } from "@/components/home-component/landing/fonts"
 import { SchoolFeaturesProvider } from "@/context/SchoolFeaturesContext"
 import { FeatureGate, RoleGate } from "@/components/dashboard-component/FeatureGate"
+import AttendanceSyncAgent from "@/components/attendance/AttendanceSyncAgent"
 
 const FloatingAIChat = dynamic(() => import("@/components/FloatingAIChat"), {
   ssr: false,
@@ -103,6 +104,9 @@ export default function DashboardLayout({ children }) {
 
           <div id="dashboard-scroll" className="relative min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-3 pb-16 md:p-6 md:pb-16">{mustRedirect ? null : <RoleGate role={user?.role}><FeatureGate>{children}</FeatureGate></RoleGate>}</div>
         </div>
+
+        {/* Sends attendance marked offline, from any page */}
+        <AttendanceSyncAgent />
 
         {/* Floating AI Chat - appears on all dashboard pages */}
         <FloatingAIChat

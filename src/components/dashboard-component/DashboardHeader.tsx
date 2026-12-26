@@ -1,3 +1,4 @@
+import { confirmSignOut } from "@/utils/attendanceSync"
 import React, { useState, useRef, useEffect } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
@@ -45,6 +46,7 @@ export default function DashboardHeader({ onToggleSidebar, onToggleMobileMenu, c
   }, [dropdownOpen]);
 
   const handleLogout = () => {
+    if (!confirmSignOut()) return;
     logout();
     setDropdownOpen(false);
   };
