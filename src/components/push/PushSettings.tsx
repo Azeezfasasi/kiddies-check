@@ -7,8 +7,14 @@ import { useAuth } from "@/context/AuthContext";
 import { currentSubscription, permissionState, pushSupport, turnedOnHere, turnOffHere, turnOn, turnOnProblem, type PushSupport } from "@/utils/pushClient";
 import { BlockedHelp, HomeScreenSteps, pushBenefit } from "./PushHelp";
 
-type Settings = { enabled: boolean; alerts: { key: string; label: string; help: string; on: boolean }[]; ready: boolean; testMode: boolean; onTestList: boolean };
+type Settings = { enabled: boolean; alerts: { key: string; label: string; help: string; on: boolean }[]; ready: boolean; testMode: boolean; onTestList: boolean; schoolLevel?: "on" | "read-only" | "off" };
 type Device = { id: string; label: string; lastSeenAt?: string; addedAt?: string; current: boolean };
+
+/** The school the person has open (for that school's "Push notifications" switch). */
+const activeSchool = () => {
+  const id = typeof window === "undefined" ? "" : localStorage.getItem("activeSchoolId") || localStorage.getItem("schoolId") || "";
+  return /^[a-f0-9]{24}$/i.test(id) ? id : "";
+};
 
 /** Profile: phone notifications on/off, a choice per alert type, devices with Remove, and "Send me a test". */
 export default function PushSettings() {
@@ -25,7 +31,7 @@ export default function PushSettings() {
     try {
       const sub = await currentSubscription().catch(() => null);
       const [s, d] = await Promise.all([
-        fetch("/api/push/settings").then((r) => r.json()),
+        fetch(`/api/push/settings${activeSchool() ? `?schoolId=${encodeURIComponent(activeSchool())}` : ""}`).then((r) => r.json()),
         fetch(`/api/push/devices${sub ? `?endpoint=${encodeURIComponent(sub.endpoint)}` : ""}`).then((r) => r.json()),
       ]);
       if (!s.success) throw new Error(s.message);
@@ -106,6 +112,12 @@ export default function PushSettings() {
         </p>
       ) : (
         <div className="mt-5 space-y-6">
+          {settings.schoolLevel === "off" && (
+            <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Your school has turned phone notifications off for now. You&rsquo;ll still get emails and messages as usual.</p>
+          )}
+          {settings.schoolLevel === "read-only" && (
+            <p className="rounded-lg bg-sky-50 p-3 text-sm text-sky-900">Your school shows notifications under the bell only for now, so none will come to your phone yet.</p>
+          )}
           {settings.testMode && !settings.onTestList && (
             <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Phone notifications are being tested with a few accounts first, so yours won&rsquo;t arrive yet.</p>
           )}

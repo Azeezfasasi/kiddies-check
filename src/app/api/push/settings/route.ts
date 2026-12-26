@@ -3,6 +3,8 @@ import { authenticateRequest } from "@/app/server/lib/requireAccess";
 import { pushConfig } from "@/app/server/lib/push/config";
 import User from "@/app/server/models/User";
 import { alertsForRole } from "@/utils/push";
+import { schoolFeatureLevels } from "@/app/server/lib/schoolFeatures";
+import mongoose from "mongoose";
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
@@ -10,9 +12,14 @@ const json = (body: unknown, status = 200) => Response.json(body, { status, head
 export async function GET(req: NextRequest) {
   const auth = await authenticateRequest(req);
   if ("response" in auth) return auth.response;
-  const u = auth.user as unknown as { role?: string; email?: string; push?: { enabled?: boolean; alerts?: Record<string, boolean> } };
+  const u = auth.user as unknown as { role?: string; email?: string; schoolId?: unknown; push?: { enabled?: boolean; alerts?: Record<string, boolean> } };
   const cfg = pushConfig();
+  // The school's "Push notifications" switch (School Features), for the school the person has open
+  const asked = req.nextUrl.searchParams.get("schoolId");
+  const schoolId = asked && mongoose.isValidObjectId(asked) ? asked : u.schoolId ? String(u.schoolId) : null;
+  const schoolLevel = schoolId ? (await schoolFeatureLevels(schoolId))["push-notifications"] || "on" : "on";
   return json({
+    schoolLevel,
     success: true,
     enabled: u.push?.enabled !== false,
     alerts: alertsForRole(u.role).map((a) => ({ key: a.key, label: a.label, help: a.help, on: u.push?.alerts?.[a.key] !== false })),
