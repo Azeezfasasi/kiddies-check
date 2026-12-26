@@ -85,8 +85,8 @@ export function PausedFeaturesBanner() {
   );
 }
 
-/** Pages a bursar / accountant can open: their dashboard, messages, billing and profile. */
-const BURSAR_PAGES = ["/dashboard/messages", "/dashboard/billing", "/dashboard/my-profile"];
+/** Pages a bursar / accountant can open: their dashboard, messages, billing, data download and profile. */
+const BURSAR_PAGES = ["/dashboard/messages", "/dashboard/billing", "/dashboard/data-export", "/dashboard/my-profile"];
 
 /**
  * Keeps roles with a narrow job on their own pages. A bursar who opens any other dashboard
@@ -104,7 +104,7 @@ export function RoleGate({ role, children }: { role: string | undefined; childre
         <Lock className="h-8 w-8" aria-hidden="true" />
       </span>
       <h1 className="mt-5 font-display text-2xl font-semibold text-kc-ink">This page isn&apos;t part of the bursar role</h1>
-      <p className="mt-2 text-slate-600">As a bursar / accountant you can use the dashboard, messages and billing.</p>
+      <p className="mt-2 text-slate-600">As a bursar / accountant you can use the dashboard, messages, billing and Download School Data.</p>
       <Link href="/dashboard/billing" className="mt-6 inline-flex items-center rounded-full bg-kc-navy px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-kc-navy/20 transition hover:bg-kc-ink">
         Go to billing
       </Link>
