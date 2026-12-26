@@ -5,8 +5,9 @@ import { authenticateRequest } from "@/app/server/lib/requireAccess";
 import { connectDB } from "@/app/server/db/connect";
 import PayRun from "@/app/server/models/PayRun";
 import PayRunItem from "@/app/server/models/PayRunItem";
-import { fail, logPayroll, payrollAccess, type PayrollAccess } from "@/app/server/lib/payroll";
-import { itemShape, namesOf, payableStaff, refreshRun, runShape, type ItemDoc, type RunDoc } from "@/app/server/lib/payrollRuns";
+import School from "@/app/server/models/School";
+import { fail, logPayroll, payrollAccess, PayrollInputError, type PayrollAccess } from "@/app/server/lib/payroll";
+import { itemShape, namesOf, payableStaff, paymentSummary, refreshRun, runShape, setPayments, type ItemDoc, type RunDoc } from "@/app/server/lib/payrollRuns";
 import { notifyPayslips } from "@/app/server/lib/payslips";
 import { runAfterResponse } from "@/app/server/lib/push/fanout";
 import { periodLabel } from "@/utils/payroll";
@@ -27,8 +28,11 @@ async function loadRun(req: NextRequest, ctx: Ctx, schoolId: unknown, mode: "rea
   return { user: auth.user as AuthedUser & { _id: unknown }, access, run };
 }
 
-async function detail(run: RunDoc, schoolId: string, access: PayrollAccess, canEdit: boolean) {
-  const items = await PayRunItem.find({ run: run._id }).sort({ name: 1 }).lean<ItemDoc[]>();
+async function detail(run: RunDoc, schoolId: string, access: PayrollAccess, canEdit: boolean, viewer: { firstName?: string; lastName?: string }) {
+  const [items, school] = await Promise.all([
+    PayRunItem.find({ run: run._id }).sort({ name: 1 }).lean<ItemDoc[]>(),
+    School.findById(schoolId).select("name").lean<{ name?: string }>(),
+  ]);
   const names = await namesOf([run.createdBy, run.approvedBy, ...(run.reopened || []).map((r) => r.by)]);
   // Staff who aren't in a draft, and why (approved runs are a record: nobody is added)
   let leftOut: { id: string; name: string; reason: string }[] = [];
@@ -37,13 +41,22 @@ async function detail(run: RunDoc, schoolId: string, access: PayrollAccess, canE
     const { rows, leftOut: missing } = await payableStaff(schoolId);
     leftOut = [...missing, ...rows.filter((r) => !inRun.has(String(r.user))).map((r) => ({ id: String(r.user), name: String(r.name), reason: "Added since this payroll was started: refresh to include" }))];
   }
+  let payments = null;
+  if (run.status === "approved") {
+    payments = await paymentSummary(run._id);
+    // paymentSummary may have just set or cleared paidAt
+    run = (await PayRun.findById(run._id).lean<RunDoc>()) || run;
+  }
   return {
     success: true,
     run: runShape(run, names),
     items: items.map(itemShape),
     leftOut,
+    payments,
+    // For the "About this file" tab of downloads
+    files: { schoolName: school?.name || "", you: `${viewer.firstName || ""} ${viewer.lastName || ""}`.trim() },
     canEdit: canEdit && run.status === "draft",
-    // Approving is the school's decision: its leaders and bursars, not KiddiesCheck
+    // Approving and paying are the school's decisions: its leaders and bursars, not KiddiesCheck
     canApprove: canEdit && access.who !== "admin",
   };
 }
@@ -55,7 +68,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
     const got = await loadRun(req, ctx, schoolId, "read");
     if ("response" in got) return got.response;
     const write = await payrollAccess(got.user, schoolId, "write");
-    return NextResponse.json(await detail(got.run, schoolId!, got.access, write.ok));
+    return NextResponse.json(await detail(got.run, schoolId!, got.access, write.ok, got.user));
   } catch (error) {
     console.error("[Pay run GET error]", error);
     return fail("Couldn't load the payroll", 500);
@@ -66,7 +79,9 @@ export async function GET(req: NextRequest, ctx: Ctx) {
  * POST /api/payroll/runs/:id
  *   { schoolId, action: "refresh" }            draft: take pay details as they are now (one-offs stay)
  *   { schoolId, action: "approve" }            draft → approved (locked). School leaders and bursars only.
- *   { schoolId, action: "reopen", reason }     approved → draft, with a reason. School leaders and bursars only.
+ *   { schoolId, action: "reopen", reason }     approved → draft, with a reason, until anyone is paid. School leaders and bursars only.
+ *   { schoolId, action: "payment", ids: [itemId…] | "unpaid", status: "paid"|"failed"|"pending", reason? }
+ *                                              approved: record who was paid. School leaders and bursars only.
  */
 export async function POST(req: NextRequest, ctx: Ctx) {
   try {
@@ -82,11 +97,25 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       const r = await refreshRun(run, body.schoolId, user._id);
       await log("update", `Refreshed the ${label} from current pay details${r.added ? ` (${r.added} added)` : ""}${r.removed.length ? ` (removed: ${r.removed.join(", ")})` : ""}`);
       const fresh = await PayRun.findById(run._id).lean<RunDoc>();
-      return NextResponse.json({ ...(await detail(fresh!, body.schoolId, access, true)), refreshed: r });
+      return NextResponse.json({ ...(await detail(fresh!, body.schoolId, access, true, user)), refreshed: r });
     }
 
-    if (body.action === "approve" || body.action === "reopen") {
-      if (access.who === "admin") return fail("Only the school's leaders and bursar can approve or reopen payroll", 403);
+    if (body.action === "approve" || body.action === "reopen" || body.action === "payment") {
+      if (access.who === "admin") return fail("Only the school's leaders and bursar can approve, reopen or record payments", 403);
+    }
+
+    if (body.action === "payment") {
+      try {
+        const r = await setPayments(run, body.ids, body.status, body.reason, user._id);
+        const who = r.names.length <= 5 ? r.names.join(", ") : `${r.names.length} staff`;
+        const what = body.status === "paid" ? "paid" : body.status === "failed" ? "failed" : "not yet paid";
+        await log("update", `Marked ${who} as ${what} in the ${label}${body.status === "failed" ? `: "${String(body.reason).trim().slice(0, 200)}"` : ""}`);
+        const fresh = await PayRun.findById(run._id).lean<RunDoc>();
+        return NextResponse.json(await detail(fresh!, body.schoolId, access, true, user));
+      } catch (e) {
+        if (e instanceof PayrollInputError) return fail(e.message);
+        throw e;
+      }
     }
 
     if (body.action === "approve") {
@@ -101,21 +130,26 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       await log("approve", `Approved the ${label} (${items.length} staff)${noBank ? `; ${noBank} without a bank account` : ""}`);
       // "Your payslip is ready" for everyone paid, once the response has gone
       runAfterResponse("Push payslips", () => notifyPayslips(done));
-      return NextResponse.json(await detail(done, body.schoolId, access, true));
+      return NextResponse.json(await detail(done, body.schoolId, access, true, user));
     }
 
     if (body.action === "reopen") {
       if (run.status !== "approved") return fail("This payroll isn't approved", 409);
       const reason = String(body.reason ?? "").trim().slice(0, 300);
       if (reason.length < 3) return fail("Say why you're reopening it");
+      // Money has gone out: the record stays as it is
+      if (await PayRunItem.exists({ run: run._id, "payment.status": "paid" }))
+        return fail("Some staff are already marked as paid, so this payroll can't be reopened. If that was a mistake, mark them as not yet paid first.", 409);
       const done = await PayRun.findOneAndUpdate(
-        { _id: run._id, status: "approved" },
+        { _id: run._id, status: "approved", paidAt: null },
         { $set: { status: "draft", approvedBy: null, approvedAt: null }, $push: { reopened: { by: user._id, at: new Date(), reason } } },
         { new: true }
       ).lean<RunDoc>();
       if (!done) return fail("This payroll was changed by someone else. Reload and try again.", 409);
+      // Failed marks belong to the approved version; the next approval starts afresh
+      await PayRunItem.updateMany({ run: run._id }, { $set: { payment: { status: "pending", at: null, by: null, reason: "" } } });
       await log("update", `Reopened the ${label}: "${reason}"`);
-      return NextResponse.json(await detail(done, body.schoolId, access, true));
+      return NextResponse.json(await detail(done, body.schoolId, access, true, user));
     }
 
     return fail("Unknown action");

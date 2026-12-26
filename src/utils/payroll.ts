@@ -220,3 +220,19 @@ export type PayslipDocument = {
   ytd: { months: number; gross: number; paye: number; pension: number; net: number };
   note: string;
 };
+
+/**
+ * CBN bank codes for the bank payment file, for the commercial banks in the picker. Mobile banks,
+ * microfinance banks and banks a school typed in are left blank: the school's bank fills them in.
+ */
+export const BANK_CODES: Record<string, string> = {
+  "Access Bank": "044", Citibank: "023", Ecobank: "050", "Fidelity Bank": "070", "First Bank": "011", FCMB: "214",
+  "Globus Bank": "103", GTBank: "058", "Heritage Bank": "030", "Jaiz Bank": "301", "Keystone Bank": "082",
+  "Polaris Bank": "076", "Providus Bank": "101", "Stanbic IBTC": "221", "Standard Chartered": "068", "Sterling Bank": "232",
+  "SunTrust Bank": "100", "Titan Trust Bank": "102", "Union Bank": "032", UBA: "033", "Unity Bank": "215", "Wema Bank": "035",
+  "Zenith Bank": "057",
+};
+export const bankCodeOf = (name?: string | null) => BANK_CODES[String(name || "").trim()] || "";
+
+/** One line of the bank payment file (the only place a full account number leaves the server). */
+export type BankRow = { name: string; accountName: string; accountNumber: string; bankName: string; bankCode: string; amount: number; retry: boolean };

@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ArrowLeft, Banknote, CalendarRange, CheckCircle2, Landmark, Loader2, Lock, RefreshCw, RotateCcw, Trash2, Users, Wallet } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Banknote, CalendarRange, CheckCircle2, CircleCheck, Clock, FileSpreadsheet, Landmark, Loader2, Lock, RefreshCw, RotateCcw, Trash2, Users, Wallet, XCircle } from "lucide-react";
 import toast from "react-hot-toast";
 import { ConfirmDialog, EmptyState, LoadingBlock, StatTile, btn, inputClass } from "@/components/dashboard-ui";
 import { Field, LinesEditor, Modal, PayslipPreview, Toggle, api } from "@/components/payroll/PayrollUi";
 import PayslipView, { DownloadPayslips } from "@/components/payroll/PayslipView";
-import { addMonths, maskAccount, monthlyPayslip, naira, periodLabel, type Allowance, type PayLine, type PayrollSettings, type Payslip, type PayslipDocument } from "@/utils/payroll";
+import { addMonths, maskAccount, monthlyPayslip, naira, periodLabel, type Allowance, type BankRow, type PayLine, type PayrollSettings, type Payslip, type PayslipDocument } from "@/utils/payroll";
+import { XLSX_TYPE, bankCsv, bankFileName, bankWorkbook, payrollFileName, payrollWorkbook, saveFile } from "@/utils/payrollFiles";
 
 type Totals = { people?: number; gross?: number; net?: number; paye?: number; pension?: number; employerPension?: number; nhf?: number; employerCost?: number };
 type Run = {
@@ -21,6 +22,7 @@ type Run = {
   createdBy: string;
   approvedAt: string | null;
   approvedBy: string;
+  paidAt: string | null;
   reopened: { at: string | null; by: string; reason: string }[];
 };
 type Item = {
@@ -43,15 +45,31 @@ type Item = {
   note: string;
   bank: { name: string; accountLast4: string; accountName: string };
   payslip: Payslip | null;
+  payment: { status: PayStatus; at: string | null; reason: string };
 };
-type Detail = { run: Run; items: Item[]; leftOut: { id: string; name: string; reason: string }[]; canEdit: boolean; canApprove: boolean };
+type PayStatus = "pending" | "paid" | "failed";
+type Detail = {
+  run: Run;
+  items: Item[];
+  leftOut: { id: string; name: string; reason: string }[];
+  payments: Record<PayStatus, number> | null;
+  files: { schoolName: string; you: string };
+  canEdit: boolean;
+  canApprove: boolean;
+};
 type ListData = { runs: Run[]; periods: { now: string; from: string; to: string }; taken: string[] };
 
 const ROLE_LABEL: Record<string, string> = { "school-leader": "School leader", "learning-specialist": "Learning specialist", teacher: "Teacher", staff: "Staff", bursar: "Bursar / Accountant" };
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "");
 const dayLabel = (ymd: string) => (ymd ? new Date(`${ymd}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "");
 
-function StatusChip({ status }: { status: Run["status"] }) {
+function StatusChip({ status, paid = false }: { status: Run["status"]; paid?: boolean }) {
+  if (status === "approved" && paid)
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-xs font-semibold text-white">
+        <CircleCheck className="h-3 w-3" aria-hidden="true" /> Paid
+      </span>
+    );
   return status === "approved" ? (
     <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
       <Lock className="h-3 w-3" aria-hidden="true" /> Approved
@@ -154,7 +172,7 @@ export default function PayRuns({ schoolId, canEdit, who, onGoToStaff }: { schoo
                 <span className="min-w-[10rem] flex-1">
                   <span className="flex items-center gap-2">
                     <span className="font-display text-lg font-semibold text-kc-ink">{periodLabel(r.period)}</span>
-                    <StatusChip status={r.status} />
+                    <StatusChip status={r.status} paid={!!r.paidAt} />
                   </span>
                   <span className="block text-xs text-slate-500">
                     {r.status === "approved" ? `Approved by ${r.approvedBy || "—"} on ${when(r.approvedAt)}` : `Started by ${r.createdBy || "—"} on ${when(r.createdAt)}`}
@@ -188,7 +206,8 @@ function RunDetail({ schoolId, runId, who, onBack }: { schoolId: string; runId: 
   const [busy, setBusy] = useState(false);
   const [adjusting, setAdjusting] = useState<Item | null>(null);
   const [slipFor, setSlipFor] = useState<Item | null>(null);
-  const [confirm, setConfirm] = useState<"approve" | "reopen" | "delete" | null>(null);
+  const [confirm, setConfirm] = useState<"approve" | "reopen" | "delete" | "pay-all" | null>(null);
+  const [paying, setPaying] = useState<Item | null>(null);
   const [reason, setReason] = useState("");
   const back = useRef(onBack);
   back.current = onBack;
@@ -212,6 +231,50 @@ function RunDetail({ schoolId, runId, who, onBack }: { schoolId: string; runId: 
   const noBank = included.filter((i) => !i.bank.accountLast4);
   const negative = included.filter((i) => (i.payslip?.net ?? 0) < 0);
   const t = run.totals;
+  const pay = d.payments;
+  const anyPaid = (pay?.paid || 0) > 0;
+  const unpaidCount = (pay?.pending || 0) + (pay?.failed || 0);
+  const unpaidNet = included.filter((i) => i.payment.status !== "paid").reduce((s, i) => s + (i.payslip?.net || 0), 0);
+  const fileInfo = () => ({ schoolName: d.files.schoolName, downloadedBy: d.files.you, downloadedOn: new Date().toLocaleString("en-GB") });
+
+  const payment = async (ids: string[] | "unpaid", status: PayStatus, why = "") => {
+    setBusy(true);
+    try {
+      setD(await api(`/api/payroll/runs/${runId}`, "POST", { schoolId, action: "payment", ids, status, reason: why }));
+      setConfirm(null);
+      setPaying(null);
+      toast.success(status === "paid" ? "Marked as paid" : status === "failed" ? "Marked as failed" : "Marked as not yet paid");
+      return true;
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't save");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+  const downloadPayroll = async () => {
+    try {
+      const buf = await payrollWorkbook(run, d.items, fileInfo());
+      saveFile(buf, payrollFileName(d.files.schoolName, run.period), XLSX_TYPE);
+    } catch (e) {
+      console.error(e);
+      toast.error("Couldn't make the Excel file");
+    }
+  };
+  const downloadBank = async (kind: "xlsx" | "csv") => {
+    setBusy(true);
+    try {
+      const f = (await api(`/api/payroll/runs/${runId}/bank-file?schoolId=${schoolId}`, "GET")) as { rows: BankRow[]; skipped: { name: string; reason: string }[]; period: string; payDate: string };
+      const name = bankFileName(d.files.schoolName, run.period, kind);
+      if (kind === "csv") saveFile(bankCsv(f.rows, f.period), name, "text/csv;charset=utf-8");
+      else saveFile(await bankWorkbook(f.rows, f.skipped, f, fileInfo()), name, XLSX_TYPE);
+      toast.success(`Bank file ready: ${f.rows.length} staff${f.skipped.length ? ` (${f.skipped.length} not included)` : ""}`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't make the bank file");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const act = async (action: "refresh" | "approve" | "reopen") => {
     if (action === "reopen" && reason.trim().length < 3) return toast.error("Say why you're reopening it");
@@ -252,7 +315,7 @@ function RunDetail({ schoolId, runId, who, onBack }: { schoolId: string; runId: 
       <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="flex flex-wrap items-center gap-2 font-display text-2xl font-semibold text-kc-ink">
-            {label} <StatusChip status={run.status} />
+            {label} <StatusChip status={run.status} paid={!!run.paidAt} />
           </h2>
           <p className="mt-1 text-sm text-slate-500">
             Pay day {dayLabel(run.payDate)} · {run.workingDays} school days
@@ -281,7 +344,10 @@ function RunDetail({ schoolId, runId, who, onBack }: { schoolId: string; runId: 
               docs={async () => (await api(`/api/payroll/runs/${runId}/payslips?schoolId=${schoolId}`, "GET")).payslips as PayslipDocument[]}
             />
           )}
-          {run.status === "approved" && d.canApprove && (
+          <button type="button" className={btn.secondary} onClick={downloadPayroll} disabled={busy}>
+            <FileSpreadsheet className="h-4 w-4" aria-hidden="true" /> Payroll (Excel)
+          </button>
+          {run.status === "approved" && d.canApprove && !anyPaid && (
             <button type="button" className={btn.secondary} onClick={() => setConfirm("reopen")} disabled={busy}>
               <RotateCcw className="h-4 w-4" aria-hidden="true" /> Reopen
             </button>
@@ -310,6 +376,42 @@ function RunDetail({ schoolId, runId, who, onBack }: { schoolId: string; runId: 
             .filter(Boolean)
             .join(" · ")}
         </p>
+      )}
+
+      {run.status === "approved" && pay && (
+        <section aria-labelledby="pr-pay-h" className="mb-4 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <h3 id="pr-pay-h" className="font-semibold text-kc-ink">Paying staff</h3>
+              <p className="mt-0.5 text-sm text-slate-500">
+                {run.paidAt
+                  ? `Everyone was marked as paid on ${when(run.paidAt)}.`
+                  : d.canApprove
+                    ? "Download the bank file and upload it to your bank. When the money has gone, mark staff as paid. Anyone whose payment fails goes into the next bank file."
+                    : "The school's leaders or bursar download the bank file and record payments."}
+              </p>
+              <p className="mt-2 flex flex-wrap gap-2 text-xs">
+                <PayChip status="paid" count={pay.paid} />
+                {pay.failed > 0 && <PayChip status="failed" count={pay.failed} />}
+                {pay.pending > 0 && <PayChip status="pending" count={pay.pending} />}
+              </p>
+            </div>
+            {d.canApprove && unpaidCount > 0 && (
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={btn.secondary} onClick={() => downloadBank("xlsx")} disabled={busy} title="Excel file for your bank's bulk payment upload. Full account numbers.">
+                  <Landmark className="h-4 w-4" aria-hidden="true" /> Bank file (Excel)
+                </button>
+                <button type="button" className={btn.secondary} onClick={() => downloadBank("csv")} disabled={busy} title="CSV file for your bank's bulk payment upload. Full account numbers.">
+                  CSV
+                </button>
+                <button type="button" className={btn.primary} onClick={() => setConfirm("pay-all")} disabled={busy}>
+                  <CircleCheck className="h-4 w-4" aria-hidden="true" /> Mark {pay.paid ? "the rest" : "all"} as paid
+                </button>
+              </div>
+            )}
+          </div>
+          {anyPaid && d.canApprove && <p className="mt-3 text-xs text-slate-500">Money has gone out, so this payroll can no longer be reopened.</p>}
+        </section>
       )}
 
       {(negative.length > 0 || noBank.length > 0 || d.leftOut.length > 0) && (
@@ -356,6 +458,7 @@ function RunDetail({ schoolId, runId, who, onBack }: { schoolId: string; runId: 
               <th scope="col" className="px-3 py-3 text-right">Deductions</th>
               <th scope="col" className="px-3 py-3 text-right">Take-home</th>
               <th scope="col" className="px-3 py-3">Bank</th>
+              {run.status === "approved" && <th scope="col" className="px-3 py-3">Payment</th>}
               <th scope="col" className="px-3 py-3"><span className="sr-only">Adjust</span></th>
             </tr>
           </thead>
@@ -390,6 +493,18 @@ function RunDetail({ schoolId, runId, who, onBack }: { schoolId: string; runId: 
                     <span className="text-amber-700">No account</span>
                   )}
                 </td>
+                {run.status === "approved" && (
+                  <td className="px-3 py-3">
+                    {i.included &&
+                      (d.canApprove ? (
+                        <button type="button" onClick={() => setPaying(i)} className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kc-navy" aria-label={`Payment for ${i.name}: ${PAY_LABEL[i.payment.status]}. Change`}>
+                          <PayChip status={i.payment.status} reason={i.payment.reason} />
+                        </button>
+                      ) : (
+                        <PayChip status={i.payment.status} reason={i.payment.reason} />
+                      ))}
+                  </td>
+                )}
                 <td className="px-3 py-3 text-right">
                   {run.status === "approved" ? (
                     i.included && (
@@ -420,6 +535,25 @@ function RunDetail({ schoolId, runId, who, onBack }: { schoolId: string; runId: 
             setAdjusting(null);
             await load();
           }}
+        />
+      )}
+      {paying && <PaymentModal item={paying} busy={busy} onClose={() => setPaying(null)} onSave={(status, why) => payment([paying.id], status, why)} />}
+      {confirm === "pay-all" && (
+        <ConfirmDialog
+          title={`Mark ${unpaidCount} staff as paid?`}
+          tone="primary"
+          confirmLabel="Mark as paid"
+          busy={busy}
+          message={
+            <>
+              <p>
+                Take-home pay {naira(unpaidNet)}. Do this once your bank has sent the money{pay?.failed ? `, including the ${pay.failed} whose payment failed before` : ""}.
+              </p>
+              <p className="mt-2">Once anyone is marked as paid, this payroll can&apos;t be reopened. If a payment fails later, mark that person as failed.</p>
+            </>
+          }
+          onCancel={() => setConfirm(null)}
+          onConfirm={() => payment("unpaid", "paid")}
         />
       )}
       {slipFor && <PayslipModal itemId={slipFor.id} name={slipFor.name} onClose={() => setSlipFor(null)} />}
@@ -484,6 +618,65 @@ function PayslipModal({ itemId, name, onClose }: { itemId: string; name: string;
       }
     >
       {error ? <p className="text-sm text-red-700">{error}</p> : doc ? <PayslipView d={doc} /> : <LoadingBlock label="Loading payslip…" />}
+    </Modal>
+  );
+}
+
+const PAY_LABEL: Record<PayStatus, string> = { paid: "Paid", failed: "Failed", pending: "Not yet paid" };
+
+function PayChip({ status, count, reason }: { status: PayStatus; count?: number; reason?: string }) {
+  const cls = status === "paid" ? "bg-emerald-50 text-emerald-700 ring-emerald-200" : status === "failed" ? "bg-red-50 text-red-700 ring-red-200" : "bg-slate-100 text-slate-600 ring-slate-200";
+  const Icon = status === "paid" ? CircleCheck : status === "failed" ? XCircle : Clock;
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ${cls}`} title={reason || undefined}>
+      <Icon className="h-3 w-3" aria-hidden="true" />
+      {count !== undefined ? `${count} ${PAY_LABEL[status].toLowerCase()}` : PAY_LABEL[status]}
+    </span>
+  );
+}
+
+function PaymentModal({ item, busy, onClose, onSave }: { item: Item; busy: boolean; onClose: () => void; onSave: (status: PayStatus, reason: string) => Promise<boolean> }) {
+  const [status, setStatus] = useState<PayStatus>(item.payment.status);
+  const [reason, setReason] = useState(item.payment.reason);
+  const options: { value: PayStatus; label: string; hint: string }[] = [
+    { value: "paid", label: "Paid", hint: "The money reached their account." },
+    { value: "failed", label: "Failed", hint: "The bank sent it back. They go into the next bank file." },
+    { value: "pending", label: "Not yet paid", hint: "Use this to undo a mark made by mistake." },
+  ];
+  return (
+    <Modal
+      title={item.name}
+      subtitle={`Payment · ${naira(item.payslip?.net || 0)}`}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className={btn.secondary} onClick={onClose} disabled={busy}>Cancel</button>
+          <button type="button" className={btn.primary} onClick={() => onSave(status, reason)} disabled={busy || (status === item.payment.status && reason === item.payment.reason) || (status === "failed" && reason.trim().length < 3)}>
+            {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />} Save
+          </button>
+        </>
+      }
+    >
+      <fieldset className="space-y-2">
+        <legend className="mb-2 text-sm font-medium text-kc-ink">Did the money reach {item.name}?</legend>
+        {options.map((o) => (
+          <label key={o.value} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 ${status === o.value ? "border-kc-navy bg-kc-sky/40" : "border-slate-200"}`}>
+            <input type="radio" name="pay-status" className="mt-1" checked={status === o.value} onChange={() => setStatus(o.value)} />
+            <span>
+              <span className="block text-sm font-semibold text-kc-ink">{o.label}</span>
+              <span className="block text-xs text-slate-500">{o.hint}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      {status === "failed" && (
+        <Field label="Why did it fail?">
+          <input className={inputClass} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Wrong account number" />
+        </Field>
+      )}
+      <p className="mt-4 text-xs text-slate-500">
+        Bank: {item.bank.name || "—"} {maskAccount(item.bank.accountLast4)}
+      </p>
     </Modal>
   );
 }
