@@ -24,6 +24,16 @@ import { setConsent } from "@/app/server/lib/whatsappConsent";
 import { consentWording } from "@/utils/whatsapp";
 import { normalizePhone } from "@/utils/phone";
 
+/** Removes a person's phone notification devices (never blocks the account change itself). */
+const removeUserDevices = async (userId: unknown) => {
+  try {
+    const { removeAllDevices } = await import("@/app/server/lib/push/send");
+    await removeAllDevices(userId);
+  } catch (error) {
+    console.error("[Push devices removal]", (error as Error)?.message);
+  }
+};
+
 // Roles that may sign themselves up on the public registration page
 const SELF_REGISTER_ROLES = ["parent", "teacher", "school-leader"];
 // Matches the User model's password minlength
@@ -1368,6 +1378,8 @@ export const toggleUserStatus = async (req, userId) => {
     user.accountStatus = user.isActive ? "active" : "suspended";
     user.updatedBy = adminId;
     await user.save();
+    // A switched-off account gets no phone notifications: its devices are removed
+    if (!user.isActive) await removeUserDevices(user._id);
 
     return NextResponse.json(
       {
@@ -1502,6 +1514,7 @@ export const deleteUser = async (req, userId) => {
 
     // A deleted account is no longer a member of its schools (restored if the account is)
     await deactivateMembershipsForDeletedUser(user._id);
+    await removeUserDevices(user._id);
 
     return NextResponse.json(
       {

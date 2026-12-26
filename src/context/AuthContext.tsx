@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from "react";
 import { installAuthFetch } from "@/lib/authFetch";
+import { removeThisDevice } from "@/utils/pushClient";
 
 // Send the signed-in user's token with same-origin /api/ requests, so the
 // server can check permissions (no-op during server rendering).
@@ -122,6 +123,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   // logout must be stable for callbacks that use it
   const logout = useCallback(() => {
+    // This browser stops getting this person's phone notifications (uses the token before it's cleared)
+    removeThisDevice(localStorage.getItem("token"), localStorage.getItem("userId"));
     setUser(null);
     setToken(null);
     localStorage.removeItem("token");
