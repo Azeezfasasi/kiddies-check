@@ -162,3 +162,10 @@ const schoolOr = (s: string) => String(s || "").trim() || "your school";
 export const RESULT_WAIT_MS = 10 * 60_000;
 /** Results alerts are no use after three days. */
 export const RESULT_TTL_MS = 3 * 86_400_000;
+
+/** Staff: their payslip for a month is ready (never the amount: the lock screen is not private). */
+export function payslipReadyText(month: string, updated = false) {
+  return updated
+    ? { title: "Payslip updated", body: `Your ${month} payslip has been updated. Tap to view it.` }
+    : { title: "Your payslip is ready", body: `Your ${month} payslip is ready. Tap to view it.` };
+}

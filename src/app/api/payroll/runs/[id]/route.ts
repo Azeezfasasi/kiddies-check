@@ -7,6 +7,8 @@ import PayRun from "@/app/server/models/PayRun";
 import PayRunItem from "@/app/server/models/PayRunItem";
 import { fail, logPayroll, payrollAccess, type PayrollAccess } from "@/app/server/lib/payroll";
 import { itemShape, namesOf, payableStaff, refreshRun, runShape, type ItemDoc, type RunDoc } from "@/app/server/lib/payrollRuns";
+import { notifyPayslips } from "@/app/server/lib/payslips";
+import { runAfterResponse } from "@/app/server/lib/push/fanout";
 import { periodLabel } from "@/utils/payroll";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -97,6 +99,8 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       if (!done) return fail("This payroll was changed by someone else. Reload and try again.", 409);
       const noBank = items.filter((i) => !i.bank?.accountLast4).length;
       await log("approve", `Approved the ${label} (${items.length} staff)${noBank ? `; ${noBank} without a bank account` : ""}`);
+      // "Your payslip is ready" for everyone paid, once the response has gone
+      runAfterResponse("Push payslips", () => notifyPayslips(done));
       return NextResponse.json(await detail(done, body.schoolId, access, true));
     }
 
