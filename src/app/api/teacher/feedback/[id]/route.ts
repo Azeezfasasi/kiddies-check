@@ -201,7 +201,7 @@ async function patchHandler(req: NextRequest, { params }: { params: Promise<{ id
 
       // Let the parent, class teacher and original author know (never the person replying)
       if (student) {
-        await notifyFeedbackParticipants({ feedback, student, schoolId, actor: user, replyComment: reply.comment });
+        await notifyFeedbackParticipants({ feedback, student, schoolId, actor: user, replyComment: reply.comment, replyId: newReply._id });
       }
 
       const updatedFeedback = await Feedback.findById(id)

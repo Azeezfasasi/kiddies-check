@@ -92,8 +92,9 @@ export default function MyChildrenPage() {
   }, []);
 
   /**
-   * A notification link such as ?child=<id>&view=attendance opens that child's attendance, but only
-   * for one of this parent's own children (the server checks again when the details load).
+   * A notification link such as ?child=<id>&view=attendance opens that part of the child's page
+   * (attendance, report-cards, results or fees), but only for one of this parent's own children
+   * (the server checks again when the panel loads).
    */
   const openFromLink = (list) => {
     const params = new URLSearchParams(window.location.search);
@@ -107,8 +108,11 @@ export default function MyChildrenPage() {
       toast.error("That child isn't linked to your account.");
       return;
     }
-    setDetailsFocus(view === "attendance" ? "attendance" : "");
     setSelectedStudent(child);
+    if (view === "report-cards") return setShowReportCards(true);
+    if (view === "results") return setShowExamResults(true);
+    if (view === "fees") return setShowFees(true);
+    setDetailsFocus(view === "attendance" ? "attendance" : "");
     setShowDetailsModal(true);
   };
 

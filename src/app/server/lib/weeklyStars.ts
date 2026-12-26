@@ -13,6 +13,13 @@ import { sendBulkEmail } from "@/app/server/utils/emailService";
 import emailTemplates from "@/app/server/templates/emailTemplates";
 import { hasAllSchoolAccess, isPlatformRole } from "@/utils/roles";
 import { schoolFeatureLevels } from "@/app/server/lib/schoolFeatures";
+import { notifyEach } from "@/app/server/lib/push/fanout";
+import { staffOf } from "@/app/server/lib/staffAttendance";
+import { PUSH_ALERTS } from "@/utils/push";
+import { schoolOfWeekText, starsOutText, teacherOfWeekText } from "@/utils/pushAlerts";
+
+/** The roles that hear about the stars (teachers and leaders). */
+const STARS_ROLES = new Set<string>(PUSH_ALERTS.find((a) => a.key === "stars")?.roles ?? []);
 
 /**
  * Stars of the week on the Kiddies Check dashboard: each school's teacher and student of
@@ -281,7 +288,25 @@ export async function announceStars(schoolId: string, now = new Date()) {
     claimed.set("notified.student", student.id);
   }
   await claimed.save();
-  return { told, teacher: teacher?.name ?? null, student: student?.name ?? null };
+  const push = await pushStars(schoolId, schoolName, claimed.weekStart, teacher?.id ?? null).catch((error) => ({ error: (error as Error)?.message }));
+  return { told, teacher: teacher?.name ?? null, student: student?.name ?? null, push };
+}
+
+/**
+ * Under the bell / on the phone: the winning teacher hears they won; every other teacher and
+ * leader at the school that the stars are out (no names on the lock screen).
+ */
+export async function pushStars(schoolId: string, schoolName: string, weekStart: string, winnerId: string | null) {
+  const staff = (await staffOf(schoolId)).filter((s) => STARS_ROLES.has(s.role)).map((s) => s.id);
+  const winner = winnerId
+    ? await notifyEach([winnerId], () => ({ kind: "stars", key: `stars-winner:${schoolId}:${weekStart}`, ...teacherOfWeekText(schoolName), url: "/dashboard", school: schoolId }), "Push teacher of the week")
+    : null;
+  const others = await notifyEach(
+    staff.filter((id) => id !== winnerId),
+    () => ({ kind: "stars", key: `stars-out:${schoolId}:${weekStart}`, ...starsOutText(schoolName), url: "/dashboard", school: schoolId }),
+    "Push stars of the week"
+  );
+  return { winner: winner?.told ?? 0, others: others.told };
 }
 
 /** Every active school: work out last week's stars and announce them (Monday/Tuesday). */
@@ -296,5 +321,21 @@ export async function announceAllStars(now = new Date()) {
       results[str(s._id)] = { error: (error as Error).message };
     }
   }
+  results.schoolOfTheWeek = await pushSchoolOfTheWeek(now).catch((error) => ({ error: (error as Error)?.message }));
   return results;
+}
+
+/** Admins: "School of the week is out", once a week (Monday, or Tuesday to catch up). */
+async function pushSchoolOfTheWeek(now: Date) {
+  const day = now.getDay();
+  if (day !== 1 && day !== 2) return { skipped: "not Monday or Tuesday" };
+  const sow = await schoolOfTheWeek();
+  if (!sow.winner) return { skipped: "no school of the week" };
+  const admins = await User.find({ role: "admin", isActive: { $ne: false } }).select("_id").lean<{ _id: unknown }[]>();
+  const r = await notifyEach(
+    admins.map((a) => a._id),
+    () => ({ kind: "school-of-week", key: `school-of-week:${sow.week.start}`, ...schoolOfWeekText(), url: "/dashboard" }),
+    "Push school of the week"
+  );
+  return { told: r.told, outcome: r.outcome };
 }

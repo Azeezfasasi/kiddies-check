@@ -10,6 +10,7 @@ import User from '@/app/server/models/User';
 import ProspectiveStudent from '@/app/server/models/ProspectiveStudent';
 import { sendAdminPendingNotification } from '@/app/server/utils/emailService';
 import { getUserSchoolName } from "@/app/server/lib/userSchool";
+import { notifyAdminsOfRegistrationLater } from "@/app/server/lib/push/adminAlerts";
 
 async function postHandler(request: NextRequest) {
   try {
@@ -168,6 +169,8 @@ async function postHandler(request: NextRequest) {
       console.error('Error sending admin notification:', emailError);
       // Don't fail the OTP verification due to email issues
     }
+    // Admins also get it under their bell / on their phone (after the response)
+    notifyAdminsOfRegistrationLater(user._id);
 
     return Response.json(
       {

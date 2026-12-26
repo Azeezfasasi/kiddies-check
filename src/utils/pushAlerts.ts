@@ -1,10 +1,10 @@
 /**
- * The words and links of phone alerts (absence and new messages). Pure module, so the tests use it.
+ * The words and links of phone alerts. Pure module, so the tests use it.
  *
  * Lock screen rule: no scores, amounts, message subjects or text, medical details or a child's full
  * name. First names only.
  */
-import { firstNameOnly } from "./push";
+import { clip, firstNameOnly } from "./push";
 import { joinNames } from "./whatsappTemplates";
 
 const names = (list: string[]) => joinNames(list.map(firstNameOnly).filter(Boolean));
@@ -12,9 +12,7 @@ const names = (list: string[]) => joinNames(list.map(firstNameOnly).filter(Boole
 /** One name per child told. Two children with the same first name: "2 of your children". */
 export function absenceAlertText(firstNames: string[]) {
   const count = firstNames.length;
-  const unique = new Set(firstNames.map(firstNameOnly).filter(Boolean)).size;
-  const who = count > 1 && unique < count ? `${count} of your children` : names(firstNames);
-  return { title: "Attendance alert", body: `${who} ${count > 1 ? "were" : "was"} marked absent today. Tap for details.` };
+  return { title: "Attendance alert", body: `${childrenWho(firstNames)} ${count > 1 ? "were" : "was"} marked absent today. Tap for details.` };
 }
 
 export const absenceCorrectionText = (firstName: string) => ({
@@ -31,10 +29,136 @@ export function messageAlertText(count: number, schoolName: string) {
 }
 
 /** Where an absence alert opens: the child's attendance (several children: the children page). */
-export function childAttendanceLink(studentIds: unknown[]) {
-  const ids = [...new Set(studentIds.map(String))];
-  return ids.length === 1 ? `/dashboard/my-children?child=${ids[0]}&view=attendance` : "/dashboard/my-children?view=attendance";
-}
+export const childAttendanceLink = (studentIds: unknown[]) => childLink(studentIds, "attendance");
 
 /** A message notification held overnight or retried is no use after two days. */
 export const MESSAGE_PUSH_TTL_MS = 2 * 86_400_000;
+
+// ---------------------------------------------------------------------------------------------
+// Stage 4: results, fees, feedback, staff reminders, stars and admin alerts
+// ---------------------------------------------------------------------------------------------
+
+/** Who an alert is about: first names, or "2 of your children" when first names repeat. */
+export function childrenWho(firstNames: string[]) {
+  const count = firstNames.length;
+  const unique = new Set(firstNames.map(firstNameOnly).filter(Boolean)).size;
+  return count > 1 && unique < count ? `${count} of your children` : names(firstNames);
+}
+
+/** The part of a child's page a parent alert opens. Several children: the children page. */
+export type ChildView = "attendance" | "report-cards" | "results" | "fees";
+export function childLink(studentIds: unknown[], view: ChildView) {
+  const ids = [...new Set(studentIds.map(String))];
+  return ids.length === 1 ? `/dashboard/my-children?child=${ids[0]}&view=${view}` : `/dashboard/my-children?view=${view}`;
+}
+
+/** A report card was published (never the scores). */
+export function reportCardAlertText(firstNames: string[]) {
+  const several = firstNames.length > 1;
+  return several
+    ? { title: "Report cards ready", body: `Report cards for ${childrenWho(firstNames)} are ready. Tap to view them.` }
+    : { title: "Report card ready", body: `${childrenWho(firstNames)}'s report card is ready. Tap to view it.` };
+}
+
+/** A CBT result is ready (the exam's title, never the score). */
+export function cbtAlertText(firstNames: string[], examTitle: string) {
+  const exam = clip(examTitle, 40) || "a CBT exam";
+  const several = firstNames.length > 1;
+  return several
+    ? { title: "CBT results ready", body: `Results for ${childrenWho(firstNames)} are ready: ${exam}. Tap to view them.` }
+    : { title: "CBT result ready", body: `${childrenWho(firstNames)}'s result for ${exam} is ready. Tap to view it.` };
+}
+
+/**
+ * A school fee reminder: when it's due, never the amount. dueDates are the bills' due dates
+ * (YYYY-MM-DD); today decides "due on", "due today" or "was due on".
+ */
+export function feeAlertText(firstNames: string[], dueDates: string[], today: string) {
+  const who = childrenWho(firstNames);
+  const several = firstNames.length > 1;
+  const subject = several ? `School fees for ${who}` : `${who}'s school fees`;
+  const days = [...new Set(dueDates.filter(Boolean))];
+  let when = "are due";
+  if (days.length === 1) {
+    const d = days[0];
+    when = d === today ? "are due today" : d > today ? `are due on ${shortDay(d)}` : `were due on ${shortDay(d)}`;
+  }
+  return { title: "School fees reminder", body: `${subject} ${when}. Tap to view the ${several || dueDates.length > 1 ? "bills" : "bill"}.` };
+}
+
+/** "5 Jan" for a YYYY-MM-DD day. */
+export function shortDay(ymd: string) {
+  const d = new Date(`${ymd}T12:00:00Z`);
+  return Number.isNaN(d.getTime()) ? ymd : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+}
+
+/** Someone replied on feedback about a pupil (never the reply itself). Several unread: combined. */
+export function feedbackReplyText(count: number, firstName: string) {
+  const who = names([firstName]);
+  return count > 1
+    ? { title: "Feedback replies", body: `${count} new replies on feedback about ${who}. Tap to read them.` }
+    : { title: "Feedback reply", body: `New reply on feedback about ${who}. Tap to read it.` };
+}
+
+/** Where a teacher reads a pupil's feedback. */
+export const feedbackLink = (studentId: unknown) => `/dashboard/all-students?student=${String(studentId)}&view=feedback`;
+
+export const signInReminderText = (school: string) => ({
+  title: "Sign-in reminder",
+  body: `You haven't signed in at ${schoolOr(school)} yet today. Tap to sign in.`,
+});
+
+export function signInSummaryText(missing: number) {
+  return {
+    title: "Sign-in summary",
+    body: `${missing} ${missing === 1 ? "teacher hasn't" : "teachers haven't"} signed in yet today. Tap to see who.`,
+  };
+}
+
+/** A class teacher whose class (or classes) has no attendance marked yet today. */
+export function attendanceReminderText(classNames: string[]) {
+  const list = classNames.map((c) => clip(c, 30)).filter(Boolean);
+  const what = list.length === 1 ? `Attendance for ${list[0]} isn't` : `Attendance for ${list.length || "your"} classes isn't`;
+  return { title: "Attendance reminder", body: `${what} marked yet today. Tap to mark it.` };
+}
+
+export function attendanceSummaryText(classes: number) {
+  return {
+    title: "Attendance summary",
+    body: `${classes} ${classes === 1 ? "class hasn't" : "classes haven't"} marked attendance yet today. Tap to see the register.`,
+  };
+}
+
+export const teacherOfWeekText = (school: string) => ({
+  title: "You're Teacher of the week!",
+  body: `Congratulations from ${schoolOr(school)}. Tap to see your award.`,
+});
+
+/** To the rest of the school's teachers and leaders: no names. */
+export const starsOutText = (school: string) => ({
+  title: "Stars of the week",
+  body: `This week's stars are out at ${schoolOr(school)}. Tap to see them.`,
+});
+
+export const schoolOfWeekText = () => ({ title: "School of the week", body: "School of the week is out. Tap to see it." });
+
+/** Admins: new sign-ups waiting for approval (combined while unread). */
+export function registrationAlertText(count: number) {
+  return count > 1
+    ? { title: "New registrations", body: `${count} new registrations are waiting for approval. Tap to review them.` }
+    : { title: "New registration", body: "A new registration is waiting for approval. Tap to review it." };
+}
+
+/** Admins: new demo requests (combined while unread). */
+export function demoRequestText(count: number) {
+  return count > 1
+    ? { title: "New demo requests", body: `${count} schools asked for a demo. Tap to view the requests.` }
+    : { title: "New demo request", body: "A school asked for a demo. Tap to view the request." };
+}
+
+const schoolOr = (s: string) => String(s || "").trim() || "your school";
+
+/** A results alert waits this long, so a publish by mistake can be undone first. */
+export const RESULT_WAIT_MS = 10 * 60_000;
+/** Results alerts are no use after three days. */
+export const RESULT_TTL_MS = 3 * 86_400_000;
