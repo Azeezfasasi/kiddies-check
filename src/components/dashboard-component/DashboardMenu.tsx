@@ -7,7 +7,7 @@ import {
   LayoutDashboard, NotepadText, Contact, Users, Mails, Images, FileStack, School, GraduationCap,
   UserRoundCog, House, Info, CalendarDays, Trash2, BookOpenText, Wallet, MessageSquare, Baby,
   UserPlus, MonitorCheck, ScrollText, ChevronDown, X, Presentation, CalendarCheck2, ArrowRightLeft, CopyPlus,
-  UserCheck, Lock, Eye, ToggleRight, Trophy, ListChecks, MessageCircle, Download, BellRing,
+  UserCheck, Lock, Eye, ToggleRight, Trophy, ListChecks, MessageCircle, Download, BellRing, Banknote,
 } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useSchoolFeatures } from '@/context/SchoolFeaturesContext'
@@ -105,6 +105,7 @@ const SECTIONS: MenuSection[] = [
       { href: '/dashboard/whatsapp-alerts', label: 'WhatsApp Alerts', icon: MessageCircle, roles: ['admin', 'school-leader', 'learning-specialist', ...PLATFORM_ROLES.filter((r) => hasAllSchoolAccess(r))] },
       { href: '/dashboard/staff-attendance', label: 'Staff Attendance', icon: UserCheck, roles: ['admin', 'school-leader'] },
       { href: '/dashboard/data-export', label: 'Download School Data', icon: Download, roles: ['admin', 'school-leader', 'bursar'] },
+      { href: '/dashboard/payroll', label: 'Payroll', icon: Banknote, roles: ['admin', 'school-leader', 'bursar'] },
       { href: '/dashboard/prospective-students', label: 'Prospective Students', icon: UserPlus, roles: withFeature(LEADERS, 'prospective') },
       { href: '/dashboard/grade-promotion', label: 'Grade Promotion', icon: GraduationCap, roles: withFeature(LEADERS, 'promotion') },
       {
