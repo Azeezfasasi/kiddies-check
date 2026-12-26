@@ -1,8 +1,10 @@
 import type { NextRequest } from "next/server";
 import { authenticateRequest } from "@/app/server/lib/requireAccess";
 import { pushConfig } from "@/app/server/lib/push/config";
-import { blockedFor, sendToUser } from "@/app/server/lib/push/send";
+import { blockedFor } from "@/app/server/lib/push/send";
+import { notifyUser } from "@/app/server/lib/notifications/notify";
 import PushMessage from "@/app/server/models/PushMessage";
+import PushSubscription from "@/app/server/models/PushSubscription";
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
@@ -18,14 +20,20 @@ export async function POST(req: NextRequest) {
   const recent = await PushMessage.exists({ user: user._id, kind: "test", createdAt: { $gt: new Date(Date.now() - 30_000) } });
   if (recent) return json({ success: false, message: "A test was just sent. Please wait half a minute." }, 429);
 
+  if (!(await PushSubscription.exists({ user: user._id }))) return json({ success: false, message: "No devices are set up yet. Turn notifications on first." }, 400);
+
+  // Through the bell like every other notification, so the test shows there too
   const slot = Math.floor(Date.now() / 30_000);
-  const r = await sendToUser({
+  const n = await notifyUser({
     userId: user._id,
     kind: "test",
     key: `test:${String(user._id)}:${slot}`,
-    payload: { title: "Kiddies Check", body: "Notifications are working on this device.", url: "/dashboard/my-profile", tag: "test" },
+    title: "Test notification",
+    body: "Notifications are working on this device.",
+    url: "/dashboard/my-profile",
     expiresAt: new Date(Date.now() + 10 * 60_000),
   });
+  const r = n.push && "results" in n.push ? n.push : { devices: 0, results: [] };
   if (!r.devices) return json({ success: false, message: "No devices are set up yet. Turn notifications on first." }, 400);
   const accepted = r.results.filter((x) => x.outcome === "accepted").length;
   return json({ success: true, devices: r.devices, accepted, results: r.results });
