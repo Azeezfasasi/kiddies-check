@@ -116,12 +116,12 @@ export function readAllowances(v: unknown): Allowance[] {
     }));
 }
 
-export function readDeductions(v: unknown): PayLine[] {
+export function readDeductions(v: unknown, label = "deduction"): PayLine[] {
   if (v === undefined || v === null) return [];
-  if (!Array.isArray(v) || v.length > 20) throw new PayrollInputError("Add up to 20 deductions");
+  if (!Array.isArray(v) || v.length > 20) throw new PayrollInputError(`Add up to 20 ${label}s`);
   return v
     .filter((d) => d && (String(d.name ?? "").trim() || Number(d.amount)))
-    .map((d) => ({ name: readName(d.name, "deduction"), amount: readAmount(d.amount, `${String(d.name || "Deduction").slice(0, 30)}`) }));
+    .map((d) => ({ name: readName(d.name, label), amount: readAmount(d.amount, `${String(d.name || label).slice(0, 30)}`) }));
 }
 
 export function readRate(v: unknown, label: string, max = 50) {

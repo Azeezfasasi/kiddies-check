@@ -16,6 +16,8 @@ import "./StaffAttendanceSettings";
 import "./PayrollSettings";
 import "./PayGrade";
 import "./StaffPay";
+import "./PayRun";
+import "./PayRunItem";
 import "./SchoolFeatureSettings";
 import "./QuestionBankItem";
 import "./QuestionBankMeta";
