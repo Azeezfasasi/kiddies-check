@@ -21,6 +21,8 @@ export const PUSH_ALERTS = [
   { key: "staff-summary", label: "Sign-in and attendance summary", help: "When teachers haven't signed in or marked attendance yet", roles: ["school-leader"] },
   // Teachers and leaders
   { key: "stars", label: "Stars of the week", help: "When the teacher and student of the week are announced", roles: ["teacher", "learning-specialist", "school-leader"] },
+  // Everyone paid through payroll
+  { key: "payslips", label: "Payslips", help: "When your payslip is ready", roles: ["teacher", "learning-specialist", "school-leader", "bursar", "staff"] },
   // Admins
   { key: "registrations", label: "New registrations", help: "When someone signs up and needs approval", roles: ["admin"] },
   { key: "demo-requests", label: "Demo requests", help: "When a school asks for a demo", roles: ["admin"] },

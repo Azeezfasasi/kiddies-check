@@ -86,7 +86,7 @@ export function PausedFeaturesBanner() {
 }
 
 /** Pages a bursar / accountant can open: their dashboard, messages, billing, payroll, data download and profile. */
-const BURSAR_PAGES = ["/dashboard/messages", "/dashboard/billing", "/dashboard/payroll", "/dashboard/data-export", "/dashboard/my-profile"];
+const BURSAR_PAGES = ["/dashboard/messages", "/dashboard/billing", "/dashboard/payroll", "/dashboard/my-payslips", "/dashboard/data-export", "/dashboard/my-profile"];
 
 /**
  * Keeps roles with a narrow job on their own pages. A bursar who opens any other dashboard

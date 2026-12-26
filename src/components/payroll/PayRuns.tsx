@@ -5,7 +5,8 @@ import { AlertTriangle, ArrowLeft, Banknote, CalendarRange, CheckCircle2, Landma
 import toast from "react-hot-toast";
 import { ConfirmDialog, EmptyState, LoadingBlock, StatTile, btn, inputClass } from "@/components/dashboard-ui";
 import { Field, LinesEditor, Modal, PayslipPreview, Toggle, api } from "@/components/payroll/PayrollUi";
-import { addMonths, maskAccount, monthlyPayslip, naira, periodLabel, type Allowance, type PayLine, type PayrollSettings, type Payslip } from "@/utils/payroll";
+import PayslipView, { DownloadPayslips } from "@/components/payroll/PayslipView";
+import { addMonths, maskAccount, monthlyPayslip, naira, periodLabel, type Allowance, type PayLine, type PayrollSettings, type Payslip, type PayslipDocument } from "@/utils/payroll";
 
 type Totals = { people?: number; gross?: number; net?: number; paye?: number; pension?: number; employerPension?: number; nhf?: number; employerCost?: number };
 type Run = {
@@ -186,6 +187,7 @@ function RunDetail({ schoolId, runId, who, onBack }: { schoolId: string; runId: 
   const [d, setD] = useState<Detail | null>(null);
   const [busy, setBusy] = useState(false);
   const [adjusting, setAdjusting] = useState<Item | null>(null);
+  const [slipFor, setSlipFor] = useState<Item | null>(null);
   const [confirm, setConfirm] = useState<"approve" | "reopen" | "delete" | null>(null);
   const [reason, setReason] = useState("");
   const back = useRef(onBack);
@@ -272,6 +274,12 @@ function RunDetail({ schoolId, runId, who, onBack }: { schoolId: string; runId: 
                 </button>
               )}
             </>
+          )}
+          {run.status === "approved" && (
+            <DownloadPayslips
+              label="Download payslips (PDF)"
+              docs={async () => (await api(`/api/payroll/runs/${runId}/payslips?schoolId=${schoolId}`, "GET")).payslips as PayslipDocument[]}
+            />
           )}
           {run.status === "approved" && d.canApprove && (
             <button type="button" className={btn.secondary} onClick={() => setConfirm("reopen")} disabled={busy}>
@@ -383,9 +391,17 @@ function RunDetail({ schoolId, runId, who, onBack }: { schoolId: string; runId: 
                   )}
                 </td>
                 <td className="px-3 py-3 text-right">
-                  <button type="button" className={btn.ghost} onClick={() => setAdjusting(i)} aria-label={`${d.canEdit ? "Adjust" : "View"} ${i.name}`}>
-                    {d.canEdit ? "Adjust" : "View"}
-                  </button>
+                  {run.status === "approved" ? (
+                    i.included && (
+                      <button type="button" className={btn.ghost} onClick={() => setSlipFor(i)} aria-label={`Payslip for ${i.name}`}>
+                        Payslip
+                      </button>
+                    )
+                  ) : (
+                    <button type="button" className={btn.ghost} onClick={() => setAdjusting(i)} aria-label={`${d.canEdit ? "Adjust" : "View"} ${i.name}`}>
+                      {d.canEdit ? "Adjust" : "View"}
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}
@@ -406,6 +422,7 @@ function RunDetail({ schoolId, runId, who, onBack }: { schoolId: string; runId: 
           }}
         />
       )}
+      {slipFor && <PayslipModal itemId={slipFor.id} name={slipFor.name} onClose={() => setSlipFor(null)} />}
       {confirm === "approve" && (
         <ConfirmDialog
           title={`Approve the ${label}?`}
@@ -442,6 +459,32 @@ function RunDetail({ schoolId, runId, who, onBack }: { schoolId: string; runId: 
       )}
       {confirm === "delete" && <ConfirmDialog title={`Delete the draft ${label}?`} message="This removes the draft and this month's bonuses and adjustments. Pay details aren't affected." busy={busy} onCancel={() => setConfirm(null)} onConfirm={remove} />}
     </>
+  );
+}
+
+function PayslipModal({ itemId, name, onClose }: { itemId: string; name: string; onClose: () => void }) {
+  const [doc, setDoc] = useState<PayslipDocument | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    api(`/api/payroll/payslips/${itemId}`, "GET")
+      .then((d) => setDoc(d.payslip))
+      .catch((e) => setError(e instanceof Error ? e.message : "Couldn't load the payslip"));
+  }, [itemId]);
+  return (
+    <Modal
+      title={name}
+      subtitle="Payslip"
+      wide
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className={btn.secondary} onClick={onClose}>Close</button>
+          {doc && <DownloadPayslips docs={[doc]} className={btn.primary} />}
+        </>
+      }
+    >
+      {error ? <p className="text-sm text-red-700">{error}</p> : doc ? <PayslipView d={doc} /> : <LoadingBlock label="Loading payslip…" />}
+    </Modal>
   );
 }
 
