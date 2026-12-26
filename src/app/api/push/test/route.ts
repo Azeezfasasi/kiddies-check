@@ -1,0 +1,32 @@
+import type { NextRequest } from "next/server";
+import { authenticateRequest } from "@/app/server/lib/requireAccess";
+import { pushConfig } from "@/app/server/lib/push/config";
+import { blockedFor, sendToUser } from "@/app/server/lib/push/send";
+import PushMessage from "@/app/server/models/PushMessage";
+
+const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
+
+/** POST /api/push/test: "Send me a test" to every device of the signed-in person (once per 30 seconds). */
+export async function POST(req: NextRequest) {
+  const auth = await authenticateRequest(req);
+  if ("response" in auth) return auth.response;
+  const user = auth.user as unknown as { _id: unknown; email?: string; isActive?: boolean; accountStatus?: string };
+  const cfg = pushConfig();
+  if (!cfg.ready && cfg.provider !== "mock") return json({ success: false, message: "Phone notifications aren't set up on this site yet." }, 503);
+  const blocked = blockedFor(user, cfg);
+  if (blocked) return json({ success: false, message: blocked.startsWith("Test mode") ? "Notifications are in test mode, and your account isn't on the test list." : blocked }, 403);
+  const recent = await PushMessage.exists({ user: user._id, kind: "test", createdAt: { $gt: new Date(Date.now() - 30_000) } });
+  if (recent) return json({ success: false, message: "A test was just sent. Please wait half a minute." }, 429);
+
+  const slot = Math.floor(Date.now() / 30_000);
+  const r = await sendToUser({
+    userId: user._id,
+    kind: "test",
+    key: `test:${String(user._id)}:${slot}`,
+    payload: { title: "Kiddies Check", body: "Notifications are working on this device.", url: "/dashboard/my-profile", tag: "test" },
+    expiresAt: new Date(Date.now() + 10 * 60_000),
+  });
+  if (!r.devices) return json({ success: false, message: "No devices are set up yet. Turn notifications on first." }, 400);
+  const accepted = r.results.filter((x) => x.outcome === "accepted").length;
+  return json({ success: true, devices: r.devices, accepted, results: r.results });
+}

@@ -209,6 +209,13 @@ const userSchema = new mongoose.Schema(
       waUserId: String, // WhatsApp's own user id, from webhooks (some users have no phone in webhooks)
     },
 
+    // Phone notifications (web push). Devices are in PushSubscription; this is what they want.
+    push: {
+      enabled: Boolean, // false: no phone notifications at all (the bell still shows them)
+      // Which alerts they want: missing means yes, false means they turned it off (keys in utils/push)
+      alerts: { type: mongoose.Schema.Types.Mixed, default: undefined },
+    },
+
     // Metadata
     createdAt: {
       type: Date,
