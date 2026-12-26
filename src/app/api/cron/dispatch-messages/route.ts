@@ -4,6 +4,7 @@ import { dispatchDueMessages } from "@/app/server/lib/schoolMessaging";
 import { announceAllStars } from "@/app/server/lib/weeklyStars";
 import { processQueue } from "@/app/server/lib/whatsapp/queue";
 import { planFeeReminders } from "@/app/server/lib/whatsapp/fees";
+import { runPushQueue } from "@/app/server/lib/push/run";
 
 export const maxDuration = 60;
 
@@ -25,8 +26,9 @@ export async function GET(req: NextRequest) {
     const stars = await announceAllStars().catch((error) => ({ error: error.message }));
     // Backstop for WhatsApp alerts (cron-job.org normally runs the queue every 5 minutes)
     const fees = await planFeeReminders({ timeBudgetMs: 8_000 }).catch((error) => ({ error: error.message }));
-    const whatsapp = await processQueue({ limit: 40, timeBudgetMs: 20_000 }).catch((error) => ({ error: error.message }));
-    return NextResponse.json({ success: true, ...result, stars, whatsapp, fees });
+    const whatsapp = await processQueue({ limit: 40, timeBudgetMs: 15_000 }).catch((error) => ({ error: error.message }));
+    const push = await runPushQueue({ timeBudgetMs: 8_000 });
+    return NextResponse.json({ success: true, ...result, stars, whatsapp, fees, push });
   } catch (error) {
     console.error("[Cron dispatch-messages error]", error);
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });

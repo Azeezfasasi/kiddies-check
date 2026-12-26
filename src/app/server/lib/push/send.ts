@@ -2,6 +2,7 @@ import PushMessage from "@/app/server/models/PushMessage";
 import PushState from "@/app/server/models/PushState";
 import PushSubscription from "@/app/server/models/PushSubscription";
 import User from "@/app/server/models/User";
+import UserNotification from "@/app/server/models/UserNotification";
 import { buildPayload, type PushKind, type PushPayload } from "@/utils/push";
 import { pushConfig, type PushConfig } from "./config";
 import { createMockProvider, createWebPushProvider, type PushProvider } from "./provider";
@@ -54,6 +55,11 @@ export async function deliver(msg: MessageDoc, cfg: PushConfig, provider: PushPr
   const blocked = blockedFor(user, cfg);
   if (blocked) return finish({ status: "skipped", skipReason: blocked }, "skipped", blocked);
 
+  // Read in the app meanwhile (e.g. held overnight): no need to tell them on the phone
+  if (msg.notification && msg.kind !== "test" && (await UserNotification.exists({ _id: msg.notification, readAt: { $ne: null } }))) {
+    return finish({ status: "skipped", skipReason: "Already read in the app" }, "skipped", "Already read in the app");
+  }
+
   const sub = msg.subscription ? await PushSubscription.findOne({ _id: msg.subscription, user: msg.user }).lean<{ _id: unknown; endpoint: string; keys: { p256dh: string; auth: string } } | null>() : null;
   if (!sub) return finish({ status: "cancelled", skipReason: "The device was removed" }, "cancelled", "The device was removed");
 
@@ -102,15 +108,27 @@ export async function sendToUser(o: {
   school?: unknown;
   notification?: unknown;
   expiresAt?: Date;
+  /** Not before then (quiet hours): queued for the queue runner */
+  notBefore?: Date;
+  /** Queue only; the queue runner sends it (used when many people are told at once) */
+  defer?: boolean;
 }) {
   const cfg = pushConfig();
   const subs = await PushSubscription.find({ user: o.userId }).select("_id label").lean<{ _id: unknown; label?: string }[]>();
-  const results: { device: string; outcome: DeliverOutcome | "duplicate"; message?: string }[] = [];
+  const results: { device: string; outcome: DeliverOutcome | "duplicate" | "queued"; message?: string }[] = [];
   if (!subs.length) return { devices: 0, results };
+  // A newer notification for the same bell entry (e.g. "3 new messages") replaces one still waiting
+  if (o.notification) {
+    await PushMessage.updateMany(
+      { user: o.userId, notification: o.notification, status: "queued" },
+      { $set: { status: "skipped", skipReason: "Replaced by a newer notification for the same entry" } }
+    );
+  }
   const state = await getPushState();
   // While the emergency stop is on, alerts wait in the queue (and still expire); a test is just skipped
   const stopped = !!state.emergencyStop;
   const skipNow = stopped && o.kind === "test";
+  const later = !!o.defer || (!!o.notBefore && o.notBefore.getTime() > Date.now());
   const provider = getPushProvider(cfg);
   for (const sub of subs) {
     const created = await PushMessage.findOneAndUpdate(
@@ -128,13 +146,17 @@ export async function sendToUser(o: {
           status: skipNow ? "skipped" : "queued",
           skipReason: skipNow ? "Emergency stop is on" : undefined,
           expiresAt: o.expiresAt,
-          nextAttemptAt: new Date(),
+          nextAttemptAt: o.notBefore && o.notBefore.getTime() > Date.now() ? o.notBefore : new Date(),
         },
       },
       { upsert: true, new: true, includeResultMetadata: true }
     );
     if (created.lastErrorObject?.updatedExisting) {
       results.push({ device: sub.label || "Device", outcome: "duplicate" });
+      continue;
+    }
+    if (later && !skipNow) {
+      results.push({ device: sub.label || "Device", outcome: "queued", message: o.notBefore ? `Held until ${o.notBefore.toISOString()}` : "Queued" });
       continue;
     }
     if (stopped) {
@@ -164,4 +186,41 @@ export async function removeAllDevices(userId: unknown) {
   await PushMessage.updateMany({ subscription: { $in: ids }, status: "queued" }, { $set: { status: "cancelled", skipReason: "The device was removed" } });
   const r = await PushSubscription.deleteMany({ _id: { $in: ids } });
   return r.deletedCount || 0;
+}
+
+/**
+ * Sends the phone notifications that are due: retries, ones held overnight (quiet hours) and ones
+ * queued when many people were told at once. Run by the 5-minute queue runner and after big sends.
+ * While the emergency stop is on nothing is sent; anything past its expiry is dropped.
+ */
+export async function processPushQueue(o: { limit?: number; timeBudgetMs?: number } = {}) {
+  const limit = o.limit ?? 100;
+  const started = Date.now();
+  const now = new Date();
+  // A run that died halfway leaves messages "sending": give them back after 5 minutes
+  await PushMessage.updateMany({ status: "sending", lockedAt: { $lt: new Date(now.getTime() - 5 * 60_000) } }, { $set: { status: "queued" }, $unset: { lockedAt: "" } });
+  const expired = await PushMessage.updateMany({ status: "queued", expiresAt: { $lte: now } }, { $set: { status: "skipped", skipReason: "Too late to be useful" } });
+  const state = await getPushState();
+  if (state.emergencyStop) return { stopped: true, sent: 0, tried: 0, expired: expired.modifiedCount || 0 };
+
+  const cfg = pushConfig();
+  const provider = getPushProvider(cfg);
+  const due = await PushMessage.find({ status: "queued", nextAttemptAt: { $lte: now } }).sort({ nextAttemptAt: 1 }).limit(limit).select("_id").lean<{ _id: unknown }[]>();
+  const counts: Record<string, number> = {};
+  let tried = 0;
+  for (const d of due) {
+    if (o.timeBudgetMs && Date.now() - started > o.timeBudgetMs) break;
+    const msg = await claim(d._id);
+    if (!msg) continue;
+    tried += 1;
+    try {
+      const r = await deliver(msg, cfg, provider);
+      counts[r.outcome] = (counts[r.outcome] || 0) + 1;
+    } catch (error) {
+      await PushMessage.updateOne({ _id: msg._id, status: "sending" }, { $set: { status: "queued", nextAttemptAt: new Date(Date.now() + 60_000) }, $unset: { lockedAt: "" } });
+      console.error("[Push queue]", (error as Error)?.message);
+      counts.error = (counts.error || 0) + 1;
+    }
+  }
+  return { stopped: false, tried, sent: counts.accepted || 0, outcomes: counts, expired: expired.modifiedCount || 0, more: due.length === limit };
 }
