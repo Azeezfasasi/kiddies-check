@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
 import { useAuth } from '@/context/AuthContext';
 import type { BellItem } from '@/utils/notifications';
+import { syncAppBadge } from '@/utils/pushClient';
 
 export type PendingItem = { id: string; type: string; title: string; message: string; time: string; sortAt: number; link: string; icon: string };
 
@@ -163,6 +164,11 @@ const useNotifications = () => {
       navigator.serviceWorker?.removeEventListener('message', onWorkerMessage);
     };
   }, [token, refreshCount, refreshPending]);
+
+  // The app icon shows the same unread number (cleared when signed out)
+  useEffect(() => {
+    syncAppBadge(token ? unread : 0);
+  }, [token, unread]);
 
   return { items, unread, hasMore, pending, pendingCount, loading, error, refresh, loadMore, markRead };
 };

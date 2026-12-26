@@ -1,5 +1,7 @@
 "use client";
 
+import { appBadgeCount } from "./push";
+
 /**
  * Phone notifications in the browser: whether this device can get them, turning them on (only
  * after the person taps the button), keeping the subscription fresh, and removing it on logout.
@@ -168,6 +170,8 @@ export async function refreshSubscription(userId: string) {
  * reports it gone and the server deletes it even if this request can't get through.
  */
 export async function removeThisDevice(token: string | null, userId: string | null) {
+  // The next person on this device shouldn't see the last one's unread count
+  syncAppBadge(0);
   try {
     if (userId) localStorage.removeItem(onKey(userId));
     const sub = await currentSubscription();
@@ -183,5 +187,21 @@ export async function removeThisDevice(token: string | null, userId: string | nu
     await sub.unsubscribe().catch(() => {});
   } catch {
     /* nothing to remove */
+  }
+}
+
+/**
+ * The unread count on the installed app's icon, where the phone or computer supports it
+ * (Android Chrome, iPhone Home Screen apps on iOS 16.4+, desktop). 0 clears it. Never throws.
+ */
+export function syncAppBadge(unread: number) {
+  if (typeof navigator === "undefined") return;
+  const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+  const n = appBadgeCount(unread);
+  try {
+    if (n > 0 && nav.setAppBadge) void nav.setAppBadge(n).catch(() => {});
+    else if (nav.clearAppBadge) void nav.clearAppBadge().catch(() => {});
+  } catch {
+    // Not allowed here (e.g. not installed): nothing to do
   }
 }

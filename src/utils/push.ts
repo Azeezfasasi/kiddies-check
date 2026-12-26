@@ -134,3 +134,14 @@ export function cleanSubscription(v: unknown): { endpoint: string; keys: { p256d
 export const PROMPT_SNOOZE_DAYS = 14;
 export const promptSnoozed = (snoozedAt: number | null | undefined, now = Date.now()) =>
   !!snoozedAt && now - snoozedAt < PROMPT_SNOOZE_DAYS * 86_400_000;
+
+/** "ab…@example.com": enough for an admin to recognise an account, not to copy the address. */
+export function maskEmail(email: unknown) {
+  const s = String(email ?? "").trim().toLowerCase();
+  const at = s.lastIndexOf("@");
+  if (at < 1) return s ? "…" : "";
+  return `${s.slice(0, Math.min(2, at))}…${s.slice(at)}`;
+}
+
+/** The number on the app icon: unread bell entries, at most 99 (0 clears it). */
+export const appBadgeCount = (unread: unknown) => Math.max(0, Math.min(99, Math.floor(Number(unread) || 0)));
