@@ -46,6 +46,14 @@ const payRunItemSchema = new mongoose.Schema(
     unpaidDays: { type: Number, default: 0, min: 0 },
     note: { type: String, trim: true, maxlength: 300, default: "" },
 
+    // Approved runs: whether the money reached them (see the "payment" action on the run)
+    payment: {
+      status: { type: String, enum: ["pending", "paid", "failed"], default: "pending" },
+      at: { type: Date, default: null },
+      by: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+      reason: { type: String, trim: true, maxlength: 200, default: "" },
+    },
+
     // The worked-out payslip (see monthlyPayslip in src/utils/payroll.ts)
     payslip: { type: mongoose.Schema.Types.Mixed, default: null },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
