@@ -5,6 +5,7 @@ import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { canMarkExam, readMark } from "@/app/server/lib/examMarking";
 import { finishAttempt } from "@/app/server/lib/examGrading";
 import { onAttemptGraded } from "@/app/server/lib/whatsapp/alerts";
+import { onAttemptGradedPush } from "@/app/server/lib/push/alerts";
 import { connectDB } from "@/utils/db";
 import Exam from "@/app/server/models/Exam";
 import ExamQuestion from "@/app/server/models/ExamQuestion";
@@ -61,6 +62,7 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
     const r = await finishAttempt(attempt, exam, questions);
     // Marked after the exam closed: the parent's WhatsApp results alert goes now
     await onAttemptGraded(exam, attempt).catch((e) => console.error("[Exam marks WhatsApp]", e?.message));
+    await onAttemptGradedPush(exam, attempt).catch((e) => console.error("[Exam marks push]", e?.message));
     return NextResponse.json({
       success: true,
       status: attempt.status,

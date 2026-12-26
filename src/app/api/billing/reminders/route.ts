@@ -14,6 +14,8 @@ import ActivityLog from "@/app/server/models/ActivityLog";
 import { queueFeeReminders } from "@/app/server/lib/whatsapp/fees";
 import { processQueue } from "@/app/server/lib/whatsapp/queue";
 import { estimateLabel } from "@/utils/whatsappDelivery";
+import { notifyFeeBillsFromBilling } from "@/app/server/lib/push/feeAlerts";
+import { runAfterResponse } from "@/app/server/lib/push/fanout";
 
 const MAX_REMINDERS = 500;
 
@@ -41,6 +43,8 @@ async function postHandler(request: NextRequest) {
       .lean();
 
     const summary = await sendReminderEmails(bills, { message, userId: auth.user._id });
+    // Parents are also told under their bell / on their phone (no amount; WhatsApp not needed)
+    runAfterResponse("Push fee reminders", () => notifyFeeBillsFromBilling(body.schoolId, billIds));
 
     const parts = [`${summary.sent} reminder(s) emailed`];
     if (summary.noEmail) parts.push(`${summary.noEmail} without a parent email`);

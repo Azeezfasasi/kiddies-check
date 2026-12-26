@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 import { sendBulkEmail } from "../utils/emailService";
 import emailTemplates from "../templates/emailTemplates";
 import { cleanDemoRequest } from "@/utils/demoRequest";
+import { notifyAdminsOfDemoRequestLater } from "@/app/server/lib/push/adminAlerts";
 
 /**
  * Who hears about a new demo request: every live admin account, plus the team inbox
@@ -83,6 +84,9 @@ export const createQuote = async (req) => {
     } catch (emailError) {
       console.error("[Demo request] email failed:", emailError);
     }
+
+    // Admins also get it under their bell / on their phone
+    notifyAdminsOfDemoRequestLater(quote._id);
 
     return NextResponse.json({ success: true, id: quote._id }, { status: 201 });
   } catch (error) {

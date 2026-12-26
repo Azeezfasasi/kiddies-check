@@ -2,11 +2,13 @@ import mongoose from "mongoose";
 import { defineModel } from "./defineModel";
 
 /**
- * An alert waiting to be told to a parent (bell and phone), checked again when it's due. Today: absence
- * alerts, which wait 15 minutes so a wrong mark can be corrected first.
+ * An alert waiting to be told to a parent (bell and phone), checked again when it's due: absence
+ * (waits 15 minutes so a wrong mark can be corrected first), report cards and CBT results (wait
+ * 10 minutes so a publish by mistake can be undone).
  *
- * One per child per day (dedupeKey). Brothers and sisters due together go as one notification: the
- * others are marked "combined" with combinedInto pointing at the one that was sent.
+ * One per child per day for absence, one per report card / exam per child for results (dedupeKey).
+ * Brothers and sisters due together go as one notification: the others are marked "combined"
+ * with combinedInto pointing at the one that was sent.
  */
 export const PUSH_ALERT_STATUSES = ["queued", "sending", "sent", "combined", "cancelled", "skipped"] as const;
 
@@ -17,7 +19,7 @@ const pushAlertSchema = new mongoose.Schema(
     school: { type: mongoose.Schema.Types.ObjectId, ref: "School", required: true },
     user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     student: { type: mongoose.Schema.Types.ObjectId, ref: "Student", required: true },
-    /** The attendance record, checked again just before sending */
+    /** The attendance record, report card or exam attempt, checked again just before sending */
     related: { type: mongoose.Schema.Types.ObjectId },
     /** Alerts that may go together, e.g. "absence:2026-12-28" */
     group: { type: String, required: true },
