@@ -30,9 +30,20 @@ self.addEventListener("push", function (event) {
     badge: "/icon-maskable-192x192.png?v=2",
     tag: typeof data.tag === "string" && data.tag ? data.tag : "kiddies-check",
     renotify: true,
-    data: { url: safePath(data.url) },
+    data: { url: safePath(data.url), id: typeof data.id === "string" && /^[a-f0-9]{24}$/i.test(data.id) ? data.id : "" },
   };
   var jobs = [self.registration.showNotification(title, options)];
+  // An open app refreshes its bell straight away
+  jobs.push(
+    self.clients
+      .matchAll({ type: "window", includeUncontrolled: true })
+      .then(function (list) {
+        list.forEach(function (c) {
+          c.postMessage({ type: "kc-push" });
+        });
+      })
+      .catch(function () {})
+  );
   // The unread count on the app icon, where the phone supports it
   if (typeof data.badge === "number" && self.navigator && "setAppBadge" in self.navigator) {
     jobs.push((data.badge > 0 ? self.navigator.setAppBadge(data.badge) : self.navigator.clearAppBadge()).catch(function () {}));
@@ -43,7 +54,9 @@ self.addEventListener("push", function (event) {
 self.addEventListener("notificationclick", function (event) {
   event.notification.close();
   // /open checks the login first (signed out: log in, then this page); the page checks permission again
-  var target = "/open?to=" + encodeURIComponent(safePath(event.notification.data && event.notification.data.url));
+  var data = event.notification.data || {};
+  // n: the bell entry, marked read when it opens
+  var target = "/open?to=" + encodeURIComponent(safePath(data.url)) + (data.id ? "&n=" + data.id : "");
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (list) {
       for (var i = 0; i < list.length; i++) {

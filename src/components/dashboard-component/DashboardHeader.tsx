@@ -5,13 +5,15 @@ import Image from 'next/image'
 import { useAuth } from '../../context/AuthContext';
 import useNotifications from './useNotifications';
 import NotificationModal from './NotificationModal';
+import { badgeText, bellCount } from '@/utils/notifications';
 import { Bell, ChevronDown, ClipboardList, House, LogOut, Menu, PanelLeftClose, PanelLeftOpen, UserRound } from 'lucide-react';
 import { SchoolSwitcher } from '@/app/components/SchoolSwitcher';
 import { can, hasAllSchoolAccess, isPlatformRole, roleLabel } from '@/utils/roles';
 
 export default function DashboardHeader({ onToggleSidebar, onToggleMobileMenu, collapsed = false }) {
   const { user, logout } = useAuth();
-  const { notifications, unreadCount, refresh: refreshNotifications } = useNotifications();
+  const bell = useNotifications();
+  const bellTotal = bellCount(bell.unread, bell.pendingCount);
   const fullName = user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() : '';
   const role = roleLabel(user?.role);
   const canSwitchSchools = !!user && (user.role === 'admin' || (isPlatformRole(user.role) && hasAllSchoolAccess(user.role)));
@@ -81,29 +83,37 @@ export default function DashboardHeader({ onToggleSidebar, onToggleMobileMenu, c
         </div>
 
         <div className="flex shrink-0 items-center gap-1 sm:gap-3">
-          {user?.role === 'admin' && (
+          {user && (
             <>
               <button
                 type="button"
-                aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
+                aria-label={bellTotal > 0 ? `Notifications, ${bellTotal} new` : 'Notifications'}
                 onClick={() => {
                   setNotificationOpen(true);
-                  refreshNotifications();
+                  bell.refresh();
                 }}
                 className="relative flex h-10 w-10 items-center justify-center rounded-xl text-slate-600 transition hover:bg-kc-cream hover:text-kc-navy"
               >
                 <Bell className="h-5 w-5" aria-hidden="true" />
-                {unreadCount > 0 && (
-                  <span className="absolute right-1 top-1 flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-kc-coral px-1 text-[10px] font-bold text-white ring-2 ring-white">
-                    {unreadCount > 9 ? '9+' : unreadCount}
+                {bellTotal > 0 && (
+                  <span className="absolute right-1 top-1 flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-kc-coral px-1 text-[10px] font-bold text-white ring-2 ring-white" aria-hidden="true">
+                    {badgeText(bellTotal)}
                   </span>
                 )}
               </button>
               <NotificationModal
                 isOpen={notificationOpen}
                 onClose={() => setNotificationOpen(false)}
-                notifications={notifications}
-                unreadCount={unreadCount}
+                items={bell.items}
+                unread={bell.unread}
+                hasMore={bell.hasMore}
+                loading={bell.loading}
+                error={bell.error}
+                pending={bell.pending}
+                pendingCount={bell.pendingCount}
+                onMarkRead={bell.markRead}
+                onLoadMore={bell.loadMore}
+                onRetry={bell.refresh}
               />
             </>
           )}
