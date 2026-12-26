@@ -2,8 +2,8 @@ import mongoose from "mongoose";
 import { defineModel } from "./defineModel";
 
 /**
- * One month's payroll at a school. A draft can be changed; approving locks it. Until it's marked
- * paid (a later stage) it can be reopened with a reason. Totals are kept up to date from its items.
+ * One month's payroll at a school. A draft can be changed; approving locks it. Until someone in it is marked
+ * paid it can be reopened with a reason. Totals are kept up to date from its items.
  */
 const payRunSchema = new mongoose.Schema(
   {
@@ -29,6 +29,8 @@ const payRunSchema = new mongoose.Schema(
     refreshedAt: { type: Date, default: null },
     approvedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     approvedAt: { type: Date, default: null },
+    // Set once everyone included is marked paid. Once anyone is paid, the run can't be reopened.
+    paidAt: { type: Date, default: null },
     // Each time an approved run was reopened, and why
     reopened: {
       type: [
