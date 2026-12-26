@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { BookOpen, CreditCard, Edit2, Eye, FileSpreadsheet, GraduationCap, History, MessageSquare, Plus, QrCode, School, Trash2, UserPlus, Users } from "lucide-react";
 import toast from "react-hot-toast";
@@ -99,6 +99,9 @@ export default function AllStudentsPage() {
     }
   }, []);
 
+  // A pupil to open the feedback of, from a notification link
+  const linkedFeedback = useRef<string | null>(null);
+
   useEffect(() => {
     if (!localStorage.getItem("token")) {
       router.push("/login");
@@ -117,8 +120,23 @@ export default function AllStudentsPage() {
     const filter = new URLSearchParams(window.location.search).get("filter");
     if (filter === "no-class") setSelectedClass("none");
     if (filter === "no-parent") setParentFilter("none");
+    // A feedback-reply notification links here with ?student=<id>&view=feedback
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("view") === "feedback" && params.get("student")) {
+      linkedFeedback.current = params.get("student");
+      window.history.replaceState(null, "", window.location.pathname);
+    }
     fetchData(schoolId);
   }, [router, fetchData]);
+
+  // Opens that pupil's feedback once the list has loaded (only a pupil this person can see)
+  useEffect(() => {
+    if (loading || !linkedFeedback.current) return;
+    const student = students.find((s) => String(s._id) === linkedFeedback.current);
+    linkedFeedback.current = null;
+    if (student) setModal({ kind: "feedback", student });
+    else toast.error("That pupil isn't in your list.");
+  }, [loading, students]);
 
   // A student whose class was deleted has no class, like one who never had one (same as the setup checklist)
   const activeClassIds = useMemo(() => new Set(classes.map((c) => c._id)), [classes]);

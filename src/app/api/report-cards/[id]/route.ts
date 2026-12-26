@@ -1,4 +1,5 @@
 import { onReportCardPublished } from "@/app/server/lib/whatsapp/alerts";
+import { onReportCardPublishedPush } from "@/app/server/lib/push/alerts";
 import { withAudit } from "@/app/server/lib/audit";
 import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { verifiedUserId } from "@/app/server/lib/requireAccess";
@@ -149,9 +150,10 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
 
     if (status === "published" && existing.status !== "published" && updated) {
       // WhatsApp alert to the parent. Once per report card: republishing or editing doesn't resend.
-      await onReportCardPublished({ _id: updated._id, school: existing.school, student: existing.student, term: updated.term, academicYear: updated.academicYear }).catch((e) =>
-        console.error("[Report card WhatsApp]", e?.message)
-      );
+      const card = { _id: updated._id, school: existing.school, student: existing.student, term: updated.term, academicYear: updated.academicYear };
+      await onReportCardPublished(card).catch((e) => console.error("[Report card WhatsApp]", e?.message));
+      // And under the parent's bell / on their phone, whether or not the school uses WhatsApp
+      await onReportCardPublishedPush(card).catch((e) => console.error("[Report card push]", e?.message));
     }
 
     return NextResponse.json({ success: true, reportCard: updated }, { status: 200 });

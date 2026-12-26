@@ -7,6 +7,7 @@ import Exam from "@/app/server/models/Exam";
 import User from "@/app/server/models/User";
 import { canAccessSchool } from "@/app/server/lib/schoolAccess";
 import { onExamClosed } from "@/app/server/lib/whatsapp/alerts";
+import { onExamClosedPush } from "@/app/server/lib/push/alerts";
 
 async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -40,6 +41,7 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
 
     // WhatsApp alerts to parents whose children's results are ready. Never blocks closing.
     await onExamClosed(exam).catch((e) => console.error("[Exam close WhatsApp]", e?.message));
+    await onExamClosedPush(exam).catch((e) => console.error("[Exam close push]", e?.message));
 
     return NextResponse.json({ success: true, exam }, { status: 200 });
   } catch (error) {

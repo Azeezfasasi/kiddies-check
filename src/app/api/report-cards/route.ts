@@ -1,4 +1,5 @@
 import { onReportCardPublished } from "@/app/server/lib/whatsapp/alerts";
+import { onReportCardPublishedPush } from "@/app/server/lib/push/alerts";
 import { withAudit } from "@/app/server/lib/audit";
 import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { verifiedUserId } from "@/app/server/lib/requireAccess";
@@ -92,6 +93,8 @@ async function postHandler(req: NextRequest) {
     if (status === "published") {
       // WhatsApp alert to the parent (once per report card). Never blocks saving.
       await onReportCardPublished(reportCard).catch((e) => console.error("[Report card WhatsApp]", e?.message));
+      // And under the parent's bell / on their phone, whether or not the school uses WhatsApp
+      await onReportCardPublishedPush(reportCard).catch((e) => console.error("[Report card push]", e?.message));
     }
 
     return NextResponse.json({ success: true, reportCard }, { status: 201 });
