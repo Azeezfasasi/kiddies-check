@@ -203,3 +203,20 @@ export const NIGERIAN_BANKS = [
   "Stanbic IBTC", "Standard Chartered", "Sterling Bank", "SunTrust Bank", "Titan Trust Bank", "Union Bank", "UBA",
   "Unity Bank", "Wema Bank", "Zenith Bank",
 ];
+
+/** A payslip as a document (see src/app/server/lib/payslips.ts). Never a full account number or ID. */
+export type PayslipDocument = {
+  itemId: string;
+  runId: string;
+  period: string;
+  periodLabel: string;
+  payDate: string;
+  status: "approved" | "draft";
+  school: { name: string; location: string; phone: string; email: string };
+  person: { name: string; role: string; gradeName: string };
+  payslip: Payslip;
+  bank: { name: string; accountLast4: string; accountName: string };
+  ids: { taxIdLast4: string; pensionPinLast4: string; pfa: string };
+  ytd: { months: number; gross: number; paye: number; pension: number; net: number };
+  note: string;
+};

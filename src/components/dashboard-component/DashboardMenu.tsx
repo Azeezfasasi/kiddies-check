@@ -7,7 +7,7 @@ import {
   LayoutDashboard, NotepadText, Contact, Users, Mails, Images, FileStack, School, GraduationCap,
   UserRoundCog, House, Info, CalendarDays, Trash2, BookOpenText, Wallet, MessageSquare, Baby,
   UserPlus, MonitorCheck, ScrollText, ChevronDown, X, Presentation, CalendarCheck2, ArrowRightLeft, CopyPlus,
-  UserCheck, Lock, Eye, ToggleRight, Trophy, ListChecks, MessageCircle, Download, BellRing, Banknote,
+  UserCheck, Lock, Eye, ToggleRight, Trophy, ListChecks, MessageCircle, Download, BellRing, Banknote, FileText,
 } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useSchoolFeatures } from '@/context/SchoolFeaturesContext'
@@ -227,7 +227,10 @@ const SECTIONS: MenuSection[] = [
   },
   {
     title: 'Account',
-    items: [{ href: '/dashboard/my-profile', label: 'Profile', icon: UserRoundCog, roles: ALL_ROLES }],
+    items: [
+      { href: '/dashboard/my-profile', label: 'Profile', icon: UserRoundCog, roles: ALL_ROLES },
+      { href: '/dashboard/my-payslips', label: 'My Payslips', icon: FileText, roles: ['teacher', 'learning-specialist', 'school-leader', 'bursar'] },
+    ],
   },
 ]
 
