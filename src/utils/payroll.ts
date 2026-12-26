@@ -59,6 +59,12 @@ export type StaffPayInput = {
   paye?: boolean;
   pension?: boolean;
   nhf?: boolean;
+  /** One month only (pay runs): taxable bonuses, deductions taken after tax, and unpaid days. */
+  bonuses?: PayLine[];
+  oneOffDeductions?: PayLine[];
+  unpaidDays?: number;
+  /** School days in the month, to price an unpaid day. */
+  workingDays?: number;
 };
 
 export type Payslip = {
@@ -69,6 +75,11 @@ export type Payslip = {
   employerPension: number;
   nhf: number;
   paye: number;
+  /** One month only */
+  bonuses: PayLine[];
+  unpaidDays: number;
+  unpaidDeduction: number;
+  oneOffDeductions: PayLine[];
   otherDeductions: PayLine[];
   totalDeductions: number;
   net: number;
@@ -97,26 +108,86 @@ export function annualPaye(taxable: number) {
 export const rentRelief = (annualRent: number) => money(Math.min(RENT_RELIEF_CAP, Math.max(0, money(annualRent)) * RENT_RELIEF_RATE));
 
 /** A month's pay for one person. */
+const cleanLines = (lines?: PayLine[]) => (lines || []).filter((l) => money(l.amount) > 0).map((l) => ({ name: l.name, amount: money(l.amount) }));
+
+/**
+ * A month's pay for one person.
+ * Unpaid days take that share of the month's regular pay (and of pension and NHF) off. A bonus is
+ * taxed at the margin: the extra tax it adds to the year's regular pay, all in the month it's paid.
+ * One-off deductions (an advance repayment, a fine) come off after tax.
+ */
 export function monthlyPayslip(p: StaffPayInput, s: PayrollSettings = DEFAULT_PAYROLL_SETTINGS): Payslip {
   const basic = money(p.grade ? p.grade.basic : p.basic);
   const allowances = [...(p.grade?.allowances || []), ...(p.allowances || [])].filter((a) => money(a.amount) > 0).map((a) => ({ ...a, amount: money(a.amount) }));
-  const gross = money(basic + sum(allowances));
+  const regular = money(basic + sum(allowances));
 
-  const pensionable = basic + sum(allowances.filter((a) => a.kind === "housing" || a.kind === "transport"));
+  const workingDays = Math.max(0, Math.floor(Number(p.workingDays) || 0));
+  const unpaidDays = workingDays ? Math.min(workingDays, Math.max(0, Number(p.unpaidDays) || 0)) : 0;
+  const share = workingDays ? 1 - unpaidDays / workingDays : 1;
+  const unpaidDeduction = money(regular * (1 - share));
+  const bonuses = cleanLines(p.bonuses);
+  const bonusTotal = sum(bonuses);
+  const gross = money(regular - unpaidDeduction + bonusTotal);
+
+  const pensionable = (basic + sum(allowances.filter((a) => a.kind === "housing" || a.kind === "transport"))) * share;
   const pensionOn = s.pension.enabled && p.pension !== false;
   const pension = pensionOn ? money((pensionable * s.pension.employeeRate) / 100) : 0;
   const employerPension = pensionOn ? money((pensionable * s.pension.employerRate) / 100) : 0;
-  const nhf = s.nhf.enabled && p.nhf !== false ? money((basic * s.nhf.rate) / 100) : 0;
+  const nhf = s.nhf.enabled && p.nhf !== false ? money((basic * share * s.nhf.rate) / 100) : 0;
 
   let paye = 0;
   if (s.paye.enabled && p.paye !== false && gross > s.paye.minimumWage) {
-    const taxable = Math.max(0, gross * 12 - (pension + nhf) * 12 - rentRelief(p.annualRent || 0));
-    paye = money(annualPaye(taxable) / 12);
+    const yearly = Math.max(0, (regular - unpaidDeduction) * 12 - (pension + nhf) * 12 - rentRelief(p.annualRent || 0));
+    const bonusTax = bonusTotal > 0 ? annualPaye(yearly + bonusTotal) - annualPaye(yearly) : 0;
+    paye = money(annualPaye(yearly) / 12 + bonusTax);
   }
 
-  const otherDeductions = (p.deductions || []).filter((d) => money(d.amount) > 0).map((d) => ({ name: d.name, amount: money(d.amount) }));
-  const totalDeductions = money(pension + nhf + paye + sum(otherDeductions));
-  return { basic, allowances, gross, pension, employerPension, nhf, paye, otherDeductions, totalDeductions, net: money(gross - totalDeductions), employerCost: money(gross + employerPension) };
+  const otherDeductions = cleanLines(p.deductions);
+  const oneOffDeductions = cleanLines(p.oneOffDeductions);
+  const totalDeductions = money(pension + nhf + paye + sum(otherDeductions) + sum(oneOffDeductions));
+  return {
+    basic,
+    allowances,
+    gross,
+    pension,
+    employerPension,
+    nhf,
+    paye,
+    bonuses,
+    unpaidDays,
+    unpaidDeduction,
+    oneOffDeductions,
+    otherDeductions,
+    totalDeductions,
+    net: money(gross - totalDeductions),
+    employerCost: money(gross + employerPension),
+  };
+}
+
+// ---- Pay runs -------------------------------------------------------------------------------
+
+export const PAY_RUN_STATUSES = ["draft", "approved"] as const;
+export type PayRunStatus = (typeof PAY_RUN_STATUSES)[number];
+
+/** "2026-06" */
+export const isPeriod = (v: unknown): v is string => typeof v === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(v);
+export const periodLabel = (period: string) => {
+  if (!isPeriod(period)) return period;
+  const [y, m] = period.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, 15)).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+};
+export const addMonths = (period: string, n: number) => {
+  const [y, m] = period.split("-").map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + n, 15));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+};
+/** School days in a month (0 = Sunday … 6 = Saturday). */
+export function workingDaysIn(period: string, schoolDays: number[] = [1, 2, 3, 4, 5]) {
+  const [y, m] = period.split("-").map(Number);
+  const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  let n = 0;
+  for (let d = 1; d <= days; d++) if (schoolDays.includes(new Date(Date.UTC(y, m - 1, d)).getUTCDay())) n++;
+  return n;
 }
 
 export const naira = (v: number) => `₦${money(v).toLocaleString("en-NG", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
