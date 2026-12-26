@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import {
   ArrowLeft,
   Award,
@@ -53,7 +53,7 @@ type Profile = {
     attendanceRate: number | null;
   };
   gradeDistribution: { grade: string; remark: string; min: number; count: number }[];
-  attendance: { present: number; late: number; absent: number; marked: number };
+  attendance: { present: number; late: number; absent: number; marked: number; days?: { date: string; status: string }[] };
   recent: Recent[];
 };
 type SubjectDetail = {
@@ -102,7 +102,8 @@ const SUBJECTS_SHOWN = 8;
 
 const SCHOOL_TYPES: Record<string, string> = { "my-childs-school": "My Child's School", "home-school": "Home School" };
 
-export default function StudentDetailsModal({ studentId, schoolId, userId, onClose }) {
+/** focus "attendance": opened from an absence alert, so the attendance card is scrolled into view. */
+export default function StudentDetailsModal({ studentId, schoolId, userId, onClose, focus = "" }: { studentId: string; schoolId: string; userId: string; onClose: () => void; focus?: string }) {
   const [data, setData] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
   const [subject, setSubject] = useState<Perf | null>(null);
@@ -294,7 +295,7 @@ export default function StudentDetailsModal({ studentId, schoolId, userId, onClo
 
                   <div className="grid gap-5 lg:grid-cols-2">
                     <GradesCard rows={data.gradeDistribution} />
-                    <AttendanceCard a={data.attendance} />
+                    <AttendanceCard a={data.attendance} focus={focus === "attendance"} />
                   </div>
 
                   {/* Recent */}
@@ -430,23 +431,51 @@ function GradesCard({ rows }: { rows: Profile["gradeDistribution"] }) {
   );
 }
 
-function AttendanceCard({ a }: { a: Profile["attendance"] }) {
+const DAY_STATUS: Record<string, { label: string; className: string }> = {
+  present: { label: "Present", className: "bg-emerald-50 text-emerald-800 ring-emerald-200" },
+  late: { label: "Late", className: "bg-amber-50 text-amber-900 ring-amber-200" },
+  absent: { label: "Absent", className: "bg-rose-50 text-rose-800 ring-rose-200" },
+};
+
+function AttendanceCard({ a, focus = false }: { a: Profile["attendance"]; focus?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (focus) ref.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [focus]);
   const segs: Segment[] = [
     { key: "present", label: "Present", value: a.present, color: STATUS.good },
     { key: "late", label: "Late", value: a.late, color: STATUS.warning, textColor: "#13224d" },
     { key: "absent", label: "Absent", value: a.absent, color: STATUS.critical },
   ];
   return (
-    <ChartCard title="Attendance" subtitle={a.marked ? `${a.marked} school day${a.marked === 1 ? "" : "s"} marked` : undefined}>
-      {a.marked ? (
-        <>
-          <SegmentedBar segments={segs} label="Attendance" />
-          <Legend items={segs} withCounts />
-        </>
-      ) : (
-        <ChartEmpty>Attendance hasn&apos;t been marked yet.</ChartEmpty>
-      )}
-    </ChartCard>
+    <div ref={ref} id="attendance" className={`scroll-mt-4 rounded-2xl ${focus ? "ring-2 ring-kc-sun ring-offset-2" : ""}`}>
+      <ChartCard title="Attendance" subtitle={a.marked ? `${a.marked} school day${a.marked === 1 ? "" : "s"} marked` : undefined}>
+        {a.marked ? (
+          <>
+            <SegmentedBar segments={segs} label="Attendance" />
+            <Legend items={segs} withCounts />
+            {!!a.days?.length && (
+              <div className="mt-4 border-t border-slate-100 pt-3">
+                <h4 className="text-xs font-bold uppercase tracking-wide text-slate-500">Latest days</h4>
+                <ul className="mt-2 divide-y divide-slate-100">
+                  {a.days.map((d) => {
+                    const s = DAY_STATUS[d.status] || { label: d.status, className: "bg-slate-50 text-slate-700 ring-slate-200" };
+                    return (
+                      <li key={d.date} className="flex items-center justify-between gap-3 py-1.5 text-sm">
+                        <span className="text-slate-700">{new Date(d.date).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Africa/Lagos" })}</span>
+                        <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ${s.className}`}>{s.label}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+          </>
+        ) : (
+          <ChartEmpty>Attendance hasn&apos;t been marked yet.</ChartEmpty>
+        )}
+      </ChartCard>
+    </div>
   );
 }
 
