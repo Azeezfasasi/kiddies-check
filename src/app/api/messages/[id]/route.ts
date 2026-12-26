@@ -9,6 +9,7 @@ import SchoolMessageRecipient from "@/app/server/models/SchoolMessageRecipient";
 import "@/app/server/models/School";
 import "@/app/server/models/User";
 import "@/app/server/models/Class";
+import { markReadByKey } from "@/app/server/lib/notifications/notify";
 import { MESSAGE_ROLE_LABELS, sendPermission, type MessageRole } from "@/app/server/lib/schoolMessaging";
 
 const fail = (message: string, status: number) => NextResponse.json({ success: false, message }, { status });
@@ -51,6 +52,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       recipient.readAt = new Date();
       await recipient.save();
     }
+    // Its bell entry is read too (and a phone notification still waiting for 7am won't go)
+    if (recipient) await markReadByKey(user._id, `message:${id}`).catch((e) => console.error("[Bell read]", e?.message));
 
     let stats = null;
     if (manager) {

@@ -29,6 +29,8 @@ export default function MyChildrenPage() {
   const [feedbackData, setFeedbackData] = useState([]);
   const [feedbackLoadingFeedback, setLoadingFeedback] = useState(false);
   const [currentChildId, setCurrentChildId] = useState("");
+  // Opened from a notification: which part of the child's details to show
+  const [detailsFocus, setDetailsFocus] = useState("");
 
   // Each child's own school (children can attend different schools)
   const schoolIdOf = (student) => student?.school?._id || student?.school || activeSchoolId;
@@ -80,6 +82,7 @@ export default function MyChildrenPage() {
       const data = await response.json();
       setStudents(data.students || []);
       setCurrentChildId((current) => current || data.students?.[0]?._id || "");
+      openFromLink(data.students || []);
     } catch (error) {
       console.error("Error fetching students:", error);
       toast.error("Failed to load your children");
@@ -88,7 +91,29 @@ export default function MyChildrenPage() {
     }
   }, []);
 
+  /**
+   * A notification link such as ?child=<id>&view=attendance opens that child's attendance, but only
+   * for one of this parent's own children (the server checks again when the details load).
+   */
+  const openFromLink = (list) => {
+    const params = new URLSearchParams(window.location.search);
+    const childId = params.get("child");
+    const view = params.get("view");
+    if (!childId && !view) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    if (!childId) return;
+    const child = list.find((s) => String(s._id) === childId);
+    if (!child) {
+      toast.error("That child isn't linked to your account.");
+      return;
+    }
+    setDetailsFocus(view === "attendance" ? "attendance" : "");
+    setSelectedStudent(child);
+    setShowDetailsModal(true);
+  };
+
   const handleViewStudent = (student) => {
+    setDetailsFocus("");
     setSelectedStudent(student);
     setShowDetailsModal(true);
   };
@@ -301,6 +326,7 @@ export default function MyChildrenPage() {
           studentId={selectedStudent._id}
           schoolId={schoolIdOf(selectedStudent)}
           userId={userId}
+          focus={detailsFocus}
           onClose={() => setShowDetailsModal(false)}
         />
       )}

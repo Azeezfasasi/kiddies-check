@@ -1,3 +1,4 @@
+import { notifyMessageRecipientsLater } from "@/app/server/lib/push/messageAlerts";
 import mongoose from "mongoose";
 import { schoolFeatureLevels } from "@/app/server/lib/schoolFeatures";
 import SchoolMessage from "@/app/server/models/SchoolMessage";
@@ -225,6 +226,8 @@ export async function dispatchMessage(messageId: unknown) {
     message.emailedCount = emailed;
     message.error = "";
     await message.save();
+    // Bell entries and phone notifications, after the response (email above is unchanged)
+    if (recipients.length) notifyMessageRecipientsLater(message._id);
     return message;
   } catch (error) {
     console.error("[School message dispatch error]", error);

@@ -110,7 +110,16 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       },
       gradeScale,
       gradeDistribution,
-      attendance: { ...totals, marked, months: [...months.values()].slice(-6) },
+      attendance: {
+        ...totals,
+        marked,
+        months: [...months.values()].slice(-6),
+        // The latest marks, newest first (an absence alert opens here)
+        days: attendanceRecords
+          .slice(-7)
+          .reverse()
+          .map((r) => ({ date: new Date(r.date).toISOString(), status: r.status })),
+      },
       recent,
     });
   } catch (error) {

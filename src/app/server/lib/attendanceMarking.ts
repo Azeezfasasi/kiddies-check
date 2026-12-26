@@ -3,6 +3,7 @@ import Attendance from "@/app/server/models/Attendance";
 import School from "@/app/server/models/School";
 import SchoolMember from "@/app/server/models/SchoolMember";
 import { onAttendanceMarked } from "@/app/server/lib/whatsapp/alerts";
+import { onAttendanceMarkedPush } from "@/app/server/lib/push/alerts";
 import { isAcademicAdmin } from "@/utils/roles";
 import { lagosDate } from "@/utils/whatsappDelivery";
 import { ATTENDANCE_STATUSES, attendanceDay, attendanceYmd, cleanMarkedAt, type AttendanceStatus } from "@/utils/attendanceRules";
@@ -96,6 +97,12 @@ export async function saveMark(m: MarkInput): Promise<MarkOutcome> {
     whatsapp = await onAttendanceMarked({ schoolId: m.schoolId, studentId: String(m.student._id), attendanceId: attendance._id, status: m.status, ymd });
   } catch (waError) {
     console.error("[Attendance WhatsApp]", (waError as Error)?.message);
+  }
+  // Absence alert under the parent's bell and on their phone (separate from WhatsApp). Never blocks attendance.
+  try {
+    await onAttendanceMarkedPush({ schoolId: m.schoolId, studentId: String(m.student._id), attendanceId: attendance._id, status: m.status, ymd });
+  } catch (pushError) {
+    console.error("[Attendance push alert]", (pushError as Error)?.message);
   }
   return { result: "saved", attendance, ymd, notify: ymd === lagosDate(), whatsapp };
 }
