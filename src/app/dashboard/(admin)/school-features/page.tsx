@@ -118,16 +118,23 @@ export default function SchoolFeaturesPage() {
         ) : list.length === 0 ? (
           <p className="p-8 text-center text-sm text-slate-500">{schools.length ? "No schools match." : "No schools yet."}</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[64rem] table-fixed text-sm">
+          <div className="overflow-x-auto [--kc-school-col:9.5rem] sm:[--kc-school-col:13rem]">
+            {/* Fixed layout takes widths from the colgroup, so the school column keeps its room. */}
+            <table className="min-w-full table-fixed text-sm" style={{ width: `calc(var(--kc-school-col) + ${SCHOOL_FEATURES.length} * 4.25rem)` }}>
               <caption className="sr-only">Features per school</caption>
+              <colgroup>
+                <col className="w-[var(--kc-school-col)]" />
+                {SCHOOL_FEATURES.map((f) => (
+                  <col key={f.key} className="w-[4.25rem]" />
+                ))}
+              </colgroup>
               <thead>
                 <tr className="text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  <th scope="col" className="sticky left-0 z-10 bg-white px-3 py-3 align-bottom">
+                  <th scope="col" className="sticky left-0 z-10 bg-white px-3 py-3 align-bottom shadow-[1px_0_0_#e2e8f0]">
                     School
                   </th>
                   {SCHOOL_FEATURES.map((f) => (
-                    <th key={f.key} scope="col" className="w-[4.1rem] px-0.5 py-3 text-center align-bottom leading-tight" title={`${f.label}: ${f.description}`}>
+                    <th key={f.key} scope="col" className="px-0.5 py-3 text-center align-bottom leading-tight" title={`${f.label}: ${f.description}`}>
                       {f.short}
                     </th>
                   ))}
@@ -138,9 +145,11 @@ export default function SchoolFeaturesPage() {
                   const pending = Object.keys(staged[r._id] || {}).length;
                   return (
                     <tr key={r._id} className={pending ? "bg-kc-sky/30" : "hover:bg-slate-50/60"}>
-                      <th scope="row" className={`sticky left-0 z-10 w-44 px-3 py-2.5 text-left align-top font-normal ${pending ? "bg-[#eef5ff]" : "bg-white"}`}>
-                        <span className="block max-w-[10rem] truncate font-semibold text-kc-ink">{r.name}</span>
-                        <span className="flex max-w-[10rem] items-center gap-1.5 text-xs text-slate-500">
+                      <th scope="row" className={`sticky left-0 z-10 px-3 py-2.5 text-left align-top font-normal shadow-[1px_0_0_#e2e8f0] ${pending ? "bg-[#eef5ff]" : "bg-white"}`}>
+                        <span className="line-clamp-2 break-words font-semibold leading-snug text-kc-ink" title={r.name}>
+                          {r.name}
+                        </span>
+                        <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-slate-500">
                           <span className="truncate">{pausedCount(r) ? `${pausedCount(r)} paused` : "All on"}</span>
                           <span aria-hidden="true">·</span>
                           <select
