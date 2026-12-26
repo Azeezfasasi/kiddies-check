@@ -1,5 +1,4 @@
 import mongoose from "mongoose";
-import AcademicCalendar from "@/app/server/models/AcademicCalendar";
 import Attendance from "@/app/server/models/Attendance";
 import Exam from "@/app/server/models/Exam";
 import ExamAttempt from "@/app/server/models/ExamAttempt";
@@ -12,7 +11,9 @@ import WhatsAppSettings from "@/app/server/models/WhatsAppSettings";
 import { schoolFeatureLevels } from "@/app/server/lib/schoolFeatures";
 import { sendEmailViaBrevo } from "@/app/server/utils/brevoEmailService";
 import { consentState, wantsAlert, type WhatsAppAlertKey } from "@/utils/whatsapp";
-import { isHolidayOn, isWeekend, lagosDate, lagosTime } from "@/utils/whatsappDelivery";
+import { lagosDate, lagosTime } from "@/utils/whatsappDelivery";
+import { ABSENCE_WAIT_MS, absenceExpiresAt } from "@/utils/alertTiming";
+import { isSchoolDay, stillMarkedAbsent } from "@/app/server/lib/alerts/rules";
 import { TEMPLATES, cleanParam, joinNames, renderTemplate, shortDate, termLabel, type TemplateKey } from "@/utils/whatsappTemplates";
 import { enqueue, processQueue, registerFallback, registerPrecheck, type Precheck } from "./queue";
 
@@ -111,14 +112,8 @@ export async function finalise(msg: MessageDoc, students: string[], params: stri
 // Absence
 // ---------------------------------------------------------------------------------------------
 
-/** A school day: not a weekend, and not a holiday on the academic calendar. */
-export async function isSchoolDay(ymd: string) {
-  if (isWeekend(ymd)) return false;
-  const from = new Date(Date.parse(`${ymd}T00:00:00Z`) - 3 * 3_600_000);
-  const to = new Date(Date.parse(`${ymd}T00:00:00Z`) + 27 * 3_600_000);
-  const calendars = await AcademicCalendar.find({ "holidays.date": { $gte: from, $lte: to } }).select("holidays.date").lean<{ holidays?: { date?: Date }[] }[]>();
-  return !isHolidayOn(ymd, calendars.flatMap((c) => (c.holidays || []).map((h) => h.date)));
-}
+// School days and "still absent?" are shared with phone notifications (lib/alerts/rules.ts)
+export { isSchoolDay };
 
 /** The absence alert queued for a child on a day (it keeps the child's attendance record). */
 const absenceKey = (studentId: Id, ymd: string) => `absence:${String(studentId)}:${ymd}`;
@@ -141,7 +136,7 @@ export async function onAttendanceMarked(a: { schoolId: Id; studentId: Id; atten
   const p = await parentFor(a.studentId, "absence");
   if (!p) return { correctionAvailable: false };
 
-  const sendAt = new Date(Date.now() + 15 * 60_000);
+  const sendAt = new Date(Date.now() + ABSENCE_WAIT_MS);
   const group = `absence:${a.ymd}`;
   await queueOrReopen({
     kind: "absence",
@@ -152,7 +147,7 @@ export async function onAttendanceMarked(a: { schoolId: Id; studentId: Id; atten
     parent: p.parentId,
     students: [a.studentId],
     sendAt,
-    expiresAt: lagosTime(a.ymd, 20), // not after 8pm: a stale absence alert is dropped, not sent tomorrow
+    expiresAt: absenceExpiresAt(a.ymd), // not after 8pm: a stale absence alert is dropped, not sent tomorrow
     related: { kind: "attendance", id: String(a.attendanceId) },
     group,
   });
@@ -161,7 +156,7 @@ export async function onAttendanceMarked(a: { schoolId: Id; studentId: Id; atten
   return { correctionAvailable: false };
 }
 
-const stillAbsent = async (m: MessageDoc) => (await Attendance.findById(m.related?.id).select("status").lean<{ status?: string } | null>())?.status === "absent";
+const stillAbsent = (m: MessageDoc) => stillMarkedAbsent(m.related?.id);
 
 const absencePrecheck: Precheck = async (msg) => {
   const ymd = (msg.group || "").split(":")[1] || lagosDate();
