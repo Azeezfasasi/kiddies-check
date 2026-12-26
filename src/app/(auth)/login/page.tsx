@@ -5,6 +5,10 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { AlertCircle, ArrowRight, CheckCircle2, Eye, EyeOff, Loader2, Lock, Mail } from "lucide-react";
 import AuthShell, { authInputClass } from "@/components/auth/AuthShell";
+import { safeLink } from "@/utils/push";
+
+/** Where to go after signing in: the page a notification tap asked for (on this site only), else the dashboard. */
+const nextPage = () => (typeof window === "undefined" ? "/dashboard" : safeLink(new URLSearchParams(window.location.search).get("next")));
 
 
 export default function Login() {
@@ -16,7 +20,7 @@ export default function Login() {
   useEffect(() => {
     setMounted(true);
     if (!loading && user) {
-      router.push("/dashboard");
+      router.push(nextPage());
     }
   }, [user, loading, router]);
 
@@ -72,7 +76,7 @@ export default function Login() {
     try {
       const result = await login(formData.email.trim(), formData.password);
       if (result?.success) {
-        router.push("/dashboard");
+        router.push(nextPage());
         return;
       }
       const until = result?.lockUntil ? new Date(result.lockUntil).getTime() : NaN;

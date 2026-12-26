@@ -7,6 +7,7 @@ import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { ALL_ROLES } from '@/utils/roles';
 import type { Loose } from "@/types/loose";
 import WhatsAppPreferences from "@/components/whatsapp/WhatsAppPreferences";
+import PushSettings from "@/components/push/PushSettings";
 
 export default function ProfileManagement() {
   const { user, token, updateUserData } = useAuth();
@@ -672,6 +673,7 @@ export default function ProfileManagement() {
           </div>
         )}
         {activeTab === 'profile' && user?.role === 'parent' && <WhatsAppPreferences refreshKey={waRefresh} />}
+        {activeTab === 'profile' && <PushSettings />}
 
         {/* Password Tab */}
         {activeTab === 'password' && (
