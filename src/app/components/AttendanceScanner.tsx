@@ -5,7 +5,11 @@ import { Html5Qrcode } from "html5-qrcode";
 import { Camera, CameraOff, ScanLine, Loader } from "lucide-react";
 import toast from "react-hot-toast";
 
-export default function AttendanceScanner({ schoolId, userId, onScanSuccess }) {
+/**
+ * offlineLookup: finds the card's student in the class lists saved on this phone, used when
+ * there's no signal (or it's too weak to reach the server).
+ */
+export default function AttendanceScanner({ schoolId, userId, onScanSuccess, offlineLookup = null }) {
   const [isScanning, setIsScanning] = useState(false);
   const [cameras, setCameras] = useState([]);
   const [selectedCamera, setSelectedCamera] = useState("");
@@ -168,12 +172,29 @@ export default function AttendanceScanner({ schoolId, userId, onScanSuccess }) {
       try {
         await stopScanning();
 
-        const res = await fetch(
-          `/api/teacher/students/qr/${encodeURIComponent(qrCodeString)}?schoolId=${schoolId}`,
-          {
-            headers: { "x-user-id": userId },
-          }
-        );
+        const fromSavedList = () => {
+          const saved = offlineLookup?.(qrCodeString);
+          if (!saved) throw new Error("No signal, and this card isn't in the class lists saved on this phone");
+          onScanSuccess(saved);
+          toast.success(`Found: ${saved.firstName} ${saved.lastName} (no signal, saved list)`);
+        };
+        if (offlineLookup && typeof navigator !== "undefined" && !navigator.onLine) {
+          fromSavedList();
+          return;
+        }
+        let res;
+        try {
+          res = await fetch(
+            `/api/teacher/students/qr/${encodeURIComponent(qrCodeString)}?schoolId=${schoolId}`,
+            {
+              headers: { "x-user-id": userId },
+            }
+          );
+        } catch (networkError) {
+          if (!offlineLookup) throw networkError;
+          fromSavedList();
+          return;
+        }
 
         if (!res.ok) {
           const err = await res.json();
@@ -192,7 +213,7 @@ export default function AttendanceScanner({ schoolId, userId, onScanSuccess }) {
         }, 1500);
       }
     },
-    [schoolId, userId, onScanSuccess, stopScanning, startScanning]
+    [schoolId, userId, onScanSuccess, offlineLookup, stopScanning, startScanning]
   );
 
   const toggleScanning = useCallback(() => {

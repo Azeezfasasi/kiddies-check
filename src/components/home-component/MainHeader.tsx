@@ -1,4 +1,5 @@
 "use client"
+import { confirmSignOut } from "@/utils/attendanceSync"
 import React, { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import Link from 'next/link'
@@ -283,6 +284,7 @@ export default function MainHeader() {
                       <button
                         type="button"
                         onClick={() => {
+                          if (!confirmSignOut()) return
                           logout()
                           setUserMenuOpen(false)
                         }}
@@ -442,6 +444,7 @@ export default function MainHeader() {
                   <button
                     type="button"
                     onClick={() => {
+                      if (!confirmSignOut()) return
                       logout()
                       setMobileOpen(false)
                     }}

@@ -112,17 +112,24 @@ const isDevelopment = process.env.NODE_ENV !== 'production';
 
 export default isDevelopment ? nextConfig : withPWA({
   dest: 'public',
-  register: '/register-sw.js',
+  // Registered by src/components/PWARegister.ts
+  register: false,
   skipWaiting: true,
   sw: 'sw.js',
+  // next-pwa 5 lists this App Router file for caching, but it isn't served: the 404 stopped the
+  // service worker from installing at all
+  buildExcludes: [/app-build-manifest\.json$/],
   fallbacks: {
     document: '/offline.html',
   },
-  reloadOnOnline: true,
+  // Don't reload pages when the signal returns (attendance marked offline sends by itself)
+  reloadOnOnline: false,
   disable: false,
   runtimeCaching: [
     {
-      urlPattern: /^https?.*/,
+      // Pages and files, so the app opens with no signal. Not /api/: personal data stays off the
+      // phone's cache (the attendance page keeps its own trimmed copy for offline marking)
+      urlPattern: /^https?:\/\/[^/]+\/(?!api\/).*/,
       handler: 'NetworkFirst',
       options: {
         cacheName: 'offlineCache',

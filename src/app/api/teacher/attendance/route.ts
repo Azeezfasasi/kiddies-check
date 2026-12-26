@@ -6,12 +6,10 @@ import Attendance from "@/app/server/models/Attendance";
 import Student from "@/app/server/models/Student";
 import Class from "@/app/server/models/Class";
 import User from "@/app/server/models/User";
-import School from "@/app/server/models/School";
 import ActivityLog from "@/app/server/models/ActivityLog";
 import { connectDB } from "@/utils/db";
 import { isAcademicAdmin } from "@/utils/roles";
-import SchoolMember from "@/app/server/models/SchoolMember";
-import { onAttendanceMarked } from "@/app/server/lib/whatsapp/alerts";
+import { ATTENDANCE_STATUSES, attendanceDay, canMarkAttendance, cleanMarkedAt, emailParent, saveMark } from "@/app/server/lib/attendanceMarking";
 
 // Staff roles that take attendance at their own school
 const ATTENDANCE_ROLES = ["school-leader", "learning-specialist", "teacher"];
@@ -52,10 +50,13 @@ async function withPeople<R extends { student?: unknown; markedBy?: unknown }>(r
 async function postHandler(req: NextRequest) {
   try {
     const userId = await verifiedUserId(req);
-    const { schoolId, studentId, date, status, markedVia, note } = await req.json();
+    const { schoolId, studentId, date, status, markedVia, note, markedAt } = await req.json();
 
     if (!userId || !schoolId || !studentId || !status) {
       return Response.json({ error: "Missing required fields" }, { status: 400 });
+    }
+    if (!(ATTENDANCE_STATUSES as readonly string[]).includes(status)) {
+      return Response.json({ error: "Status must be present, absent or late" }, { status: 400 });
     }
 
     const user = await User.findById(userId);
@@ -67,18 +68,8 @@ async function postHandler(req: NextRequest) {
     // their own school (User.schoolId or an active membership). Parents and view-only
     // roles can't mark attendance.
     await connectDB();
-
-    if (!isAcademicAdmin(user.role)) {
-      if (!ATTENDANCE_ROLES.includes(user.role)) {
-        return Response.json({ error: "You don't have permission to mark attendance" }, { status: 403 });
-      }
-      const inSchool =
-        (user.schoolId && user.schoolId.toString() === schoolId) ||
-        (user.role !== "learning-specialist" && user.managedSchools?.some((sid) => sid.toString() === schoolId)) ||
-        !!(await SchoolMember.exists({ user: user._id, school: schoolId, status: "active" }));
-      if (!inSchool) {
-        return Response.json({ error: "Access denied" }, { status: 403 });
-      }
+    if (!(await canMarkAttendance(user, String(schoolId)))) {
+      return Response.json({ error: isAcademicAdmin(user.role) || ATTENDANCE_ROLES.includes(user.role) ? "Access denied" : "You don't have permission to mark attendance" }, { status: 403 });
     }
 
     const locked = await featureGateFor(req, user, schoolId, "student-attendance");
@@ -89,81 +80,42 @@ async function postHandler(req: NextRequest) {
       return Response.json({ error: "Student not found" }, { status: 404 });
     }
 
-    const attendanceDate = date ? new Date(date) : new Date();
-    attendanceDate.setHours(0, 0, 0, 0);
+    const when = cleanMarkedAt(markedAt) || new Date();
+    const input = { schoolId: String(schoolId), student, date, status, markedVia: markedVia === "qr-scan" ? "qr-scan" : "manual", note, markedAt: when, userId } as const;
+    const outcome = await saveMark(input);
 
-    const attendance = await Attendance.findOneAndUpdate(
-      { student: studentId, school: schoolId, date: attendanceDate },
-      {
-        status,
-        markedBy: userId,
-        markedVia: markedVia || "manual",
-        note: note || "",
-      },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
+    // The parent's email: today's attendance only, and only when the mark changed
+    if (outcome.notify) await emailParent(input);
 
-    // WhatsApp absence alert (or the chance to correct one that already went). Never blocks attendance.
-    let whatsapp = { correctionAvailable: false };
-    try {
-      const ymd = typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date)
-        ? date
-        : `${attendanceDate.getFullYear()}-${String(attendanceDate.getMonth() + 1).padStart(2, "0")}-${String(attendanceDate.getDate()).padStart(2, "0")}`;
-      whatsapp = await onAttendanceMarked({ schoolId, studentId, attendanceId: attendance._id, status, ymd });
-    } catch (waError) {
-      console.error("[Attendance WhatsApp]", (waError as Error)?.message);
-    }
-
-    // Send notification email to parent if assigned
-    if (student.parent && student.parent.email) {
+    // Log activity
+    if (outcome.result === "saved") {
       try {
-        const school = await School.findById(schoolId);
-        const schoolName = school?.name || "School";
-        // Loaded only when an email goes out, so reading attendance doesn't load the email service
-        const { sendAttendanceNotificationToParent } = await import("@/app/server/utils/emailService");
-        await sendAttendanceNotificationToParent(
-          student.parent.email,
-          student.parent.firstName || "Parent",
-          `${student.firstName} ${student.lastName}`,
-          student.picture || null,
-          status,
-          schoolName,
-          new Date() // Current time of marking
-        );
-        console.log(`[Attendance Email] Sent to parent: ${student.parent.email}`);
-      } catch (emailError) {
-        console.error(`[Attendance Email Error] Failed to send email to parent:`, emailError);
-        // Don't fail the attendance marking if email fails
+        await ActivityLog.create({
+          user: userId,
+          email: user.email,
+          firstName: user.firstName,
+          lastName: user.lastName,
+          userRole: user.role,
+          school: schoolId,
+          schoolName: user.schoolName,
+          action: 'mark-attendance',
+          entityType: 'attendance',
+          entityId: String(outcome.attendance?._id),
+          entityName: `${student.firstName} ${student.lastName}`,
+          description: `Marked attendance for ${student.firstName} ${student.lastName} as ${status}`,
+          changes: {
+            before: null,
+            after: { status, date: attendanceDay(date), markedVia }
+          },
+          status: 'success',
+        });
+      } catch (logError) {
+        console.warn('[Activity Log Error]', logError);
       }
     }
 
-    // Log activity
-    try {
-      await ActivityLog.create({
-        user: userId,
-        email: user.email,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        userRole: user.role,
-        school: schoolId,
-        schoolName: user.schoolName,
-        action: 'mark-attendance',
-        entityType: 'attendance',
-        entityId: attendance._id.toString(),
-        entityName: `${student.firstName} ${student.lastName}`,
-        description: `Marked attendance for ${student.firstName} ${student.lastName} as ${status}`,
-        changes: {
-          before: null,
-          after: { status, date: attendanceDate, markedVia }
-        },
-        status: 'success',
-      });
-    } catch (logError) {
-      console.warn('[Activity Log Error]', logError);
-    }
-
     return Response.json(
-      { message: "Attendance marked successfully", attendance, whatsapp },
+      { message: outcome.result === "kept-newer" ? "A newer mark was already saved" : "Attendance marked successfully", attendance: outcome.attendance, result: outcome.result, whatsapp: outcome.whatsapp },
       { status: 200 }
     );
   } catch (error) {
