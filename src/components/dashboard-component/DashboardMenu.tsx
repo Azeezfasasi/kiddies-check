@@ -7,7 +7,7 @@ import {
   LayoutDashboard, NotepadText, Contact, Users, Mails, Images, FileStack, School, GraduationCap,
   UserRoundCog, House, Info, CalendarDays, Trash2, BookOpenText, Wallet, MessageSquare, Baby,
   UserPlus, MonitorCheck, ScrollText, ChevronDown, X, Presentation, CalendarCheck2, ArrowRightLeft, CopyPlus,
-  UserCheck, Lock, Eye, ToggleRight, Trophy, ListChecks, MessageCircle, Download,
+  UserCheck, Lock, Eye, ToggleRight, Trophy, ListChecks, MessageCircle, Download, BellRing,
 } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useSchoolFeatures } from '@/context/SchoolFeaturesContext'
@@ -130,6 +130,7 @@ const SECTIONS: MenuSection[] = [
       { href: '/dashboard/school-features', label: 'School Features', icon: ToggleRight, roles: ['admin'] },
       { href: '/dashboard/school-setup-progress', label: 'School Setup Progress', icon: ListChecks, roles: ['admin', ...PLATFORM_ROLES.filter((r) => hasAllSchoolAccess(r))] },
       { href: '/dashboard/whatsapp-admin', label: 'WhatsApp Admin', icon: MessageCircle, roles: ['admin'] },
+      { href: '/dashboard/push-admin', label: 'Push Notifications', icon: BellRing, roles: ['admin'] },
       { href: '/dashboard/stars-rules', label: 'Stars of the Week Rules', icon: Trophy, roles: ['admin', ...PLATFORM_ROLES.filter((r) => r !== 'viewer')] },
       { href: '/dashboard/copy-school-setup', label: 'Copy School Set-up', icon: CopyPlus, roles: ['admin'] },
       { href: '/dashboard/academic-calendar', label: 'Academic Calendar', icon: CalendarDays, roles: withFeature(['admin'], 'calendar') },

@@ -3,7 +3,7 @@ import PushState from "@/app/server/models/PushState";
 import PushSubscription from "@/app/server/models/PushSubscription";
 import User from "@/app/server/models/User";
 import UserNotification from "@/app/server/models/UserNotification";
-import { buildPayload, type PushKind, type PushPayload } from "@/utils/push";
+import { appBadgeCount, buildPayload, type PushKind, type PushPayload } from "@/utils/push";
 import { pushConfig, type PushConfig } from "./config";
 import { createMockProvider, createWebPushProvider, type PushProvider } from "./provider";
 
@@ -65,7 +65,17 @@ export async function deliver(msg: MessageDoc, cfg: PushConfig, provider: PushPr
 
   const attempts = (msg.attempts || 0) + 1;
   const ttlSeconds = msg.expiresAt ? Math.max(60, Math.floor((msg.expiresAt.getTime() - now.getTime()) / 1000)) : 24 * 3600;
-  const payload = buildPayload({ title: msg.payload?.title || "", body: msg.payload?.body || "", url: msg.payload?.url || "/dashboard", kind: msg.kind as PushKind, tag: msg.payload?.tag || msg.kind, id: String(msg.notification || msg._id) });
+  // The app icon shows the person's unread bell entries (where the phone supports it)
+  const unread = await UserNotification.countDocuments({ user: msg.user, readAt: null });
+  const payload = buildPayload({
+    title: msg.payload?.title || "",
+    body: msg.payload?.body || "",
+    url: msg.payload?.url || "/dashboard",
+    kind: msg.kind as PushKind,
+    tag: msg.payload?.tag || msg.kind,
+    id: String(msg.notification || msg._id),
+    badge: appBadgeCount(unread),
+  });
   const result = await provider({ endpoint: sub.endpoint, keys: sub.keys }, payload, { ttlSeconds, urgency: msg.kind === "absence" ? "high" : "normal" });
   const at = new Date();
 
