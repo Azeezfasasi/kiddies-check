@@ -103,6 +103,21 @@ export function feedbackReplyText(count: number, firstName: string) {
 /** Where a teacher reads a pupil's feedback. */
 export const feedbackLink = (studentId: unknown) => `/dashboard/all-students?student=${String(studentId)}&view=feedback`;
 
+/**
+ * A pupil's health record changed. Never what changed (that would put medical details on the lock
+ * screen), only that it did. Several unread changes to the same pupil combine.
+ */
+export function healthUpdateText(count: number, firstName: string, byParent = false) {
+  const who = firstNameOnly(firstName) || "A pupil";
+  if (count > 1) return { title: "Health record updated", body: `${who}'s health record has changed (${count} updates). Tap to see it.` };
+  return byParent
+    ? { title: "Health record updated", body: `${who}'s parent updated their health record. Tap to see it.` }
+    : { title: "Health record updated", body: `${who}'s health record has changed. Tap to see it.` };
+}
+
+/** Opens the pupil's record on the Health Records page. */
+export const healthLink = (studentId: unknown) => `/dashboard/health-records?pupil=${String(studentId)}`;
+
 export const signInReminderText = (school: string) => ({
   title: "Sign-in reminder",
   body: `You haven't signed in at ${schoolOr(school)} yet today. Tap to sign in.`,

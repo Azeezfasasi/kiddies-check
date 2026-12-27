@@ -45,7 +45,9 @@ export async function GET(req: NextRequest) {
         .populate("class", "name")
         .lean<StudentRow[]>();
       const levels = await featureLevelsForSchools([...new Set(mine.map((s) => String(s.school)))]);
-      students = mine.filter((s) => allowedAt(user, "health-records", levels.get(String(s.school))?.["health-records"] ?? "on", "read"));
+      const levelAt = (s: StudentRow) => levels.get(String(s.school))?.["health-records"] ?? "on";
+      students = mine.filter((s) => allowedAt(user, "health-records", levelAt(s), "read"));
+      canEdit = students.some((s) => allowedAt(user, "health-records", levelAt(s), "write"));
     } else {
       const schoolId = new URL(req.url).searchParams.get("schoolId");
       const access = await healthAccess(user, schoolId, "read");

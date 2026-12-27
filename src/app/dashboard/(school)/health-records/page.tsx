@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Building2, HeartPulse, Info, Lock, PhoneOff, Phone, Users } from "lucide-react";
+import { AlertTriangle, Building2, FileDown, HeartPulse, Info, Loader2, Lock, PhoneOff, Phone, Users } from "lucide-react";
+import toast from "react-hot-toast";
 import { EmptyState, LoadingBlock, PageHeader, SearchInput, StatTile, btn, inputClass } from "@/components/dashboard-ui";
 import { api } from "@/components/payroll/PayrollUi";
 import HealthRecordModal from "@/components/health/HealthRecordModal";
 import { telHref, type HealthLevel } from "@/utils/health";
+import { downloadHealthSheetPdf, type SheetPupil } from "@/utils/healthSheet";
 
 type Pupil = {
   id: string;
@@ -54,10 +56,14 @@ export default function HealthRecordsPage() {
   const [show, setShow] = useState<Show>("all");
   const [limit, setLimit] = useState(PAGE);
   const [open, setOpen] = useState<string | null>(null);
+  const [printing, setPrinting] = useState(false);
 
   useEffect(() => {
     setSchoolId(localStorage.getItem("activeSchoolId") || localStorage.getItem("schoolId"));
     setRole(localStorage.getItem("userRole") || "");
+    // Opened from a "health record updated" alert: go straight to that pupil
+    const pupil = new URLSearchParams(window.location.search).get("pupil");
+    if (pupil && /^[a-f\d]{24}$/i.test(pupil)) setOpen(pupil);
   }, []);
 
   const load = useCallback(async () => {
@@ -90,15 +96,49 @@ export default function HealthRecordsPage() {
 
   const parent = data.who === "parent";
   const c = data.counts;
+  // The sheet is for one class: the one chosen, or the only one
+  const sheetClass = classId ? data.classes.find((k) => k.id === classId) : data.classes.length === 1 ? data.classes[0] : null;
+  const printSheet = async () => {
+    if (!sheetClass || !schoolId) return;
+    setPrinting(true);
+    try {
+      const d = (await api(`/api/health/sheet?schoolId=${encodeURIComponent(schoolId)}&classId=${sheetClass.id}`, "GET")) as { school: string; className: string; pupils: SheetPupil[] };
+      await downloadHealthSheetPdf({ school: d.school, className: d.className, printedAt: new Date(), pupils: d.pupils });
+    } catch (e) {
+      toast.error((e as Error).message || "Couldn't make the health sheet");
+    } finally {
+      setPrinting(false);
+    }
+  };
   const subtitle = parent
-    ? "Your children's allergies, medical conditions and emergency contacts, as the school has them. Please tell the school about any changes."
+    ? data.canEdit
+      ? "Your children's allergies, medical conditions and emergency contacts. Keep them up to date: the school is told when you change something."
+      : "Your children's allergies, medical conditions and emergency contacts, as the school has them. Please tell the school about any changes."
     : data.who === "teacher"
       ? "Pupils in the classes you lead and the subjects you teach. Open a pupil to see the full record."
       : "Allergies, medical conditions and emergency contacts for every pupil. Open a pupil to see or change the record.";
 
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Pupil care" title="Health records" subtitle={subtitle} />
+      <PageHeader
+        eyebrow="Pupil care"
+        title="Health records"
+        subtitle={subtitle}
+        actions={
+          !parent && c.total > 0 ? (
+            <button
+              type="button"
+              className={btn.secondary}
+              onClick={printSheet}
+              disabled={!sheetClass || printing}
+              title={sheetClass ? `Print the health sheet for ${sheetClass.name}` : "Choose a class first"}
+            >
+              {printing ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <FileDown className="h-4 w-4" aria-hidden="true" />}
+              {sheetClass ? `Health sheet: ${sheetClass.name}` : "Health sheet (choose a class)"}
+            </button>
+          ) : undefined
+        }
+      />
 
       {data.hint && (
         <p className="flex gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
