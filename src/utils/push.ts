@@ -23,6 +23,8 @@ export const PUSH_ALERTS = [
   { key: "stars", label: "Stars of the week", help: "When the teacher and student of the week are announced", roles: ["teacher", "learning-specialist", "school-leader"] },
   // Everyone paid through payroll
   { key: "payslips", label: "Payslips", help: "When your payslip is ready", roles: ["teacher", "learning-specialist", "school-leader", "bursar", "staff"] },
+  // Parents and the staff who can see a pupil's health record
+  { key: "health-updates", label: "Health record changes", help: "When a child's health record changes", roles: ["parent", "teacher", "learning-specialist", "school-leader"] },
   // Admins
   { key: "registrations", label: "New registrations", help: "When someone signs up and needs approval", roles: ["admin"] },
   { key: "demo-requests", label: "Demo requests", help: "When a school asks for a demo", roles: ["admin"] },

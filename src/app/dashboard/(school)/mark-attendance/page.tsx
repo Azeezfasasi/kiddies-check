@@ -12,6 +12,8 @@ import { btn, ConfirmDialog, EmptyState, inputClass, LoadingBlock, PageHeader, S
 import { cachedFetch } from "@/utils/clientCache";
 import { addMark, clearRejected, findByQr, loadOffline, newMarkId, pruneOffline, saveOffline, savedStudents, slimStudent, waitingStatuses } from "@/utils/attendanceOutbox";
 import { flushAttendance, SENT_EVENT, useAttendanceSync, type MarkResult } from "@/utils/attendanceSync";
+import { HealthBadge, useHealthFlags } from "@/components/health/HealthBadge";
+import HealthRecordModal from "@/components/health/HealthRecordModal";
 
 type Status = "present" | "late" | "absent";
 
@@ -93,6 +95,8 @@ export default function MarkAttendancePage() {
   const [bulkConfirm, setBulkConfirm] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
   const recordsRequest = useRef(0);
+  const [healthOpen, setHealthOpen] = useState<string | null>(null);
+  const health = useHealthFlags({ schoolId: activeSchoolId, classId: selectedClass, enabled: !!selectedClass });
 
   useEffect(() => {
     if (!localStorage.getItem("token")) {
@@ -570,7 +574,10 @@ export default function MarkAttendancePage() {
                             {initials(s)}
                           </span>
                           <span className="min-w-0">
-                            <span className="block truncate font-medium text-kc-ink">{fullName(s)}</span>
+                            <span className="flex min-w-0 items-center gap-1.5">
+                              <span className="truncate font-medium text-kc-ink">{fullName(s)}</span>
+                              <HealthBadge flag={health.flags[s._id]} onClick={() => setHealthOpen(s._id)} />
+                            </span>
                             <span className="block text-xs text-slate-500">
                               {s.enrollmentNo || "No enrolment number"}
                               {queued && (
@@ -688,6 +695,8 @@ export default function MarkAttendancePage() {
           </div>
         </div>
       )}
+
+      {healthOpen && <HealthRecordModal studentId={healthOpen} onClose={() => setHealthOpen(null)} onSaved={health.reload} />}
 
       {bulkConfirm && (
         <ConfirmDialog

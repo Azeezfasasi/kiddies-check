@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { ChevronDown, Users, Loader, AlertCircle } from "lucide-react";
 import toast from "react-hot-toast";
+import { HealthBadge, useHealthFlags } from "@/components/health/HealthBadge";
 
 export default function ClassStudentsList({ classId, schoolId, userId, onStudentClick }) {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -10,6 +11,7 @@ export default function ClassStudentsList({ classId, schoolId, userId, onStudent
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [loaded, setLoaded] = useState(false);
+  const health = useHealthFlags({ schoolId, classId, enabled: isExpanded });
 
   const fetchStudents = async () => {
     if (loaded) return; // Already loaded
@@ -31,7 +33,8 @@ export default function ClassStudentsList({ classId, schoolId, userId, onStudent
       }
 
       const data = await response.json();
-      setStudents(data.students || []);
+      // The API returns { data: [...] } (older versions sent { students })
+      setStudents(data.data || data.students || []);
       setLoaded(true);
     } catch (err) {
       console.error("Error fetching students:", err);
@@ -95,8 +98,9 @@ export default function ClassStudentsList({ classId, schoolId, userId, onStudent
                 >
                   <div className="flex justify-between items-center">
                     <div className="flex-1">
-                      <p className="text-sm font-medium text-slate-700 group-hover:text-kc-navy">
-                        {student.firstName} {student.lastName}
+                      <p className="flex items-center gap-1.5 text-sm font-medium text-slate-700 group-hover:text-kc-navy">
+                        <span>{student.firstName} {student.lastName}</span>
+                        <HealthBadge flag={health.flags[student._id]} compact />
                       </p>
                       <p className="text-xs text-gray-500">
                         {student.enrollmentNo || "No ID"}
