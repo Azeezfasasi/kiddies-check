@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, type ComponentType, type ReactNode } from "react";
 import { Plus, Trash2, Wallet, X } from "lucide-react";
 import { btn, inputClass } from "@/components/dashboard-ui";
 import { ALLOWANCE_KINDS, ALLOWANCE_LABEL, naira, type AllowanceKind, type PayLine, type Payslip } from "@/utils/payroll";
@@ -51,7 +51,7 @@ export function PayslipPreview({ p, title = "This month's estimate" }: { p: Pays
 }
 
 
-export function Modal({ title, subtitle, onClose, children, footer, wide = false }: { title: string; subtitle?: string; onClose: () => void; children: ReactNode; footer: ReactNode; wide?: boolean }) {
+export function Modal({ title, subtitle, onClose, children, footer, wide = false, icon: Icon = Wallet }: { title: string; subtitle?: string; onClose: () => void; children: ReactNode; footer: ReactNode; wide?: boolean; icon?: ComponentType<{ className?: string }> }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -63,7 +63,7 @@ export function Modal({ title, subtitle, onClose, children, footer, wide = false
       <div className={`kc-anim-drop relative flex max-h-[92vh] w-full ${wide ? "max-w-3xl" : "max-w-xl"} flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl`}>
         <div className="flex items-start gap-3 border-b border-slate-100 bg-gradient-to-br from-kc-sky/70 via-white to-kc-cream/60 px-5 py-4">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-kc-navy text-white">
-            <Wallet className="h-5 w-5" aria-hidden="true" />
+            <Icon className="h-5 w-5" aria-hidden="true" />
           </span>
           <div className="min-w-0 flex-1">
             <h2 id="pr-modal-title" className="font-display text-lg font-semibold text-kc-ink">{title}</h2>

@@ -19,6 +19,7 @@ import "./StaffPay";
 import "./PayRun";
 import "./PayRunItem";
 import "./StaffLoan";
+import "./HealthRecord";
 import "./SchoolFeatureSettings";
 import "./QuestionBankItem";
 import "./QuestionBankMeta";

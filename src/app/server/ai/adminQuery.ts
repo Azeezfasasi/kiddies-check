@@ -6,8 +6,9 @@
  *  - collections come from a fixed allow-list (no dynamic model names);
  *  - only plain comparison/logic operators are accepted ($where, $expr,
  *    $function, $accumulator, $lookup etc. are rejected);
- *  - secrets (passwords, tokens, OTPs, access codes) are removed from every
- *    result, at any depth;
+ *  - secrets (passwords, tokens, OTPs, access codes) and pupils' medical notes
+ *    are removed from every result, at any depth (health information is never
+ *    sent to the AI provider);
  *  - results are capped at 50 documents.
  */
 import type { Model } from "mongoose";
@@ -53,7 +54,7 @@ const COLLECTIONS: Record<string, Model<any>> = {
 const ALLOWED_OPERATORS = new Set([
   "$eq", "$ne", "$gt", "$gte", "$lt", "$lte", "$in", "$nin", "$exists", "$regex", "$options", "$and", "$or", "$nor", "$not", "$size", "$elemMatch",
 ]);
-const SECRET_KEY = /password|token|otp|secret|accesscode|apikey/i;
+const SECRET_KEY = /password|token|otp|secret|accesscode|apikey|medicalinfo/i;
 
 function validateFilter(value: unknown, depth = 0): string | null {
   if (depth > 6) return "Filter is nested too deeply.";
