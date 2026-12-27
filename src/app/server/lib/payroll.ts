@@ -170,6 +170,7 @@ export type StaffPayDoc = {
   pensionPin?: string;
   pfa?: string;
   taxId?: string;
+  nhfNumber?: string;
   startDate?: Date | null;
   note?: string;
   updatedAt?: Date;
@@ -191,6 +192,7 @@ export function payShape(doc: StaffPayDoc) {
     pensionPin: doc.pensionPin || "",
     pfa: doc.pfa || "",
     taxId: doc.taxId || "",
+    nhfNumber: doc.nhfNumber || "",
     startDate: doc.startDate ? new Date(doc.startDate).toISOString().slice(0, 10) : "",
     note: doc.note || "",
     updatedAt: doc.updatedAt || null,

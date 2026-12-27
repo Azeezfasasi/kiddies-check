@@ -1,4 +1,4 @@
-import { money, periodLabel, type BankRow, type Payslip } from "./payroll";
+import { money, periodLabel, REMIT_LABEL, REMIT_TO, type BankRow, type Payslip, type RemitKind, type RemitRow } from "./payroll";
 
 /**
  * Payroll files, built in the browser (and in tests):
@@ -233,6 +233,117 @@ export async function payrollWorkbook(run: PayrollFileRun, items: PayrollFileIte
     header(l);
     for (const i of left) l.addRow([i.name, ROLE_NAME[i.role] || i.role, i.note]);
   }
+  return wb.xlsx.writeBuffer();
+}
+
+// ---- Remittance schedules -------------------------------------------------------------------
+
+export const remitFileName = (kind: RemitKind, school: string, period: string) => `${REMIT_LABEL[kind]}-schedule-${safeName(school)}-${period}.xlsx`;
+export const yearFileName = (school: string, year: number) => `Yearly-PAYE-pension-${safeName(school)}-${year}.xlsx`;
+const MISSING = "MISSING";
+const idOr = (v: string) => v || MISSING;
+/** A tab name Excel accepts: 31 characters, none of : \ / ? * [ ] */
+export const tabName = (s: string, used: Set<string>) => {
+  const base = (s.replace(/[:\\/?*[\]]/g, " ").trim() || "Unknown PFA").slice(0, 28);
+  let name = base;
+  for (let n = 2; used.has(name.toLowerCase()); n++) name = `${base.slice(0, 25)} (${n})`;
+  used.add(name.toLowerCase());
+  return name;
+};
+
+function scheduleSheet(wb: Workbook, title: string, cols: [string, number, boolean?][], rows: (string | number)[][]) {
+  const ws = wb.addWorksheet(title);
+  ws.columns = cols.map(([, width]) => ({ width }));
+  ws.addRow(cols.map(([h]) => h));
+  header(ws);
+  rows.forEach((r, i) => {
+    const row = ws.addRow([i + 1, ...r]);
+    row.eachCell((cell) => {
+      if (cell.value === MISSING) cell.font = { bold: true, color: { argb: "FFB91C1C" } };
+    });
+  });
+  const totals = cols.map(([, , isMoney], c) => (c === 1 ? "Total" : isMoney ? money(rows.reduce((t, r) => t + Number(r[c - 1] || 0), 0)) : ""));
+  ws.addRow(totals).font = { bold: true };
+  cols.forEach(([, , isMoney], c) => {
+    if (isMoney) ws.getColumn(c + 1).numFmt = MONEY;
+    else if (c > 0) ws.getColumn(c + 1).numFmt = "@";
+  });
+  return ws;
+}
+
+/** Only people with something to pay over for that kind. */
+export const remitRowsFor = (kind: RemitKind, rows: RemitRow[]) =>
+  rows.filter((r) => (kind === "paye" ? r.paye > 0 : kind === "pension" ? r.pension + r.employerPension > 0 : r.nhf > 0));
+
+/** A month's PAYE, pension or NHF schedule. Pension has a tab per PFA, each paid separately. */
+export async function remitWorkbook(kind: RemitKind, rows: RemitRow[], run: { period: string; payDate: string }, info: Info) {
+  const wb = await workbook();
+  const list = remitRowsFor(kind, rows);
+  const month = periodLabel(run.period);
+  let total = 0;
+  if (kind === "paye") {
+    scheduleSheet(wb, "PAYE", [["S/N", 6], ["Staff", 30], ["Tax ID (TIN)", 18], ["Gross pay", 15, true], ["PAYE", 14, true]], list.map((r) => [r.name, idOr(r.taxId), r.gross, r.paye]));
+    total = list.reduce((t, r) => t + r.paye, 0);
+  } else if (kind === "nhf") {
+    scheduleSheet(wb, "NHF", [["S/N", 6], ["Staff", 30], ["NHF number", 18], ["Basic pay", 15, true], ["NHF (2.5%)", 14, true]], list.map((r) => [r.name, idOr(r.nhfNumber), r.basic, r.nhf]));
+    total = list.reduce((t, r) => t + r.nhf, 0);
+  } else {
+    const cols: [string, number, boolean?][] = [["S/N", 6], ["Staff", 30], ["RSA PIN", 20], ["PFA", 26], ["Staff share", 14, true], ["School share", 14, true], ["Total", 14, true]];
+    const line = (r: RemitRow) => [r.name, idOr(r.pensionPin), idOr(r.pfa), r.pension, r.employerPension, money(r.pension + r.employerPension)];
+    const byPfa = new Map<string, RemitRow[]>();
+    for (const r of list) byPfa.set(r.pfa || "", [...(byPfa.get(r.pfa || "") || []), r]);
+    const sum = wb.addWorksheet("By PFA");
+    sum.columns = [{ width: 32 }, { width: 10 }, { width: 16 }];
+    sum.addRow(["PFA", "Staff", "Amount"]);
+    header(sum);
+    const pfas = [...byPfa.keys()].sort((a, b) => (a ? (b ? a.localeCompare(b) : -1) : 1));
+    for (const p of pfas) sum.addRow([p || "No PFA recorded", byPfa.get(p)!.length, money(byPfa.get(p)!.reduce((t, r) => t + r.pension + r.employerPension, 0))]);
+    sum.getColumn(3).numFmt = MONEY;
+    scheduleSheet(wb, "All staff", cols, list.map(line));
+    const used = new Set(["by pfa", "all staff", "about this file"]);
+    for (const p of pfas) scheduleSheet(wb, tabName(p || "No PFA", used), cols, byPfa.get(p)!.map(line));
+    total = list.reduce((t, r) => t + r.pension + r.employerPension, 0);
+  }
+  const missing = list.filter((r) => (kind === "paye" ? !r.taxId : kind === "nhf" ? !r.nhfNumber : !r.pensionPin || !r.pfa)).length;
+  aboutSheet(wb, `${REMIT_LABEL[kind]} schedule: ${month}`, [
+    ["School", info.schoolName],
+    ["Month", month],
+    ["Pay day", run.payDate],
+    ["Pay to", REMIT_TO[kind]],
+    ["Staff", String(list.length)],
+    ["Total", `NGN ${money(total).toLocaleString("en-NG", { minimumFractionDigits: 2 })}`],
+    ["Downloaded by", info.downloadedBy],
+    ["Downloaded on", info.downloadedOn],
+    ["", ""],
+    ...(missing ? ([["Missing IDs", `${missing} staff have no ${kind === "paye" ? "tax ID" : kind === "nhf" ? "NHF number" : "RSA PIN or PFA"} (marked MISSING). Add it under Staff pay.`]] as [string, string][]) : []),
+    ["Please note", "Contains staff tax and pension IDs. Share it only with the office you're paying."],
+    ["", "IDs are as they are in each person's pay details today."],
+  ]);
+  return wb.xlsx.writeBuffer();
+}
+
+type YearRow = RemitRow & { months: string[] };
+
+/** A year's totals per person: for the annual PAYE return. */
+export async function yearWorkbook(year: number, rows: YearRow[], periods: string[], info: Info) {
+  const wb = await workbook();
+  scheduleSheet(
+    wb,
+    `${year} totals`,
+    [["S/N", 6], ["Staff", 30], ["Tax ID (TIN)", 18], ["RSA PIN", 20], ["PFA", 24], ["NHF number", 16], ["Months paid", 11], ["Gross pay", 15, true], ["PAYE", 14, true], ["Pension (staff)", 14, true], ["Pension (school)", 14, true], ["NHF", 12, true]],
+    rows.map((r) => [r.name, idOr(r.taxId), r.pensionPin, r.pfa, r.nhfNumber, String(r.months.length), r.gross, r.paye, r.pension, r.employerPension, r.nhf])
+  );
+  aboutSheet(wb, `${year} PAYE and pension summary`, [
+    ["School", info.schoolName],
+    ["Year", String(year)],
+    ["Months included", periods.map(periodLabel).join(", ")],
+    ["Staff", String(rows.length)],
+    ["Downloaded by", info.downloadedBy],
+    ["Downloaded on", info.downloadedOn],
+    ["", ""],
+    ["Please note", "Approved payroll only. Use it for the employer's annual PAYE return to the State Internal Revenue Service (usually due by 31 January)."],
+    ["", "Contains staff tax and pension IDs. Share it only with the office you're filing with."],
+  ]);
   return wb.xlsx.writeBuffer();
 }
 

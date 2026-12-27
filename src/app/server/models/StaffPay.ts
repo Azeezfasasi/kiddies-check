@@ -42,6 +42,7 @@ const staffPaySchema = new mongoose.Schema(
     pensionPin: { type: String, trim: true, maxlength: 30, default: "" },
     pfa: { type: String, trim: true, maxlength: 60, default: "" },
     taxId: { type: String, trim: true, maxlength: 30, default: "" },
+    nhfNumber: { type: String, trim: true, maxlength: 30, default: "" },
     startDate: { type: Date, default: null },
     note: { type: String, trim: true, maxlength: 300, default: "" },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
