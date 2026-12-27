@@ -12,7 +12,7 @@ import { emptyHealthRecord, type HealthRecordFields } from "@/utils/health";
  *   - KiddiesCheck admins, at any school they switch to: every pupil, can edit
  *   - school leaders and learning specialists of the school: every pupil, can edit
  *   - teachers: pupils in the classes they lead (class teacher) or teach a subject in, can edit
- *   - parents: their own children, view only
+ *   - parents: their own children, can edit (they often know first when something changes)
  * Nobody else, including KiddiesCheck support roles: health information is sensitive.
  *
  * Teachers who aren't assigned to any class or subject see nobody (the page tells them to ask
@@ -73,16 +73,13 @@ export async function healthAccess(user: HealthUser, schoolId: unknown, mode: Ga
   else if (user.role === "parent") who = "parent";
   else return { ok: false, status: 403, message: "Health records are for the school's staff and each child's parents" };
 
-  const canEdit = who !== "parent";
-  if (mode === "write" && !canEdit) return { ok: false, status: 403, message: "Only the school can change a health record. Please tell your child's school about any changes." };
-
   const level = (await schoolFeatureLevels(schoolId))["health-records"];
   if (!allowedAt(user, "health-records", level, mode)) return { ok: false, status: 403, message: featureMessage("health-records", level) };
 
   return {
     ok: true,
     who,
-    canEdit: canEdit && allowedAt(user, "health-records", level, "write"),
+    canEdit: allowedAt(user, "health-records", level, "write"),
     classIds: who === "teacher" ? await teacherClassIds(user._id, schoolId) : null,
     parentId: who === "parent" ? String(user._id) : null,
   };
@@ -141,7 +138,7 @@ const VIEW_LOG_GAP_MS = 10 * 60 * 1000;
 export async function logHealth(
   user: NonNullable<HealthUser>,
   schoolId: string,
-  entry: { action: "view" | "update" | "create"; entityId: string; entityName: string; description: string }
+  entry: { action: "view" | "update" | "create" | "export"; entityId: string; entityName: string; description: string }
 ) {
   try {
     if (entry.action === "view") {

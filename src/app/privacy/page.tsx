@@ -195,23 +195,24 @@ const SECTIONS: LegalSection[] = [
     body: (
       <>
         <p>
-          Health information is sensitive personal data under the NDPA, so we give it extra protection. The school decides what goes into a
-          child&rsquo;s health record, and it is there so staff can keep the child safe: to know about an allergy, to give the right medicine, and to
+          Health information is sensitive personal data under the NDPA, so we give it extra protection. The school and the child&rsquo;s parents keep a
+          child&rsquo;s health record up to date, and it is there so staff can keep the child safe: to know about an allergy, to give the right medicine, and to
           reach the right person quickly in an emergency.
         </p>
         <ul>
           <li>
             <strong>Who can see it:</strong> the school&rsquo;s leaders and learning specialists, the child&rsquo;s class teacher, the teachers of the
-            child&rsquo;s subjects, and the child&rsquo;s own parents (who can view it but not change it). KiddiesCheck support staff cannot open
+            child&rsquo;s subjects, and the child&rsquo;s own parents. KiddiesCheck support staff cannot open
             health records; KiddiesCheck administrators can, only when needed to run and support the service.
           </li>
           <li>
-            <strong>Who can change it:</strong> the school&rsquo;s leaders, learning specialists and the child&rsquo;s teachers. Parents tell the
-            school about changes.
+            <strong>Who can change it:</strong> the school&rsquo;s leaders, learning specialists, the child&rsquo;s teachers and the child&rsquo;s
+            own parents. When it changes, the child&rsquo;s teachers are told, and so is the parent (or, if a parent made the change, the school&rsquo;s
+            leaders). These alerts say only that the record changed, never what it says.
           </li>
           <li>
-            <strong>A record of access:</strong> we log each time someone opens or changes a health record, and which parts changed, but the log never
-            copies the health information itself.
+            <strong>A record of access:</strong> we log each time someone opens or changes a health record, and which parts changed, and each
+            time a teacher prints a class health sheet, but the log never copies the health information itself.
           </li>
           <li>
             <strong>Moving school:</strong> when a child moves to another school that uses KiddiesCheck, their health record goes with them so the
@@ -347,7 +348,7 @@ export default function PrivacyPage() {
       }
       sections={SECTIONS}
       related={{ href: "/terms", label: "Terms & Conditions" }}
-      lastUpdated="25 December 2026"
+      lastUpdated="27 December 2026"
     />
   );
 }

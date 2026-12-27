@@ -11,6 +11,7 @@ import {
   ClipboardList,
   GraduationCap,
   Hash,
+  HeartPulse,
   Loader2,
   Mail,
   Phone,
@@ -25,6 +26,8 @@ import { btn } from "@/components/dashboard-ui";
 import { ChartCard, ChartEmpty, DataTable, Legend, SegmentedBar, STATUS, TRACK, type Segment } from "@/components/dashboard-component/charts/kit";
 import { ASSESSMENT_TYPES } from "@/utils/assessmentScoring";
 import StudentNotebookGallery from "./StudentNotebookGallery";
+import { useHealthFlags } from "@/components/health/HealthBadge";
+import HealthRecordModal from "@/components/health/HealthRecordModal";
 
 type Perf = { subject: string; average: number; count: number; grade: string; remark: string };
 type Recent = { _id: string; subject: string; type: string; score: number; maxScore: number; percentage: number; grade: string; date: string };
@@ -111,6 +114,9 @@ export default function StudentDetailsModal({ studentId, schoolId, userId, onClo
   const [detailLoading, setDetailLoading] = useState(false);
   const [photoBroken, setPhotoBroken] = useState(false);
   const [allSubjects, setAllSubjects] = useState(false);
+  // The health record, for people who can see it (staff who teach the pupil, leaders, the parent)
+  const health = useHealthFlags({ schoolId, studentId });
+  const [healthOpen, setHealthOpen] = useState(false);
 
   useEffect(() => {
     if (!studentId || !schoolId) return;
@@ -135,13 +141,13 @@ export default function StudentDetailsModal({ studentId, schoolId, userId, onClo
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || healthOpen) return;
       if (subject) setSubject(null);
       else onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [subject, onClose]);
+  }, [subject, onClose, healthOpen]);
 
   const openSubject = async (p: Perf) => {
     setSubject(p);
@@ -198,6 +204,7 @@ export default function StudentDetailsModal({ studentId, schoolId, userId, onClo
                     {s.enrollmentNo && <HeroChip icon={Hash}>{s.enrollmentNo}</HeroChip>}
                     {s.gender && <HeroChip icon={UserRound}>{s.gender[0].toUpperCase() + s.gender.slice(1)}</HeroChip>}
                     {age !== null && <HeroChip icon={Cake}>{age} {age === 1 ? "year" : "years"}</HeroChip>}
+                    {health.visible && <HealthChip level={health.flags[studentId]?.level} highlights={health.flags[studentId]?.highlights} onClick={() => setHealthOpen(true)} />}
                   </div>
                 </div>
                 <button type="button" onClick={onClose} className="rounded-full p-2 text-white/80 transition hover:bg-white/15 hover:text-white" aria-label="Close">
@@ -335,6 +342,8 @@ export default function StudentDetailsModal({ studentId, schoolId, userId, onClo
               )}
             </div>
 
+            {healthOpen && <HealthRecordModal studentId={studentId} onClose={() => setHealthOpen(false)} onSaved={health.reload} />}
+
             <div className="flex shrink-0 justify-end gap-2 border-t border-slate-200 bg-white px-5 py-3">
               <button type="button" onClick={onClose} className={btn.primary}>
                 Close
@@ -344,6 +353,19 @@ export default function StudentDetailsModal({ studentId, schoolId, userId, onClo
         )}
       </div>
     </div>
+  );
+}
+
+/** Opens the pupil's health record from the profile; red or amber when there's something to know. */
+function HealthChip({ level, highlights = [], onClick }: { level?: string; highlights?: string[]; onClick: () => void }) {
+  const label = level === "severe" ? "Severe allergy" : level === "alert" ? "Health needs" : "Health record";
+  const tone = level === "severe" ? "bg-red-500 text-white hover:bg-red-600" : level === "alert" ? "bg-amber-300 text-kc-ink hover:bg-amber-200" : "bg-white/15 text-white hover:bg-white/25";
+  const tip = highlights.length ? `${label}: ${highlights.join(", ")}` : label;
+  return (
+    <button type="button" onClick={onClick} title={tip} aria-label={`${tip}. Open health record`} className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-semibold transition ${tone}`}>
+      <HeartPulse className="h-3.5 w-3.5" aria-hidden="true" />
+      {label}
+    </button>
   );
 }
 

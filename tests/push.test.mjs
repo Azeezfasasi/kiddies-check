@@ -6,9 +6,9 @@ const { classifyStatus, createMockProvider, mockSent } = await import("../src/ap
 
 test("each role gets its own alert choices", () => {
   const keys = (r) => P.alertsForRole(r).map((a) => a.key).sort();
-  assert.deepEqual(keys("parent"), ["absence", "cbt", "fees", "messages", "report-cards"]);
-  assert.deepEqual(keys("teacher"), ["attendance-reminder", "feedback", "messages", "payslips", "sign-in-reminder", "stars"]);
-  assert.deepEqual(keys("school-leader"), ["messages", "payslips", "staff-summary", "stars"]);
+  assert.deepEqual(keys("parent"), ["absence", "cbt", "fees", "health-updates", "messages", "report-cards"]);
+  assert.deepEqual(keys("teacher"), ["attendance-reminder", "feedback", "health-updates", "messages", "payslips", "sign-in-reminder", "stars"]);
+  assert.deepEqual(keys("school-leader"), ["health-updates", "messages", "payslips", "staff-summary", "stars"]);
   assert.deepEqual(keys("admin"), ["demo-requests", "messages", "registrations", "school-of-week"]);
   assert.deepEqual(keys("bursar"), ["messages", "payslips"]);
 });
