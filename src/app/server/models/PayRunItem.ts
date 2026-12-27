@@ -44,6 +44,20 @@ const payRunItemSchema = new mongoose.Schema(
     bonuses: { type: [lineSchema], default: [] },
     oneOffDeductions: { type: [lineSchema], default: [] },
     unpaidDays: { type: Number, default: 0, min: 0 },
+    // Loan and advance repayments taken this month (see StaffLoan); can be changed in a draft
+    loans: {
+      type: [
+        {
+          loan: { type: mongoose.Schema.Types.ObjectId, ref: "StaffLoan", required: true },
+          name: { type: String, default: "" },
+          amount: { type: Number, default: 0, min: 0 },
+          // Changed for this month by hand: kept when the draft is refreshed
+          custom: { type: Boolean, default: false },
+          _id: false,
+        },
+      ],
+      default: [],
+    },
     note: { type: String, trim: true, maxlength: 300, default: "" },
 
     // Approved runs: whether the money reached them (see the "payment" action on the run)

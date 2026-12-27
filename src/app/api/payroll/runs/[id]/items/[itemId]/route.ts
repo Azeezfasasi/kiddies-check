@@ -7,13 +7,14 @@ import PayRun from "@/app/server/models/PayRun";
 import PayRunItem from "@/app/server/models/PayRunItem";
 import { fail, logPayroll, payrollAccess, PayrollInputError } from "@/app/server/lib/payroll";
 import { itemShape, payslipFor, readItemChanges, recomputeTotals, type ItemDoc, type RunDoc } from "@/app/server/lib/payrollRuns";
+import { readLoanChanges } from "@/app/server/lib/payrollLoans";
 import { periodLabel } from "@/utils/payroll";
 
 type Ctx = { params: Promise<{ id: string; itemId: string }> };
 
 /**
  * PUT /api/payroll/runs/:id/items/:itemId
- * { schoolId, included, bonuses: [{ name, amount }], oneOffDeductions: [{ name, amount }], unpaidDays, note }
+ * { schoolId, included, bonuses: [{ name, amount }], oneOffDeductions: [{ name, amount }], unpaidDays, loans: [{ loan, amount }], note }
  * Draft payrolls only.
  */
 export async function PUT(req: NextRequest, ctx: Ctx) {
@@ -33,6 +34,10 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
     if (!item) return fail("That person isn't in this payroll", 404);
 
     const { set, changed } = readItemChanges(body, run.workingDays);
+    if (body.loans !== undefined && (item.loans || []).length) {
+      set.loans = await readLoanChanges(item as ItemDoc & { user: unknown }, body.loans, run._id);
+      changed.push("loan repayment");
+    }
     const next = { ...item, ...set } as ItemDoc;
     const payslip = payslipFor(next, run);
     const updated = await PayRunItem.findOneAndUpdate({ _id: itemId, run: id }, { $set: { ...set, payslip, updatedBy: auth.user._id } }, { new: true }).lean<ItemDoc>();

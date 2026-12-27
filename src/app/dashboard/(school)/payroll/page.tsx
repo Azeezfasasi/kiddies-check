@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Banknote, Building2, CalendarRange, Info, Landmark, Layers, Loader2, Lock, Plus, Settings2, Trash2, Users, Wallet } from "lucide-react";
+import { AlertTriangle, Banknote, Building2, CalendarRange, HandCoins, Info, Landmark, Layers, Loader2, Lock, Plus, Settings2, Trash2, Users, Wallet } from "lucide-react";
 import toast from "react-hot-toast";
 import { ConfirmDialog, EmptyState, LoadingBlock, PageHeader, SearchInput, StatTile, btn, inputClass } from "@/components/dashboard-ui";
 import { Field, LinesEditor, Modal, MoneyInput, PayslipPreview, Section, Toggle, api } from "@/components/payroll/PayrollUi";
 import PayRuns from "@/components/payroll/PayRuns";
 import Remittances from "@/components/payroll/Remittances";
+import Loans from "@/components/payroll/Loans";
 import {
   NIGERIAN_BANKS,
   maskAccount,
@@ -48,7 +49,7 @@ type Data = {
   staff: StaffRow[];
   totals: { staff: number; onPayroll: number; notSetUp: number; missingBank: number; gross: number; net: number; employerCost: number; paye: number; pension: number; nhf: number };
 };
-type Tab = "runs" | "remit" | "staff" | "grades" | "settings";
+type Tab = "runs" | "remit" | "loans" | "staff" | "grades" | "settings";
 
 const ROLE_LABEL: Record<string, string> = { "school-leader": "School leader", "learning-specialist": "Learning specialist", teacher: "Teacher", staff: "Staff", bursar: "Bursar / Accountant" };
 const EMPTY_PAY: Pay = {
@@ -120,6 +121,7 @@ export default function PayrollPage() {
           [
             ["runs", "Monthly payroll", CalendarRange],
             ["remit", "Remittances", Landmark],
+            ["loans", "Loans", HandCoins],
             ["staff", "Staff pay", Users],
             ["grades", "Pay grades", Layers],
             ["settings", "Tax & pension", Settings2],
@@ -141,6 +143,7 @@ export default function PayrollPage() {
 
       {tab === "runs" && <PayRuns schoolId={schoolId} canEdit={data.canEdit} who={data.who} onGoToStaff={() => setTab("staff")} />}
       {tab === "remit" && <Remittances schoolId={schoolId} />}
+      {tab === "loans" && <Loans schoolId={schoolId} />}
       {tab === "staff" && <StaffTab schoolId={schoolId} data={data} reload={load} goToGrades={() => setTab("grades")} />}
       {tab === "grades" && <GradesTab schoolId={schoolId} data={data} reload={load} />}
       {tab === "settings" && <SettingsTab schoolId={schoolId} data={data} reload={load} />}
