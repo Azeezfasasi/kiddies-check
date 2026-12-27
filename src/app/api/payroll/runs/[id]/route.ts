@@ -10,6 +10,8 @@ import { fail, logPayroll, payrollAccess, PayrollInputError, type PayrollAccess 
 import { itemShape, namesOf, payableStaff, paymentSummary, refreshRun, runShape, setPayments, type ItemDoc, type RunDoc } from "@/app/server/lib/payrollRuns";
 import { notifyPayslips } from "@/app/server/lib/payslips";
 import { recordRemittance, type RemitRunDoc } from "@/app/server/lib/payrollRemit";
+import { recordRepayments, reverseRepayments, staleLoanLines } from "@/app/server/lib/payrollLoans";
+import { applySuggestions, attendanceSuggestions, setThirteenth } from "@/app/server/lib/payrollExtras";
 import { REMIT_KINDS, REMIT_LABEL, type RemitKind } from "@/utils/payroll";
 import { runAfterResponse } from "@/app/server/lib/push/fanout";
 import { periodLabel } from "@/utils/payroll";
@@ -43,6 +45,8 @@ async function detail(run: RunDoc, schoolId: string, access: PayrollAccess, canE
     const { rows, leftOut: missing } = await payableStaff(schoolId);
     leftOut = [...missing, ...rows.filter((r) => !inRun.has(String(r.user))).map((r) => ({ id: String(r.user), name: String(r.name), reason: "Added since this payroll was started: refresh to include" }))];
   }
+  // Drafts: unpaid days suggested from staff sign-in
+  const attendance = run.status === "draft" ? await attendanceSuggestions(run) : null;
   let payments = null;
   if (run.status === "approved") {
     payments = await paymentSummary(run._id);
@@ -55,6 +59,7 @@ async function detail(run: RunDoc, schoolId: string, access: PayrollAccess, canE
     items: items.map(itemShape),
     leftOut,
     payments,
+    attendance,
     // For the "About this file" tab of downloads
     files: { schoolName: school?.name || "", you: `${viewer.firstName || ""} ${viewer.lastName || ""}`.trim() },
     canEdit: canEdit && run.status === "draft",
@@ -84,6 +89,8 @@ export async function GET(req: NextRequest, ctx: Ctx) {
  *   { schoolId, action: "reopen", reason }     approved → draft, with a reason, until anyone is paid. School leaders and bursars only.
  *   { schoolId, action: "payment", ids: [itemId…] | "unpaid", status: "paid"|"failed"|"pending", reason? }
  *                                              approved: record who was paid. School leaders and bursars only.
+ *   { schoolId, action: "apply-attendance", ids? }   draft: unpaid days from staff sign-in (everyone with a suggestion, or ids)
+ *   { schoolId, action: "thirteenth", basis: "basic"|"regular", prorate }   draft: add a 13th month bonus ("thirteenth-remove" takes it off)
  *   { schoolId, action: "remit", kind: "paye"|"pension"|"nhf", date, reference } or { …, undo: true }
  *                                              approved: record paying PAYE, pension or NHF over. School leaders and bursars only.
  */
@@ -106,6 +113,29 @@ export async function POST(req: NextRequest, ctx: Ctx) {
 
     if (body.action === "approve" || body.action === "reopen" || body.action === "payment" || body.action === "remit") {
       if (access.who === "admin") return fail("Only the school's leaders and bursar can approve, reopen or record payments", 403);
+    }
+
+    if (body.action === "apply-attendance" || body.action === "thirteenth" || body.action === "thirteenth-remove") {
+      try {
+        if (body.action === "apply-attendance") {
+          const names = await applySuggestions(run, body.ids);
+          if (names.length) await log("update", `Set unpaid days from staff sign-in for ${names.length <= 5 ? names.join(", ") : `${names.length} staff`} in the ${label}`);
+          const fresh = await PayRun.findById(run._id).lean<RunDoc>();
+          return NextResponse.json({ ...(await detail(fresh!, body.schoolId, access, true, user)), applied: names.length });
+        }
+        const r = await setThirteenth(run, { basis: body.basis, prorate: !!body.prorate, remove: body.action === "thirteenth-remove" });
+        await log(
+          "update",
+          body.action === "thirteenth-remove"
+            ? `Removed the 13th month from the ${label}`
+            : `Added a 13th month (${r.basis === "basic" ? "basic pay" : "regular pay"}${body.prorate ? ", pro-rated for new staff" : ""}) for ${r.people} staff in the ${label}`
+        );
+        const fresh = await PayRun.findById(run._id).lean<RunDoc>();
+        return NextResponse.json({ ...(await detail(fresh!, body.schoolId, access, true, user)), thirteenth: r });
+      } catch (e) {
+        if (e instanceof PayrollInputError) return fail(e.message);
+        throw e;
+      }
     }
 
     if (body.action === "remit") {
@@ -141,8 +171,12 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       if (!items.length) return fail("Nobody is included in this payroll");
       const negative = items.filter((i) => (i.payslip?.net ?? 0) < 0);
       if (negative.length) return fail(`Take-home pay can't be below zero: check ${negative.map((i) => i.name).join(", ")}`);
+      const stale = await staleLoanLines(run._id);
+      if (stale.length) return fail(`A loan changed since this payroll was prepared (${[...new Set(stale)].join(", ")}). Refresh pay details, then approve.`, 409);
       const done = await PayRun.findOneAndUpdate({ _id: run._id, status: "draft" }, { $set: { status: "approved", approvedBy: user._id, approvedAt: new Date() } }, { new: true }).lean<RunDoc>();
       if (!done) return fail("This payroll was changed by someone else. Reload and try again.", 409);
+      // Loan and advance repayments this month go onto the loans
+      await recordRepayments(done._id, done.period);
       const noBank = items.filter((i) => !i.bank?.accountLast4).length;
       await log("approve", `Approved the ${label} (${items.length} staff)${noBank ? `; ${noBank} without a bank account` : ""}`);
       // "Your payslip is ready" for everyone paid, once the response has gone
@@ -167,6 +201,8 @@ export async function POST(req: NextRequest, ctx: Ctx) {
         { new: true }
       ).lean<RunDoc>();
       if (!done) return fail("This payroll was changed by someone else. Reload and try again.", 409);
+      // Its loan repayments come back off until it's approved again
+      await reverseRepayments(run._id);
       // Failed marks belong to the approved version; the next approval starts afresh
       await PayRunItem.updateMany({ run: run._id }, { $set: { payment: { status: "pending", at: null, by: null, reason: "" } } });
       await log("update", `Reopened the ${label}: "${reason}"`);
