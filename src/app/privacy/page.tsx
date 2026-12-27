@@ -65,7 +65,8 @@ const SECTIONS: LegalSection[] = [
         <p>
           <strong>Health information about children.</strong> If the school uses health records: allergies and how serious they are, medical
           conditions, medicines, blood group, genotype, dietary needs, the family doctor, notes, and emergency contacts (their names, relationship to
-          the child and phone numbers). See &ldquo;Children&rsquo;s health information&rdquo; below.
+          the child and phone numbers). If the school uses the sick bay log: when a child visited the sick bay, what was wrong, their temperature, what
+          was done, medicines given and where the child went next. See &ldquo;Children&rsquo;s health information&rdquo; below.
         </p>
         <p>
           <strong>Messages and files.</strong> Announcements, feedback, comments and any files or images you upload, such as notebooks, question
@@ -213,6 +214,11 @@ const SECTIONS: LegalSection[] = [
           <li>
             <strong>A record of access:</strong> we log each time someone opens or changes a health record, and which parts changed, and each
             time a teacher prints a class health sheet, but the log never copies the health information itself.
+          </li>
+          <li>
+            <strong>The sick bay log:</strong> staff who can see a child&rsquo;s health record can record sick bay visits and medicine given at
+            school. The child&rsquo;s parents can read these entries, and are told when their child is given medicine or has to go home. The
+            alert on their phone says only that something happened, not what. Each entry stays with the school that wrote it.
           </li>
           <li>
             <strong>Moving school:</strong> when a child moves to another school that uses KiddiesCheck, their health record goes with them so the

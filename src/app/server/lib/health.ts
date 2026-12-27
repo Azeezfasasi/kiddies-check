@@ -138,13 +138,14 @@ const VIEW_LOG_GAP_MS = 10 * 60 * 1000;
 export async function logHealth(
   user: NonNullable<HealthUser>,
   schoolId: string,
-  entry: { action: "view" | "update" | "create" | "export"; entityId: string; entityName: string; description: string }
+  entry: { action: "view" | "update" | "create" | "delete" | "export"; entityId: string; entityName: string; description: string; entityType?: "health-record" | "sick-bay" }
 ) {
+  const entityType = entry.entityType || "health-record";
   try {
     if (entry.action === "view") {
       const recent = await ActivityLog.exists({
         user: user._id,
-        entityType: "health-record",
+        entityType,
         entityId: entry.entityId,
         action: "view",
         timestamp: { $gte: new Date(Date.now() - VIEW_LOG_GAP_MS) },
@@ -158,8 +159,8 @@ export async function logHealth(
       lastName: user.lastName,
       userRole: user.role,
       school: schoolId,
-      entityType: "health-record",
       ...entry,
+      entityType,
     });
   } catch (error) {
     console.warn("[Health log error]", error);

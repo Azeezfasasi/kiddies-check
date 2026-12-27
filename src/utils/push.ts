@@ -25,6 +25,8 @@ export const PUSH_ALERTS = [
   { key: "payslips", label: "Payslips", help: "When your payslip is ready", roles: ["teacher", "learning-specialist", "school-leader", "bursar", "staff"] },
   // Parents and the staff who can see a pupil's health record
   { key: "health-updates", label: "Health record changes", help: "When a child's health record changes", roles: ["parent", "teacher", "learning-specialist", "school-leader"] },
+  // Parents, and class teachers when a pupil leaves school unwell
+  { key: "sick-bay", label: "Sick bay and medicine", help: "When a child visits the sick bay or is given medicine at school", roles: ["parent", "teacher", "learning-specialist"] },
   // Admins
   { key: "registrations", label: "New registrations", help: "When someone signs up and needs approval", roles: ["admin"] },
   { key: "demo-requests", label: "Demo requests", help: "When a school asks for a demo", roles: ["admin"] },
