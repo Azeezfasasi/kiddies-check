@@ -15,7 +15,7 @@ const text = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
 /**
  * PUT /api/payroll/staff/:userId
  * { schoolId, onPayroll, gradeId (or null), basic, allowances, deductions, annualRent, paye, pension, nhf,
- *   bank: { name, accountNumber (only when changing it), accountName, clearAccount }, pensionPin, pfa, taxId, startDate, note }
+ *   bank: { name, accountNumber (only when changing it), accountName, clearAccount }, pensionPin, pfa, taxId, nhfNumber, startDate, note }
  * The full account number is never sent back.
  */
 export async function PUT(req: NextRequest, ctx: Ctx) {
@@ -84,7 +84,7 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
       }
       changed.add("bank details");
     }
-    for (const [k, max] of [["pensionPin", 30], ["pfa", 60], ["taxId", 30], ["note", 300]] as const) {
+    for (const [k, max] of [["pensionPin", 30], ["pfa", 60], ["taxId", 30], ["nhfNumber", 30], ["note", 300]] as const) {
       if (body[k] !== undefined) {
         doc.set(k, text(body[k], max));
         changed.add(k === "note" ? "note" : "tax and pension IDs");

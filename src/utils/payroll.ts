@@ -190,7 +190,12 @@ export function workingDaysIn(period: string, schoolDays: number[] = [1, 2, 3, 4
   return n;
 }
 
-export const naira = (v: number) => `₦${money(v).toLocaleString("en-NG", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+/** "₦25,000" or "₦46,487.50": kobo always as two digits. */
+export const naira = (v: number) => {
+  const n = money(v);
+  const d = Number.isInteger(n) ? 0 : 2;
+  return `₦${n.toLocaleString("en-NG", { minimumFractionDigits: d, maximumFractionDigits: d })}`;
+};
 
 /** "•••• 6789": account numbers are never shown in full. */
 export const maskAccount = (last4?: string | null) => (last4 ? `•••• ${last4}` : "");
@@ -236,3 +241,58 @@ export const bankCodeOf = (name?: string | null) => BANK_CODES[String(name || ""
 
 /** One line of the bank payment file (the only place a full account number leaves the server). */
 export type BankRow = { name: string; accountName: string; accountNumber: string; bankName: string; bankCode: string; amount: number; retry: boolean };
+
+// ---- Remittances: paying PAYE, pension and NHF over --------------------------------------------
+
+export const REMIT_KINDS = ["paye", "pension", "nhf"] as const;
+export type RemitKind = (typeof REMIT_KINDS)[number];
+export const REMIT_LABEL: Record<RemitKind, string> = { paye: "PAYE", pension: "Pension", nhf: "NHF" };
+export const REMIT_TO: Record<RemitKind, string> = {
+  paye: "the State Internal Revenue Service",
+  pension: "each staff member's pension fund administrator (PFA)",
+  nhf: "the Federal Mortgage Bank of Nigeria (FMBN)",
+};
+
+const ymd = (d: Date) => d.toISOString().slice(0, 10);
+const dayOf = (s: string) => new Date(`${s}T12:00:00Z`);
+
+/** n working days (Monday to Friday) after a date. Public holidays aren't counted out. */
+export function addWorkingDays(date: string, n: number) {
+  const d = dayOf(date);
+  let left = n;
+  while (left > 0) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    const w = d.getUTCDay();
+    if (w !== 0 && w !== 6) left--;
+  }
+  return ymd(d);
+}
+
+/**
+ * When each is usually due, for a month paid on payDate (YYYY-MM-DD):
+ * PAYE by the 10th of the next month; pension within 7 working days of paying salaries;
+ * NHF within a month of the deduction.
+ */
+export function remitDueDates(period: string, payDate: string) {
+  const pay = /^\d{4}-\d{2}-\d{2}$/.test(payDate) ? payDate : `${period}-28`;
+  const next = addMonths(period, 1);
+  const [y, m] = next.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const nhfDay = Math.min(Number(pay.slice(8, 10)), lastDay);
+  return { paye: `${next}-10`, pension: addWorkingDays(pay, 7), nhf: `${next}-${String(nhfDay).padStart(2, "0")}` };
+}
+
+/** One person's line in a remittance schedule (full IDs: for payroll managers only). */
+export type RemitRow = {
+  name: string;
+  taxId: string;
+  pensionPin: string;
+  pfa: string;
+  nhfNumber: string;
+  basic: number;
+  gross: number;
+  paye: number;
+  pension: number;
+  employerPension: number;
+  nhf: number;
+};
