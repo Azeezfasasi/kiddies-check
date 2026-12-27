@@ -11,6 +11,8 @@ import ReportCard from "@/app/server/models/ReportCard";
 import Assessment from "@/app/server/models/Assessment";
 import Attendance from "@/app/server/models/Attendance";
 import Transfer from "@/app/server/models/Transfer";
+import HealthRecord from "@/app/server/models/HealthRecord";
+import { HEALTH_FIELDS } from "@/utils/health";
 
 /**
  * Moving students, staff and parents between schools (platform admins only).
@@ -188,6 +190,13 @@ export async function transferStudent(
       { session }
     );
 
+    // The health record goes with the pupil: the new school gets a copy, the old one keeps its own
+    const health = await HealthRecord.findOne({ school: from._id, student: student._id }).session(session).lean<Record<string, unknown> | null>();
+    if (health) {
+      const copy = Object.fromEntries([...HEALTH_FIELDS, "reviewedAt", "updatedBy"].map((k) => [k, health[k]]));
+      await HealthRecord.create([{ ...copy, school: to._id, student: newId }], { session });
+    }
+
     let parentChange: Record<string, string> | null = null;
     if (parent) {
       const joined = await ensureActiveMembership(parent._id, to._id, "parent", admin._id, session);
@@ -213,7 +222,7 @@ export async function transferStudent(
           name,
           performedBy: admin._id,
           note: typeof input.note === "string" ? input.note.slice(0, 500) : undefined,
-          details: { oldEnrolment: student.enrollmentNo, newEnrolment: enrolment, oldClass: student.class?.name, newClass: toClass.name, parent: parentChange },
+          details: { oldEnrolment: student.enrollmentNo, newEnrolment: enrolment, oldClass: student.class?.name, newClass: toClass.name, parent: parentChange, healthRecord: !!health },
         },
       ],
       { session }
