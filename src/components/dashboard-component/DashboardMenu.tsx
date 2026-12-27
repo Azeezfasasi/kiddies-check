@@ -7,7 +7,7 @@ import {
   LayoutDashboard, NotepadText, Contact, Users, Mails, Images, FileStack, School, GraduationCap,
   UserRoundCog, House, Info, CalendarDays, Trash2, BookOpenText, Wallet, MessageSquare, Baby,
   UserPlus, MonitorCheck, ScrollText, ChevronDown, X, Presentation, CalendarCheck2, ArrowRightLeft, CopyPlus,
-  UserCheck, Lock, Eye, ToggleRight, Trophy, ListChecks, MessageCircle, Download, BellRing, Banknote, FileText,
+  UserCheck, Lock, Eye, ToggleRight, Trophy, ListChecks, MessageCircle, Download, BellRing, Banknote, FileText, HeartPulse,
 } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useSchoolFeatures } from '@/context/SchoolFeaturesContext'
@@ -33,6 +33,7 @@ const SECTIONS: MenuSection[] = [
     items: [
       { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ALL_ROLES },
       { href: '/dashboard/my-children', label: 'My Children', icon: Baby, roles: ['parent'] },
+      { href: '/dashboard/health-records', label: 'Health Records', icon: HeartPulse, roles: ['parent'] },
       {
         href: '/dashboard/school-messages',
         label: 'Messages',
@@ -84,6 +85,8 @@ const SECTIONS: MenuSection[] = [
           { href: '/dashboard/exams/question-bank', label: 'Question Bank', roles: withFeature(STAFF, 'cbt') },
         ],
       },
+      // Health information is sensitive: school staff only, no KiddiesCheck support roles
+      { href: '/dashboard/health-records', label: 'Health Records', icon: HeartPulse, roles: STAFF },
     ],
   },
   {
