@@ -5,6 +5,9 @@ import { AlertTriangle, CheckCircle2, HeartPulse, Loader2, Phone, Pill, Plus, St
 import toast from "react-hot-toast";
 import { btn, inputClass } from "@/components/dashboard-ui";
 import { Field, Modal, Section, Toggle, api } from "@/components/payroll/PayrollUi";
+import SickBayModal, { type SickBayEntryView } from "./SickBayModal";
+import SickBayList from "./SickBayList";
+import type { EntryKind } from "@/utils/sickBay";
 import {
   BLOOD_GROUPS,
   emptyHealthRecord,
@@ -28,6 +31,7 @@ type Loaded = {
   updatedBy: string;
   reviewedAt: string | null;
   canEdit: boolean;
+  canLog?: boolean;
 };
 
 const day = (d: string | null) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "");
@@ -45,6 +49,9 @@ export default function HealthRecordModal({ studentId, onClose, onSaved }: { stu
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<HealthRecordFields>(emptyHealthRecord());
   const [saving, setSaving] = useState(false);
+  // Logging a sick bay visit or medicine takes the place of the record until it's saved or cancelled
+  const [logging, setLogging] = useState<{ kind: EntryKind; entry?: SickBayEntryView } | null>(null);
+  const [logVersion, setLogVersion] = useState(0);
 
   const load = useCallback(async () => {
     try {
@@ -101,6 +108,22 @@ export default function HealthRecordModal({ studentId, onClose, onSaved }: { stu
     </>
   );
 
+  if (logging && data) {
+    return (
+      <SickBayModal
+        kind={logging.kind}
+        entry={logging.entry}
+        studentId={studentId}
+        studentName={data.student.name}
+        onClose={() => setLogging(null)}
+        onSaved={() => {
+          setLogVersion((v) => v + 1);
+          onSaved();
+        }}
+      />
+    );
+  }
+
   return (
     <Modal title={title} subtitle={subtitle} onClose={onClose} footer={footer} wide icon={HeartPulse}>
       {error ? (
@@ -112,7 +135,10 @@ export default function HealthRecordModal({ studentId, onClose, onSaved }: { stu
       ) : editing ? (
         <Editor draft={draft} setDraft={setDraft} guardian={data.student.guardian} />
       ) : (
-        <View data={data} />
+        <>
+          <View data={data} />
+          <SickBaySection studentId={studentId} canLog={!!data.canLog} version={logVersion} onLog={(kind, entry) => setLogging({ kind, entry })} />
+        </>
       )}
     </Modal>
   );
@@ -261,6 +287,47 @@ function View({ data }: { data: Loaded }) {
         </p>
       )}
     </>
+  );
+}
+
+// ---- Sick bay ---------------------------------------------------------------------------------
+
+/** The pupil's sick bay visits and medicines from the last 30 days. */
+function SickBaySection({ studentId, canLog, version, onLog }: { studentId: string; canLog: boolean; version: number; onLog: (kind: EntryKind, entry?: SickBayEntryView) => void }) {
+  const [entries, setEntries] = useState<SickBayEntryView[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(async () => {
+    try {
+      const d = await api(`/api/health/log?studentId=${studentId}`, "GET");
+      setEntries(d.entries);
+    } catch {
+      setFailed(true);
+    }
+  }, [studentId]);
+  useEffect(() => {
+    load();
+  }, [load, version]);
+  if (failed) return null;
+  return (
+    <Section title="Sick bay and medicine (last 30 days)">
+      {canLog && (
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={`${btn.secondary} !px-3 !py-2`} onClick={() => onLog("visit")}>
+            <Stethoscope className="h-4 w-4" aria-hidden="true" /> Log a visit
+          </button>
+          <button type="button" className={`${btn.secondary} !px-3 !py-2`} onClick={() => onLog("medicine")}>
+            <Pill className="h-4 w-4" aria-hidden="true" /> Give medicine
+          </button>
+        </div>
+      )}
+      {!entries ? (
+        <p className="flex items-center gap-2 text-sm text-slate-400"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Loading…</p>
+      ) : entries.length ? (
+        <SickBayList entries={entries} onEdit={(e) => onLog(e.kind, e)} onChanged={load} />
+      ) : (
+        <Empty>No sick bay visits or medicine in the last 30 days.</Empty>
+      )}
+    </Section>
   );
 }
 

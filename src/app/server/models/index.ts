@@ -20,6 +20,7 @@ import "./PayRun";
 import "./PayRunItem";
 import "./StaffLoan";
 import "./HealthRecord";
+import "./SickBayEntry";
 import "./SchoolFeatureSettings";
 import "./QuestionBankItem";
 import "./QuestionBankMeta";

@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import { EmptyState, LoadingBlock, PageHeader, SearchInput, StatTile, btn, inputClass } from "@/components/dashboard-ui";
 import { api } from "@/components/payroll/PayrollUi";
 import HealthRecordModal from "@/components/health/HealthRecordModal";
+import SickBayLog from "@/components/health/SickBayLog";
 import { telHref, type HealthLevel } from "@/utils/health";
 import { downloadHealthSheetPdf, type SheetPupil } from "@/utils/healthSheet";
 
@@ -57,6 +58,7 @@ export default function HealthRecordsPage() {
   const [limit, setLimit] = useState(PAGE);
   const [open, setOpen] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
+  const [tab, setTab] = useState<"pupils" | "sickbay">("pupils");
 
   useEffect(() => {
     setSchoolId(localStorage.getItem("activeSchoolId") || localStorage.getItem("schoolId"));
@@ -64,6 +66,7 @@ export default function HealthRecordsPage() {
     // Opened from a "health record updated" alert: go straight to that pupil
     const pupil = new URLSearchParams(window.location.search).get("pupil");
     if (pupil && /^[a-f\d]{24}$/i.test(pupil)) setOpen(pupil);
+    if (new URLSearchParams(window.location.search).get("tab") === "sickbay") setTab("sickbay");
   }, []);
 
   const load = useCallback(async () => {
@@ -148,6 +151,27 @@ export default function HealthRecordsPage() {
       )}
 
       {!parent && c.total > 0 && (
+        <div className="flex gap-1 rounded-xl bg-white p-1 ring-1 ring-slate-200 sm:w-fit" role="tablist" aria-label="Health records views">
+          {([["pupils", "Pupils"], ["sickbay", "Sick bay log"]] as const).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              aria-selected={tab === k}
+              onClick={() => setTab(k)}
+              className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${tab === k ? "bg-kc-navy text-white" : "text-slate-600 hover:bg-slate-100"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {tab === "sickbay" && !parent && schoolId ? (
+        <SickBayLog schoolId={schoolId} classes={data.classes} pupils={data.pupils} onOpenPupil={setOpen} />
+      ) : (
+        <>
+      {!parent && c.total > 0 && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <StatTile icon={AlertTriangle} label="Severe allergies" value={c.severe} tone="coral" note="Pupils" index={0} />
           <StatTile icon={HeartPulse} label="With health needs" value={c.needs} tone="sun" note={`of ${c.total} pupils`} index={1} />
@@ -220,6 +244,8 @@ export default function HealthRecordsPage() {
         <div className="flex justify-center">
           <button type="button" className={btn.secondary} onClick={() => setLimit((n) => n + PAGE)}>Show more ({shown.length - limit} left)</button>
         </div>
+      )}
+        </>
       )}
 
       {open && <HealthRecordModal studentId={open} onClose={() => setOpen(null)} onSaved={load} />}
