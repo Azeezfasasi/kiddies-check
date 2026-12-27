@@ -4,6 +4,7 @@ import StaffPay from "@/app/server/models/StaffPay";
 import User from "@/app/server/models/User";
 import { getSettings as getStaffSettings, localParts, staffOf } from "@/app/server/lib/staffAttendance";
 import { getPayrollSettings, gradesOf, PayrollInputError, readDeductions } from "@/app/server/lib/payroll";
+import { loansDue, type LoanLine } from "@/app/server/lib/payrollLoans";
 import { addMonths, bankCodeOf, isPeriod, money, type BankRow, monthlyPayslip, type Allowance, type PayLine, type PayrollSettings, type Payslip, workingDaysIn } from "@/utils/payroll";
 
 /**
@@ -49,6 +50,7 @@ type ItemDoc = {
   bonuses?: PayLine[];
   oneOffDeductions?: PayLine[];
   unpaidDays?: number;
+  loans?: LoanLine[];
   note?: string;
   payslip?: Payslip | null;
   payment?: { status?: PaymentStatus; at?: Date | null; by?: unknown; reason?: string };
@@ -73,7 +75,8 @@ export function payslipFor(item: ItemDoc, run: Pick<RunDoc, "settings" | "workin
       pension: item.pension,
       nhf: item.nhf,
       bonuses: item.bonuses,
-      oneOffDeductions: item.oneOffDeductions,
+      // Loan and advance repayments come off after tax, like other one-off deductions
+      oneOffDeductions: [...(item.oneOffDeductions || []), ...(item.loans || []).filter((l) => l.amount > 0).map((l) => ({ name: l.name, amount: l.amount }))],
       unpaidDays: item.unpaidDays,
       workingDays: run.workingDays,
     },
@@ -148,6 +151,8 @@ export async function startRun(schoolId: Id, period: unknown, userId: unknown) {
   const { rows } = await payableStaff(schoolId);
   if (!rows.length) throw new PayrollInputError("Nobody is on payroll yet. Add pay details for your staff first.");
   const rules = await runRules(schoolId, period);
+  const due = await loansDue(schoolId, rows.map((r) => r.user), period);
+  for (const r of rows) r.loans = due.get(String(r.user)) || [];
   let run;
   try {
     run = await PayRun.create({ school: schoolId, period, status: "draft", ...rules, createdBy: userId });
@@ -166,6 +171,10 @@ export async function refreshRun(run: RunDoc & { _id: unknown }, schoolId: Id, u
   const rules = await runRules(schoolId, run.period);
   const existing = await PayRunItem.find({ run: run._id }).lean<(ItemDoc & { user: unknown })[]>();
   const byUser = new Map(existing.map((i) => [String(i.user), i]));
+  // Loans: amounts changed in this draft stay; new loans join; repaid or stopped ones drop off
+  const keepLoans = new Map(existing.flatMap((i) => (i.loans || []).filter((l) => l.custom).map((l) => [String(l.loan), l.amount] as [string, number])));
+  const due = await loansDue(schoolId, rows.map((r) => r.user), run.period, run._id, keepLoans);
+  for (const r of rows) r.loans = due.get(String(r.user)) || [];
   const keep = new Set<string>();
   let added = 0;
   for (const r of rows) {
@@ -254,6 +263,7 @@ export const itemShape = (i: ItemDoc) => ({
   bonuses: i.bonuses || [],
   oneOffDeductions: i.oneOffDeductions || [],
   unpaidDays: i.unpaidDays || 0,
+  loans: (i.loans || []).map((l) => ({ loan: String(l.loan), name: l.name, amount: l.amount })),
   note: i.note || "",
   bank: { name: i.bank?.name || "", accountLast4: i.bank?.accountLast4 || "", accountName: i.bank?.accountName || "" },
   payslip: i.payslip || null,

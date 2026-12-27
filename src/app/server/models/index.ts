@@ -18,6 +18,7 @@ import "./PayGrade";
 import "./StaffPay";
 import "./PayRun";
 import "./PayRunItem";
+import "./StaffLoan";
 import "./SchoolFeatureSettings";
 import "./QuestionBankItem";
 import "./QuestionBankMeta";
