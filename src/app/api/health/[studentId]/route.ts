@@ -9,6 +9,7 @@ import { fail } from "@/app/server/lib/payroll";
 import { canSeeStudent, healthAccess, type HealthDoc, logHealth, recordShape } from "@/app/server/lib/health";
 import { changedFields, HealthInputError, listOfFields, readHealthRecord } from "@/utils/health";
 import type { GateMode } from "@/app/server/lib/schoolFeatures";
+import { notifyHealthChangeLater } from "@/app/server/lib/push/healthAlerts";
 
 type StudentDoc = {
   _id: unknown;
@@ -93,8 +94,9 @@ export async function GET(req: NextRequest, ctx: Ctx) {
 /**
  * PUT /api/health/:studentId
  * { allergies, conditions, medicines, bloodGroup, genotype, dietary, contacts, doctor, notes }
- * Saves the whole record. With { reviewed: true } and nothing changed, it only marks the record
- * as checked today.
+ * Saves the whole record (staff who can see the pupil, and the pupil's parent). With
+ * { reviewed: true } and nothing changed, it only marks the record as checked today. A real change
+ * tells the pupil's teachers, and the parent or the school leaders (see healthAlerts).
  */
 export async function PUT(req: NextRequest, ctx: Ctx) {
   try {
@@ -131,6 +133,7 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
         ? `${before ? "Updated" : "Added"} the health record of ${name}: ${listOfFields(changed)}`
         : `Checked the health record of ${name} (no changes)`,
     });
+    if (changed.length) notifyHealthChangeLater({ schoolId: r.schoolId, student: r.student, editorId: r.user._id, byParent: r.access.who === "parent" });
     return reply(r.student, r.schoolId, true);
   } catch (error) {
     if (error instanceof HealthInputError) return fail(error.message);

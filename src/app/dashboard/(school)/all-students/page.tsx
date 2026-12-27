@@ -7,6 +7,8 @@ import toast from "react-hot-toast";
 import { useAuth } from "@/context/AuthContext";
 import StudentModal from "@/app/components/StudentModal";
 import StudentDetailsModal from "@/app/components/StudentDetailsModal";
+import { HealthBadge, useHealthFlags } from "@/components/health/HealthBadge";
+import HealthRecordModal from "@/components/health/HealthRecordModal";
 import ParentAssignmentModal from "@/app/components/ParentAssignmentModal";
 import ParentProfileModal from "@/app/components/ParentProfileModal";
 import StudentFeedbackPanel from "@/app/components/StudentFeedbackPanel";
@@ -67,6 +69,8 @@ export default function AllStudentsPage() {
   const [classes, setClasses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeSchoolId, setActiveSchoolId] = useState("");
+  const health = useHealthFlags({ schoolId: activeSchoolId });
+  const [healthOpen, setHealthOpen] = useState<string | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [userId, setUserId] = useState("");
   const [schoolName, setSchoolName] = useState("");
@@ -347,6 +351,7 @@ export default function AllStudentsPage() {
                       return (
                         <tr key={student._id} className="transition-colors hover:bg-kc-cream/50">
                           <td className="px-5 py-3">
+                            <div className="flex items-center gap-2">
                             <button type="button" onClick={() => setModal({ kind: "details", student })} className="flex items-center gap-3 text-left">
                               <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${AVATAR_TINTS[i % AVATAR_TINTS.length]}`}>{initials(student)}</span>
                               <span className="min-w-0">
@@ -356,6 +361,8 @@ export default function AllStudentsPage() {
                                 </span>
                               </span>
                             </button>
+                            <HealthBadge flag={health.flags[student._id]} onClick={() => setHealthOpen(student._id)} />
+                            </div>
                           </td>
                           <td className="px-5 py-3">
                             {hasClass(student) ? (
@@ -393,7 +400,10 @@ export default function AllStudentsPage() {
                     <div className="flex items-start gap-3">
                       <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${AVATAR_TINTS[i % AVATAR_TINTS.length]}`}>{initials(student)}</span>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate font-semibold text-kc-ink">{fullName(student)}</p>
+                        <p className="flex min-w-0 items-center gap-1.5">
+                          <span className="truncate font-semibold text-kc-ink">{fullName(student)}</span>
+                          <HealthBadge flag={health.flags[student._id]} onClick={() => setHealthOpen(student._id)} compact />
+                        </p>
                         <p className="text-xs text-slate-500">
                           {[classLabel(student) || "No class", student.enrollmentNo].filter(Boolean).join(" · ")}
                         </p>
@@ -450,6 +460,7 @@ export default function AllStudentsPage() {
           }}
         />
       )}
+      {healthOpen && <HealthRecordModal studentId={healthOpen} onClose={() => setHealthOpen(null)} onSaved={health.reload} />}
       {modal?.kind === "parent-profile" && <ParentProfileModal parentId={modal.parentId} onClose={() => setModal(null)} />}
       {modal?.kind === "feedback" && (
         <StudentFeedbackPanel studentId={modal.student._id} studentName={fullName(modal.student)} schoolId={activeSchoolId} userId={userId} onClose={() => setModal(null)} />
