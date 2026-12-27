@@ -45,7 +45,7 @@ export type HealthAccess =
     }
   | { ok: false; status: number; message: string; who?: undefined };
 
-async function isMemberAs(user: NonNullable<HealthUser>, schoolId: string, role: string) {
+export async function isMemberAs(user: NonNullable<HealthUser>, schoolId: string, role: string) {
   if (user.schoolId && String(user.schoolId) === schoolId) return true;
   // Learning specialists work in one school, so managedSchools doesn't widen their access
   if (role === "school-leader" && user.managedSchools?.some((id) => String(id) === schoolId)) return true;
