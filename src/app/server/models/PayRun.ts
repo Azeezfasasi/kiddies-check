@@ -31,6 +31,16 @@ const payRunSchema = new mongoose.Schema(
     approvedAt: { type: Date, default: null },
     // Set once everyone included is marked paid. Once anyone is paid, the run can't be reopened.
     paidAt: { type: Date, default: null },
+    // What the school recorded paying to the government and pension companies for this month
+    remittances: {
+      type: {
+        paye: { at: Date, by: { type: mongoose.Schema.Types.ObjectId, ref: "User" }, reference: { type: String, trim: true, maxlength: 80 }, _id: false },
+        pension: { at: Date, by: { type: mongoose.Schema.Types.ObjectId, ref: "User" }, reference: { type: String, trim: true, maxlength: 80 }, _id: false },
+        nhf: { at: Date, by: { type: mongoose.Schema.Types.ObjectId, ref: "User" }, reference: { type: String, trim: true, maxlength: 80 }, _id: false },
+        _id: false,
+      },
+      default: {},
+    },
     // Each time an approved run was reopened, and why
     reopened: {
       type: [
