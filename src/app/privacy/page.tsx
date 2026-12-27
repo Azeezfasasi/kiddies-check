@@ -63,6 +63,11 @@ const SECTIONS: LegalSection[] = [
           attendance, assessment scores, test answers and results, report card details, and feedback and remarks from teachers and parents.
         </p>
         <p>
+          <strong>Health information about children.</strong> If the school uses health records: allergies and how serious they are, medical
+          conditions, medicines, blood group, genotype, dietary needs, the family doctor, notes, and emergency contacts (their names, relationship to
+          the child and phone numbers). See &ldquo;Children&rsquo;s health information&rdquo; below.
+        </p>
+        <p>
           <strong>Messages and files.</strong> Announcements, feedback, comments and any files or images you upload, such as notebooks, question
           diagrams and attachments.
         </p>
@@ -180,6 +185,43 @@ const SECTIONS: LegalSection[] = [
         </ul>
         <p>
           <strong>When the law requires it.</strong> We may share information if required by law, or to protect the safety of a child or anyone else.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: "health",
+    title: "Children's health information",
+    body: (
+      <>
+        <p>
+          Health information is sensitive personal data under the NDPA, so we give it extra protection. The school decides what goes into a
+          child&rsquo;s health record, and it is there so staff can keep the child safe: to know about an allergy, to give the right medicine, and to
+          reach the right person quickly in an emergency.
+        </p>
+        <ul>
+          <li>
+            <strong>Who can see it:</strong> the school&rsquo;s leaders and learning specialists, the child&rsquo;s class teacher, the teachers of the
+            child&rsquo;s subjects, and the child&rsquo;s own parents (who can view it but not change it). KiddiesCheck support staff cannot open
+            health records; KiddiesCheck administrators can, only when needed to run and support the service.
+          </li>
+          <li>
+            <strong>Who can change it:</strong> the school&rsquo;s leaders, learning specialists and the child&rsquo;s teachers. Parents tell the
+            school about changes.
+          </li>
+          <li>
+            <strong>A record of access:</strong> we log each time someone opens or changes a health record, and which parts changed, but the log never
+            copies the health information itself.
+          </li>
+          <li>
+            <strong>Moving school:</strong> when a child moves to another school that uses KiddiesCheck, their health record goes with them so the
+            new school has it from day one. The old school keeps its copy as part of its records.
+          </li>
+          <li>We never use health information for advertising, and we don&rsquo;t send it to our AI provider.</li>
+        </ul>
+        <p>
+          Schools are responsible for having a lawful basis, such as the consent of the child&rsquo;s parent, or protecting the child&rsquo;s vital
+          interests, for recording health information. Emergency contacts should be told that the school holds their details.
         </p>
       </>
     ),
