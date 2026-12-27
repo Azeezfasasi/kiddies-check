@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import { ConfirmDialog, EmptyState, LoadingBlock, PageHeader, SearchInput, StatTile, btn, inputClass } from "@/components/dashboard-ui";
 import { Field, LinesEditor, Modal, MoneyInput, PayslipPreview, Section, Toggle, api } from "@/components/payroll/PayrollUi";
 import PayRuns from "@/components/payroll/PayRuns";
+import Remittances from "@/components/payroll/Remittances";
 import {
   NIGERIAN_BANKS,
   maskAccount,
@@ -33,6 +34,7 @@ type Pay = {
   pensionPin: string;
   pfa: string;
   taxId: string;
+  nhfNumber: string;
   startDate: string;
   note: string;
 };
@@ -46,7 +48,7 @@ type Data = {
   staff: StaffRow[];
   totals: { staff: number; onPayroll: number; notSetUp: number; missingBank: number; gross: number; net: number; employerCost: number; paye: number; pension: number; nhf: number };
 };
-type Tab = "runs" | "staff" | "grades" | "settings";
+type Tab = "runs" | "remit" | "staff" | "grades" | "settings";
 
 const ROLE_LABEL: Record<string, string> = { "school-leader": "School leader", "learning-specialist": "Learning specialist", teacher: "Teacher", staff: "Staff", bursar: "Bursar / Accountant" };
 const EMPTY_PAY: Pay = {
@@ -63,6 +65,7 @@ const EMPTY_PAY: Pay = {
   pensionPin: "",
   pfa: "",
   taxId: "",
+  nhfNumber: "",
   startDate: "",
   note: "",
 };
@@ -116,6 +119,7 @@ export default function PayrollPage() {
         {(
           [
             ["runs", "Monthly payroll", CalendarRange],
+            ["remit", "Remittances", Landmark],
             ["staff", "Staff pay", Users],
             ["grades", "Pay grades", Layers],
             ["settings", "Tax & pension", Settings2],
@@ -136,6 +140,7 @@ export default function PayrollPage() {
       </div>
 
       {tab === "runs" && <PayRuns schoolId={schoolId} canEdit={data.canEdit} who={data.who} onGoToStaff={() => setTab("staff")} />}
+      {tab === "remit" && <Remittances schoolId={schoolId} />}
       {tab === "staff" && <StaffTab schoolId={schoolId} data={data} reload={load} goToGrades={() => setTab("grades")} />}
       {tab === "grades" && <GradesTab schoolId={schoolId} data={data} reload={load} />}
       {tab === "settings" && <SettingsTab schoolId={schoolId} data={data} reload={load} />}
@@ -396,6 +401,9 @@ function StaffPayModal({ schoolId, row, data, onClose, onSaved }: { schoolId: st
             </Field>
             <Field label="Tax ID (TIN)">
               <input className={inputClass} value={pay.taxId} onChange={(e) => set("taxId", e.target.value)} maxLength={30} autoComplete="off" />
+            </Field>
+            <Field label="NHF number">
+              <input className={inputClass} value={pay.nhfNumber} onChange={(e) => set("nhfNumber", e.target.value)} maxLength={30} autoComplete="off" />
             </Field>
             <Field label="Start date">
               <input type="date" className={inputClass} value={pay.startDate} onChange={(e) => set("startDate", e.target.value)} />

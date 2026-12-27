@@ -9,6 +9,8 @@ import School from "@/app/server/models/School";
 import { fail, logPayroll, payrollAccess, PayrollInputError, type PayrollAccess } from "@/app/server/lib/payroll";
 import { itemShape, namesOf, payableStaff, paymentSummary, refreshRun, runShape, setPayments, type ItemDoc, type RunDoc } from "@/app/server/lib/payrollRuns";
 import { notifyPayslips } from "@/app/server/lib/payslips";
+import { recordRemittance, type RemitRunDoc } from "@/app/server/lib/payrollRemit";
+import { REMIT_KINDS, REMIT_LABEL, type RemitKind } from "@/utils/payroll";
 import { runAfterResponse } from "@/app/server/lib/push/fanout";
 import { periodLabel } from "@/utils/payroll";
 
@@ -82,6 +84,8 @@ export async function GET(req: NextRequest, ctx: Ctx) {
  *   { schoolId, action: "reopen", reason }     approved → draft, with a reason, until anyone is paid. School leaders and bursars only.
  *   { schoolId, action: "payment", ids: [itemId…] | "unpaid", status: "paid"|"failed"|"pending", reason? }
  *                                              approved: record who was paid. School leaders and bursars only.
+ *   { schoolId, action: "remit", kind: "paye"|"pension"|"nhf", date, reference } or { …, undo: true }
+ *                                              approved: record paying PAYE, pension or NHF over. School leaders and bursars only.
  */
 export async function POST(req: NextRequest, ctx: Ctx) {
   try {
@@ -100,8 +104,21 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       return NextResponse.json({ ...(await detail(fresh!, body.schoolId, access, true, user)), refreshed: r });
     }
 
-    if (body.action === "approve" || body.action === "reopen" || body.action === "payment") {
+    if (body.action === "approve" || body.action === "reopen" || body.action === "payment" || body.action === "remit") {
       if (access.who === "admin") return fail("Only the school's leaders and bursar can approve, reopen or record payments", 403);
+    }
+
+    if (body.action === "remit") {
+      try {
+        const r = await recordRemittance(run as RemitRunDoc, body, user._id);
+        const what = REMIT_LABEL[r.kind];
+        await log("update", r.undone ? `Cleared the ${what} payment record for the ${label}` : `Recorded paying ${what} for the ${label} on ${body.date} (ref. ${String(body.reference).trim().slice(0, 80)})`);
+        const fresh = await PayRun.findById(run._id).lean<RunDoc>();
+        return NextResponse.json(await detail(fresh!, body.schoolId, access, true, user));
+      } catch (e) {
+        if (e instanceof PayrollInputError) return fail(e.message);
+        throw e;
+      }
     }
 
     if (body.action === "payment") {
@@ -137,6 +154,10 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       if (run.status !== "approved") return fail("This payroll isn't approved", 409);
       const reason = String(body.reason ?? "").trim().slice(0, 300);
       if (reason.length < 3) return fail("Say why you're reopening it");
+      // Paid over to the government or a PFA: the record stays as it is
+      const remitted = REMIT_KINDS.filter((k: RemitKind) => (run as RemitRunDoc).remittances?.[k]?.at);
+      if (remitted.length)
+        return fail(`${remitted.map((k) => REMIT_LABEL[k]).join(", ")} for this month is recorded as paid over, so this payroll can't be reopened. Clear that record under Remittances first if it was a mistake.`, 409);
       // Money has gone out: the record stays as it is
       if (await PayRunItem.exists({ run: run._id, "payment.status": "paid" }))
         return fail("Some staff are already marked as paid, so this payroll can't be reopened. If that was a mistake, mark them as not yet paid first.", 409);
