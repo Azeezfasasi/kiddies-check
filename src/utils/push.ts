@@ -27,6 +27,8 @@ export const PUSH_ALERTS = [
   { key: "health-updates", label: "Health record changes", help: "When a child's health record changes", roles: ["parent", "teacher", "learning-specialist", "school-leader"] },
   // Parents, and class teachers when a pupil leaves school unwell
   { key: "sick-bay", label: "Sick bay and medicine", help: "When a child visits the sick bay or is given medicine at school", roles: ["parent", "teacher", "learning-specialist"] },
+  // Parents: meeting bookings, changes and new meeting days
+  { key: "meetings", label: "Parent–teacher meetings", help: "When a meeting day opens for booking, and when your bookings change", roles: ["parent"] },
   // Admins
   { key: "registrations", label: "New registrations", help: "When someone signs up and needs approval", roles: ["admin"] },
   { key: "demo-requests", label: "Demo requests", help: "When a school asks for a demo", roles: ["admin"] },

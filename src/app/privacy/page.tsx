@@ -69,6 +69,11 @@ const SECTIONS: LegalSection[] = [
           was done, medicines given and where the child went next. See &ldquo;Children&rsquo;s health information&rdquo; below.
         </p>
         <p>
+          <strong>Parent–teacher meetings.</strong> If the school uses meeting booking: the meeting days it sets up, which teacher each parent booked
+          and when, whether the meeting is in person or online, and any note the parent adds for the teacher. The school&rsquo;s leaders and the teacher see
+          the booking; other parents only see that a time is taken.
+        </p>
+        <p>
           <strong>Messages and files.</strong> Announcements, feedback, comments and any files or images you upload, such as notebooks, question
           diagrams and attachments.
         </p>

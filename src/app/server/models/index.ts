@@ -21,6 +21,8 @@ import "./PayRunItem";
 import "./StaffLoan";
 import "./HealthRecord";
 import "./SickBayEntry";
+import "./MeetingDay";
+import "./MeetingBooking";
 import "./SchoolFeatureSettings";
 import "./QuestionBankItem";
 import "./QuestionBankMeta";

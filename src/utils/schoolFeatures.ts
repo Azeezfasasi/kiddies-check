@@ -33,6 +33,7 @@ export const SCHOOL_FEATURES = [
   { key: "push-notifications", plural: true, label: "Push notifications", short: "Push", description: "Alerts under the bell and on phones. View only: under the bell, no phone notifications" },
   { key: "payroll", label: "Payroll", short: "Payroll", description: "Staff pay details, pay grades, monthly payroll and payslips" },
   { key: "health-records", plural: true, label: "Health records", short: "Health", description: "Pupils' allergies, medical conditions, medicines and emergency contacts" },
+  { key: "meetings", plural: true, label: "Parent–teacher meetings", short: "Meetings", description: "Meeting days that parents book a time slot for, and each teacher's list" },
 ] as const;
 
 export type SchoolFeatureKey = (typeof SCHOOL_FEATURES)[number]["key"];
@@ -78,6 +79,7 @@ export const FEATURE_PAGES: { prefix: string; feature: SchoolFeatureKey }[] = [
   { prefix: "/dashboard/data-export", feature: "data-export" },
   { prefix: "/dashboard/payroll", feature: "payroll" },
   { prefix: "/dashboard/health-records", feature: "health-records" },
+  { prefix: "/dashboard/meetings", feature: "meetings" },
 ];
 
 export function featureForPath(pathname: string | null | undefined): SchoolFeatureKey | null {
