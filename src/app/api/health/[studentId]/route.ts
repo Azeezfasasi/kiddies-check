@@ -50,7 +50,7 @@ async function load(req: NextRequest, ctx: Ctx, mode: GateMode) {
 
 const nameOf = (s: StudentDoc) => `${s.firstName || ""} ${s.lastName || ""}`.trim();
 
-async function reply(student: StudentDoc, schoolId: string, canEdit: boolean) {
+async function reply(student: StudentDoc, schoolId: string, canEdit: boolean, canLog = false) {
   const doc = await HealthRecord.findOne({ school: schoolId, student: student._id })
     .populate("updatedBy", "firstName lastName")
     .lean<(HealthDoc & { updatedBy?: { firstName?: string; lastName?: string } | null }) | null>();
@@ -70,6 +70,8 @@ async function reply(student: StudentDoc, schoolId: string, canEdit: boolean) {
     updatedBy: doc?.updatedBy ? `${doc.updatedBy.firstName || ""} ${doc.updatedBy.lastName || ""}`.trim() : "",
     reviewedAt: doc?.reviewedAt || null,
     canEdit,
+    // Staff (not parents) add sick bay visits and medicine from the record
+    canLog,
   });
 }
 
@@ -84,7 +86,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
       entityName: nameOf(r.student),
       description: `Viewed the health record of ${nameOf(r.student)}`,
     });
-    return reply(r.student, r.schoolId, r.access.canEdit);
+    return reply(r.student, r.schoolId, r.access.canEdit, r.access.canEdit && r.access.who !== "parent");
   } catch (error) {
     console.error("[Health record GET error]", error);
     return fail("Couldn't load this health record", 500);
@@ -112,7 +114,7 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
     const now = new Date();
     const name = nameOf(r.student);
 
-    if (!changed.length && before && body.reviewed !== true) return reply(r.student, r.schoolId, true);
+    if (!changed.length && before && body.reviewed !== true) return reply(r.student, r.schoolId, true, r.access.who !== "parent");
 
     await HealthRecord.updateOne(
       { school: r.schoolId, student: r.student._id },
@@ -134,7 +136,7 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
         : `Checked the health record of ${name} (no changes)`,
     });
     if (changed.length) notifyHealthChangeLater({ schoolId: r.schoolId, student: r.student, editorId: r.user._id, byParent: r.access.who === "parent" });
-    return reply(r.student, r.schoolId, true);
+    return reply(r.student, r.schoolId, true, r.access.who !== "parent");
   } catch (error) {
     if (error instanceof HealthInputError) return fail(error.message);
     console.error("[Health record PUT error]", error);
