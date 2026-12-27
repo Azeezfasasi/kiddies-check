@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ArrowLeft, Banknote, CalendarRange, CheckCircle2, CircleCheck, Clock, FileSpreadsheet, Landmark, Loader2, Lock, RefreshCw, RotateCcw, Trash2, Users, Wallet, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Banknote, CalendarRange, CalendarX, CheckCircle2, CircleCheck, Clock, FileSpreadsheet, Gift, Landmark, Loader2, Lock, RefreshCw, RotateCcw, Trash2, Users, Wallet, XCircle } from "lucide-react";
 import toast from "react-hot-toast";
 import { ConfirmDialog, EmptyState, LoadingBlock, StatTile, btn, inputClass } from "@/components/dashboard-ui";
-import { Field, LinesEditor, Modal, PayslipPreview, Toggle, api } from "@/components/payroll/PayrollUi";
+import { Field, LinesEditor, Modal, MoneyInput, PayslipPreview, Toggle, api } from "@/components/payroll/PayrollUi";
 import PayslipView, { DownloadPayslips } from "@/components/payroll/PayslipView";
 import { addMonths, maskAccount, monthlyPayslip, naira, periodLabel, type Allowance, type BankRow, type PayLine, type PayrollSettings, type Payslip, type PayslipDocument } from "@/utils/payroll";
 import { XLSX_TYPE, bankCsv, bankFileName, bankWorkbook, payrollFileName, payrollWorkbook, saveFile } from "@/utils/payrollFiles";
@@ -42,17 +42,21 @@ type Item = {
   bonuses: PayLine[];
   oneOffDeductions: PayLine[];
   unpaidDays: number;
+  loans: { loan: string; name: string; amount: number }[];
   note: string;
   bank: { name: string; accountLast4: string; accountName: string };
   payslip: Payslip | null;
   payment: { status: PayStatus; at: string | null; reason: string };
 };
 type PayStatus = "pending" | "paid" | "failed";
+type Suggestion = { absent: number; awayOther: number; days: number };
+const THIRTEENTH = "13th month";
 type Detail = {
   run: Run;
   items: Item[];
   leftOut: { id: string; name: string; reason: string }[];
   payments: Record<PayStatus, number> | null;
+  attendance: { through: string; byItem: Record<string, Suggestion> } | null;
   files: { schoolName: string; you: string };
   canEdit: boolean;
   canApprove: boolean;
@@ -206,7 +210,8 @@ function RunDetail({ schoolId, runId, who, onBack }: { schoolId: string; runId: 
   const [busy, setBusy] = useState(false);
   const [adjusting, setAdjusting] = useState<Item | null>(null);
   const [slipFor, setSlipFor] = useState<Item | null>(null);
-  const [confirm, setConfirm] = useState<"approve" | "reopen" | "delete" | "pay-all" | null>(null);
+  const [confirm, setConfirm] = useState<"approve" | "reopen" | "delete" | "pay-all" | "attendance" | null>(null);
+  const [thirteenth, setThirteenth] = useState(false);
   const [paying, setPaying] = useState<Item | null>(null);
   const [reason, setReason] = useState("");
   const back = useRef(onBack);
@@ -235,6 +240,32 @@ function RunDetail({ schoolId, runId, who, onBack }: { schoolId: string; runId: 
   const anyPaid = (pay?.paid || 0) > 0;
   const unpaidCount = (pay?.pending || 0) + (pay?.failed || 0);
   const unpaidNet = included.filter((i) => i.payment.status !== "paid").reduce((s, i) => s + (i.payslip?.net || 0), 0);
+  const suggestionFor = (i: Item) => (d.attendance && i.included ? d.attendance.byItem[i.id] : undefined);
+  const toApply = included.filter((i) => {
+    const s = suggestionFor(i);
+    return s && s.days !== i.unpaidDays;
+  });
+  const has13th = included.some((i) => i.bonuses.some((b) => b.name === THIRTEENTH));
+  const extra = async (action: "apply-attendance" | "thirteenth" | "thirteenth-remove", body: Record<string, unknown> = {}) => {
+    setBusy(true);
+    try {
+      const res = await api(`/api/payroll/runs/${runId}`, "POST", { schoolId, action, ...body });
+      setD(res);
+      setConfirm(null);
+      setThirteenth(false);
+      toast.success(
+        action === "apply-attendance"
+          ? `Unpaid days set for ${res.applied} staff`
+          : action === "thirteenth"
+            ? `13th month added for ${res.thirteenth.people} staff (${naira(res.thirteenth.total)})`
+            : "13th month removed"
+      );
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Something went wrong");
+    } finally {
+      setBusy(false);
+    }
+  };
   const fileInfo = () => ({ schoolName: d.files.schoolName, downloadedBy: d.files.you, downloadedOn: new Date().toLocaleString("en-GB") });
 
   const payment = async (ids: string[] | "unpaid", status: PayStatus, why = "") => {
@@ -414,6 +445,57 @@ function RunDetail({ schoolId, runId, who, onBack }: { schoolId: string; runId: 
         </section>
       )}
 
+      {d.canEdit && (
+        <section aria-label="Before approving" className="mb-4 grid gap-3 md:grid-cols-2">
+          <div className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
+            <h3 className="flex items-center gap-2 font-semibold text-kc-ink">
+              <CalendarX className="h-4 w-4 text-kc-navy" aria-hidden="true" /> Staff sign-in
+            </h3>
+            {!d.attendance ? (
+              <p className="mt-1 text-sm text-slate-500">No staff sign-in recorded for this month yet, so there&apos;s nothing to suggest.</p>
+            ) : toApply.length === 0 ? (
+              <p className="mt-1 text-sm text-slate-500">Unpaid days match staff sign-in up to {dayLabel(d.attendance.through)}.</p>
+            ) : (
+              <>
+                <p className="mt-1 text-sm text-slate-600">
+                  Up to {dayLabel(d.attendance.through)}, sign-in suggests different unpaid days for {toApply.length} staff. Days with no sign-in and days away for &quot;other&quot; reasons count; sick, leave and official days don&apos;t.
+                </p>
+                <ul className="mt-2 space-y-0.5 text-sm text-slate-700">
+                  {toApply.slice(0, 5).map((i) => {
+                    const s = suggestionFor(i)!;
+                    return (
+                      <li key={i.id}>
+                        {i.name}: {i.unpaidDays} → <span className="font-semibold">{s.days}</span> day{s.days === 1 ? "" : "s"}
+                      </li>
+                    );
+                  })}
+                  {toApply.length > 5 && <li className="text-slate-500">and {toApply.length - 5} more</li>}
+                </ul>
+                <button type="button" className={`${btn.secondary} mt-3`} onClick={() => setConfirm("attendance")} disabled={busy}>
+                  Apply to all {toApply.length}
+                </button>
+              </>
+            )}
+          </div>
+          <div className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
+            <h3 className="flex items-center gap-2 font-semibold text-kc-ink">
+              <Gift className="h-4 w-4 text-kc-navy" aria-hidden="true" /> 13th month
+            </h3>
+            <p className="mt-1 text-sm text-slate-500">{has13th ? "A 13th month bonus is in this payroll. It's taxed like any bonus." : "Add an extra month's pay as a bonus, usually in December. It's taxed like any bonus."}</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" className={btn.secondary} onClick={() => setThirteenth(true)} disabled={busy}>
+                {has13th ? "Change 13th month" : "Add 13th month"}
+              </button>
+              {has13th && (
+                <button type="button" className={btn.ghost} onClick={() => extra("thirteenth-remove")} disabled={busy}>
+                  Remove
+                </button>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
+
       {(negative.length > 0 || noBank.length > 0 || d.leftOut.length > 0) && (
         <div className="mb-4 space-y-2 text-sm">
           {negative.length > 0 && (
@@ -475,9 +557,11 @@ function RunDetail({ schoolId, runId, who, onBack }: { schoolId: string; runId: 
                 <td className="px-3 py-3">
                   <span className="flex flex-wrap gap-1">
                     {!i.included && <Tag>Left out</Tag>}
-                    {i.bonuses.length > 0 && <Tag tone="leaf">Bonus</Tag>}
+                    {i.bonuses.some((b) => b.name !== THIRTEENTH) && <Tag tone="leaf">Bonus</Tag>}
                     {i.unpaidDays > 0 && <Tag tone="sun">{i.unpaidDays} unpaid day{i.unpaidDays === 1 ? "" : "s"}</Tag>}
                     {i.oneOffDeductions.length > 0 && <Tag tone="sun">One-off deduction</Tag>}
+                    {i.loans.some((l) => l.amount > 0) && <Tag tone="sun">Loan repayment</Tag>}
+                    {i.bonuses.some((b) => b.name === THIRTEENTH) && <Tag tone="leaf">13th month</Tag>}
                     {i.note && <Tag>Note</Tag>}
                   </span>
                 </td>
@@ -529,6 +613,7 @@ function RunDetail({ schoolId, runId, who, onBack }: { schoolId: string; runId: 
           schoolId={schoolId}
           run={run}
           item={adjusting}
+          suggestion={suggestionFor(adjusting)}
           canEdit={d.canEdit}
           onClose={() => setAdjusting(null)}
           onSaved={async () => {
@@ -538,6 +623,18 @@ function RunDetail({ schoolId, runId, who, onBack }: { schoolId: string; runId: 
         />
       )}
       {paying && <PaymentModal item={paying} busy={busy} onClose={() => setPaying(null)} onSave={(status, why) => payment([paying.id], status, why)} />}
+      {confirm === "attendance" && (
+        <ConfirmDialog
+          title={`Set unpaid days for ${toApply.length} staff?`}
+          tone="primary"
+          confirmLabel="Apply"
+          busy={busy}
+          message="Each person's unpaid days become what staff sign-in suggests, and their pay is recalculated. You can still change anyone afterwards."
+          onCancel={() => setConfirm(null)}
+          onConfirm={() => extra("apply-attendance")}
+        />
+      )}
+      {thirteenth && <ThirteenthModal busy={busy} onClose={() => setThirteenth(false)} onSave={(basis, prorate) => extra("thirteenth", { basis, prorate })} />}
       {confirm === "pay-all" && (
         <ConfirmDialog
           title={`Mark ${unpaidCount} staff as paid?`}
@@ -695,19 +792,63 @@ function Tag({ children, tone = "slate" }: { children: React.ReactNode; tone?: "
   return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${cls}`}>{children}</span>;
 }
 
-function AdjustModal({ schoolId, run, item, canEdit, onClose, onSaved }: { schoolId: string; run: Run; item: Item; canEdit: boolean; onClose: () => void; onSaved: () => void }) {
+function ThirteenthModal({ busy, onClose, onSave }: { busy: boolean; onClose: () => void; onSave: (basis: "basic" | "regular", prorate: boolean) => void }) {
+  const [basis, setBasis] = useState<"basic" | "regular">("basic");
+  const [prorate, setProrate] = useState(true);
+  return (
+    <Modal
+      title="13th month"
+      subtitle="Added as a bonus for everyone in this payroll"
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className={btn.secondary} onClick={onClose} disabled={busy}>Cancel</button>
+          <button type="button" className={btn.primary} onClick={() => onSave(basis, prorate)} disabled={busy}>
+            {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />} Add
+          </button>
+        </>
+      }
+    >
+      <fieldset className="space-y-2">
+        <legend className="mb-2 text-sm font-medium text-kc-ink">How much?</legend>
+        {(
+          [
+            ["basic", "One month's basic pay", "The most common choice."],
+            ["regular", "One month's regular pay", "Basic pay plus allowances."],
+          ] as const
+        ).map(([v, label, hint]) => (
+          <label key={v} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 ${basis === v ? "border-kc-navy bg-kc-sky/40" : "border-slate-200"}`}>
+            <input type="radio" name="thirteenth-basis" className="mt-1" checked={basis === v} onChange={() => setBasis(v)} />
+            <span>
+              <span className="block text-sm font-semibold text-kc-ink">{label}</span>
+              <span className="block text-xs text-slate-500">{hint}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <div className="mt-4">
+        <Toggle checked={prorate} onChange={setProrate} label="Pro-rate for staff who started this year" hint="Someone who started in July gets 6/12. Uses the start date in their pay details." />
+      </div>
+      <p className="mt-4 text-xs text-slate-500">Adding it again replaces the earlier amount. Change anyone&apos;s amount under Adjust.</p>
+    </Modal>
+  );
+}
+
+function AdjustModal({ schoolId, run, item, suggestion, canEdit, onClose, onSaved }: { schoolId: string; run: Run; item: Item; suggestion?: Suggestion; canEdit: boolean; onClose: () => void; onSaved: () => void }) {
   const [included, setIncluded] = useState(item.included);
   const [bonuses, setBonuses] = useState<PayLine[]>(item.bonuses);
   const [oneOff, setOneOff] = useState<PayLine[]>(item.oneOffDeductions);
   const [unpaidDays, setUnpaidDays] = useState(item.unpaidDays);
   const [note, setNote] = useState(item.note);
+  const [loans, setLoans] = useState(item.loans);
   const [saving, setSaving] = useState(false);
-  const preview = monthlyPayslip({ ...item, bonuses, oneOffDeductions: oneOff, unpaidDays, workingDays: run.workingDays }, run.settings);
+  const loanLines = loans.filter((l) => l.amount > 0).map((l) => ({ name: l.name, amount: l.amount }));
+  const preview = monthlyPayslip({ ...item, bonuses, oneOffDeductions: [...oneOff, ...loanLines], unpaidDays, workingDays: run.workingDays }, run.settings);
 
   const save = async () => {
     setSaving(true);
     try {
-      await api(`/api/payroll/runs/${run.id}/items/${item.id}`, "PUT", { schoolId, included, bonuses, oneOffDeductions: oneOff, unpaidDays, note });
+      await api(`/api/payroll/runs/${run.id}/items/${item.id}`, "PUT", { schoolId, included, bonuses, oneOffDeductions: oneOff, unpaidDays, note, ...(item.loans.length ? { loans: loans.map((l) => ({ loan: l.loan, amount: l.amount })) } : {}) });
       toast.success(`Saved ${item.name}`);
       onSaved();
     } catch (e) {
@@ -742,6 +883,32 @@ function AdjustModal({ schoolId, run, item, canEdit, onClose, onSaved }: { schoo
             <Field label="Unpaid days" hint={`Out of ${run.workingDays} school days this month. Each day takes 1/${run.workingDays} of the month's regular pay off. Half days are fine.`}>
               <input type="number" min={0} max={run.workingDays} step="0.5" inputMode="decimal" className={`${inputClass} sm:w-40`} value={unpaidDays || ""} placeholder="0" onChange={(e) => setUnpaidDays(e.target.value === "" ? 0 : Number(e.target.value))} />
             </Field>
+            {suggestion && (
+              <p className="-mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                <span>
+                  Staff sign-in: {suggestion.days} day{suggestion.days === 1 ? "" : "s"} ({suggestion.absent} with no sign-in{suggestion.awayOther ? `, ${suggestion.awayOther} away for another reason` : ""})
+                </span>
+                {suggestion.days !== unpaidDays && canEdit && (
+                  <button type="button" className="font-semibold text-kc-navy underline-offset-2 hover:underline" onClick={() => setUnpaidDays(suggestion.days)}>
+                    Use {suggestion.days}
+                  </button>
+                )}
+              </p>
+            )}
+            {loans.length > 0 && (
+              <div>
+                <span className="mb-1 block text-sm font-medium text-kc-ink">Loan repayments</span>
+                <span className="mb-2 block text-xs text-slate-500">Taken after tax. Set 0 to skip this month.</span>
+                <div className="space-y-2">
+                  {loans.map((l) => (
+                    <label key={l.loan} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                      <span className="text-slate-700">{l.name}</span>
+                      <MoneyInput className="w-40" value={l.amount} onChange={(v) => setLoans(loans.map((x) => (x.loan === l.loan ? { ...x, amount: v } : x)))} />
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
             <LinesEditor title="Bonus or overtime" hint="Added to this month's pay and taxed." lines={bonuses} onChange={setBonuses} addLabel="Add bonus" />
             <LinesEditor title="One-off deductions" hint="Taken after tax this month only, e.g. an advance repayment." lines={oneOff} onChange={setOneOff} addLabel="Add deduction" />
           </>

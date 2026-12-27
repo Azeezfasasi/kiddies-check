@@ -89,7 +89,8 @@ export type Payslip = {
 
 export const money = (v: unknown) => {
   const n = Number(v);
-  return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0;
+  // "|| 0" turns -0 into 0, so nothing ever shows as ₦-0
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 || 0 : 0;
 };
 const sum = (lines: PayLine[]) => money(lines.reduce((t, l) => t + money(l.amount), 0));
 
@@ -296,3 +297,40 @@ export type RemitRow = {
   employerPension: number;
   nhf: number;
 };
+
+// ---- Loans and the 13th month ------------------------------------------------------------------
+
+/** What's still owed on a loan, leaving out what one payroll took (so a draft can be recalculated). */
+export const loanBalance = (l: { amount: number; repayments?: { run: unknown; amount: number }[] }, exceptRun?: unknown) =>
+  money(l.amount - (l.repayments || []).filter((r) => exceptRun === undefined || String(r.run) !== String(exceptRun)).reduce((t, r) => t + r.amount, 0));
+
+/** "Loan: Rent loan" / "Advance: Salary advance", as it shows on the payslip. */
+export const loanLineName = (l: { kind: string; name: string }) => `${l.kind === "advance" ? "Advance" : "Loan"}: ${l.name}`.slice(0, 60);
+
+/** The share of a 13th month someone is owed for a year: all of it, or from the month they started. */
+export function thirteenthShare(startDate: string, year: number) {
+  if (!/^\d{4}-\d{2}/.test(startDate || "")) return 1;
+  const y = Number(startDate.slice(0, 4));
+  if (y < year) return 1;
+  if (y > year) return 0;
+  return (12 - Number(startDate.slice(5, 7)) + 1) / 12;
+}
+
+export type DaySignIn = { day: string; status: string; awayReason?: string };
+/**
+ * Unpaid days suggested from staff sign-in, for one person: days the school was open (somebody
+ * signed in) when they didn't sign in, plus days away for an "other" reason. Sick, leave and
+ * official days don't count, nor days before their start date.
+ */
+export function suggestUnpaidDays(openDays: Iterable<string>, mine: DaySignIn[], startDate: string, workingDays: number) {
+  const byDay = new Map(mine.map((r) => [r.day, r]));
+  let absent = 0;
+  let awayOther = 0;
+  for (const d of openDays) {
+    if (startDate && d < startDate) continue;
+    const r = byDay.get(d);
+    if (!r) absent++;
+    else if (r.status === "away" && r.awayReason === "other") awayOther++;
+  }
+  return { absent, awayOther, days: Math.min(workingDays, absent + awayOther) };
+}
