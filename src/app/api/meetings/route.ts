@@ -12,13 +12,14 @@ import { staffOf } from "@/app/server/lib/staffAttendance";
 import { checkRefs, type DayDoc, dayShape, dayTeachers, inScope, meetingAccess, nameOf, schoolClock, type StudentDoc, teacherMap } from "@/app/server/lib/meetings";
 import { MeetingInputError, readMeetingDay } from "@/utils/meetings";
 
-const RECENT_DAYS = 60;
+/** Past days stay listed for a school year, so parents can find teachers' notes. */
+const RECENT_DAYS = 365;
 const daysAgo = (today: string, n: number) => new Date(Date.parse(`${today}T12:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
 
 /**
  * GET /api/meetings?schoolId=   staff: the school's meeting days (teachers: the ones they take part in)
  * GET /api/meetings             parents: meeting days for their children, at any school
- * Upcoming days, and those of the last 60 days.
+ * Upcoming days, and those of the last year.
  */
 export async function GET(req: NextRequest) {
   try {
@@ -38,14 +39,16 @@ export async function GET(req: NextRequest) {
       const days = schools.length
         ? await MeetingDay.find({ school: { $in: schools }, status: { $in: ["published", "cancelled"] }, date: { $gte: earliest } }).sort({ date: 1, startTime: 1 }).lean<DayDoc[]>()
         : [];
-      const mine = await MeetingBooking.find({ day: { $in: days.map((d) => d._id) }, parent: user._id }).select("day status").lean<{ day: unknown; status: string }[]>();
+      const mine = await MeetingBooking.find({ day: { $in: days.map((d) => d._id) }, parent: user._id }).select("day status teacherNotes").lean<{ day: unknown; status: string; teacherNotes?: string }[]>();
       const out = days
         .map((d) => {
           const kids = children.filter((c) => String(c.school) === String(d.school) && inScope(d, c.class));
-          const booked = mine.filter((b) => String(b.day) === String(d._id) && b.status === "booked").length;
+          const ours = mine.filter((b) => String(b.day) === String(d._id) && b.status === "booked");
+          const booked = ours.length;
+          const notes = ours.filter((b) => b.teacherNotes).length;
           // A cancelled day only shows if the parent had bookings on it
           if (!kids.length || (d.status === "cancelled" && !mine.some((b) => String(b.day) === String(d._id)))) return null;
-          return { ...dayShape(d, clocks.get(String(d.school))!.tz, { forParent: true }), children: kids.map((k) => ({ id: String(k._id), name: nameOf(k), className: k.class?.name || "" })), booked };
+          return { ...dayShape(d, clocks.get(String(d.school))!.tz, { forParent: true }), children: kids.map((k) => ({ id: String(k._id), name: nameOf(k), className: k.class?.name || "" })), booked, notes };
         })
         .filter(Boolean);
       return NextResponse.json({ success: true, who: "parent", days: out });
@@ -63,11 +66,18 @@ export async function GET(req: NextRequest) {
     const staffIds = new Set(staff.map((s) => s.id));
     const me = String(user._id);
     if (!access.manages) days = days.filter((d) => dayTeachers(d, map, staffIds).has(me));
-    const counts = await MeetingBooking.aggregate<{ _id: { day: unknown; teacher: unknown } ; n: number }>([
+    const counts = await MeetingBooking.aggregate<{ _id: { day: unknown; teacher: unknown }; n: number; open: number }>([
       { $match: { day: { $in: days.map((d) => d._id) }, status: "booked" } },
-      { $group: { _id: { day: "$day", teacher: "$teacher" }, n: { $sum: 1 } } },
+      {
+        $group: {
+          _id: { day: "$day", teacher: "$teacher" },
+          n: { $sum: 1 },
+          // Not yet recorded: no outcome and no notes
+          open: { $sum: { $cond: [{ $and: [{ $eq: [{ $ifNull: ["$outcome", ""] }, ""] }, { $eq: [{ $ifNull: ["$teacherNotes", ""] }, ""] }] }, 1, 0] } },
+        },
+      },
     ]);
-    const countOf = (dayId: unknown, teacher?: string) => counts.filter((c) => String(c._id.day) === String(dayId) && (!teacher || String(c._id.teacher) === teacher)).reduce((n, c) => n + c.n, 0);
+    const countOf = (dayId: unknown, teacher?: string, k: "n" | "open" = "n") => counts.filter((c) => String(c._id.day) === String(dayId) && (!teacher || String(c._id.teacher) === teacher)).reduce((n, c) => n + c[k], 0);
 
     return NextResponse.json({
       success: true,
@@ -80,6 +90,7 @@ export async function GET(req: NextRequest) {
         ...dayShape(d, tz),
         teacherCount: dayTeachers(d, map, staffIds).size,
         booked: access.manages ? countOf(d._id) : countOf(d._id, me),
+        toRecord: access.manages ? countOf(d._id, undefined, "open") : countOf(d._id, me, "open"),
       })),
       // For the meeting day form
       classes: classes.map((c) => ({ id: String(c._id), name: c.name || "Class" })),

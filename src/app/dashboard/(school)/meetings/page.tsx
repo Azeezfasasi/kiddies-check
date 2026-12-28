@@ -12,7 +12,7 @@ import TeacherDay, { type TeacherData } from "@/components/meetings/TeacherDay";
 import type { ChildView, DayInfo, Option } from "@/components/meetings/types";
 import { clock12, FORMAT_LABELS } from "@/utils/meetings";
 
-type ListDay = DayInfo & { booked: number; teacherCount?: number; children?: { id: string; name: string; className: string }[] };
+type ListDay = DayInfo & { booked: number; notes?: number; toRecord?: number; teacherCount?: number; children?: { id: string; name: string; className: string }[] };
 type ListData = { who: string; manages?: boolean; canWrite?: boolean; today?: string; days: ListDay[]; classes?: Option[]; teachers?: Option[] };
 type ParentData = { who: "parent"; canWrite: boolean; schoolName: string; day: DayInfo; children: ChildView[] };
 type Detail = ParentData | (OverviewData & { who: string; manages: true }) | (TeacherData & { who: "teacher" });
@@ -182,6 +182,8 @@ export default function MeetingsPage() {
           {d.children && <span className="inline-flex items-center gap-1"><Users className="h-3.5 w-3.5" aria-hidden="true" />{d.children.map((c) => c.name.split(" ")[0]).join(", ")}</span>}
           <span>{d.booked} meeting{d.booked === 1 ? "" : "s"} booked{parent ? "" : list.manages ? "" : " with you"}</span>
           {d.teacherCount !== undefined && list.manages && <span>{d.teacherCount} teacher{d.teacherCount === 1 ? "" : "s"}</span>}
+          {!!d.notes && <span className="font-semibold text-kc-navy">{d.notes} note{d.notes === 1 ? "" : "s"} from teachers</span>}
+          {!parent && d.over && d.status === "published" && !!d.toRecord && <span className="font-semibold text-amber-800">{d.toRecord} meeting{d.toRecord === 1 ? "" : "s"} still to record</span>}
         </p>
       </button>
     </li>
@@ -224,7 +226,7 @@ function ParentDay({ data, onChanged }: { data: ParentData; onChanged: () => voi
     d.status === "cancelled"
       ? "This meeting day has been cancelled."
       : d.over
-        ? "This meeting day is over."
+        ? "This meeting day is over. Teachers' notes from your meetings show below once they've written them."
         : d.state === "not-open"
           ? `Booking opens ${d.opensLabel}. You'll be able to choose times then.`
           : d.state === "closed"
@@ -253,7 +255,7 @@ function ParentDay({ data, onChanged }: { data: ParentData; onChanged: () => voi
             {c.name}
             {c.className && <span className="ml-2 text-sm font-normal text-slate-500">{c.className}</span>}
           </h2>
-          <ChildBooking dayId={d.id} dayTitle={d.title} date={d.date} child={c} format={d.format} canBook={canBook} forParent onChanged={onChanged} />
+          <ChildBooking dayId={d.id} dayTitle={d.title} date={d.date} child={c} format={d.format} canBook={canBook} forParent past={d.over} onChanged={onChanged} />
         </section>
       ))}
     </div>

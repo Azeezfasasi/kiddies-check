@@ -7,6 +7,7 @@ import { btn, ConfirmDialog, inputClass } from "@/components/dashboard-ui";
 import { api } from "@/components/payroll/PayrollUi";
 import { clock12, type BookingFormat, type MeetingFormat } from "@/utils/meetings";
 import { downloadIcs, icsFileName, parentEvent } from "@/utils/meetingCalendar";
+import { NotesBlock, OutcomeBadge } from "./RecordMeeting";
 import type { ChildView, SlotState } from "./types";
 
 const SLOT_STYLE: Record<SlotState, string> = {
@@ -31,7 +32,7 @@ type Pick = { teacher: Teacher; time: string; end: string; move: boolean };
  * One child's teachers for a meeting day, with their times. Choose a free time to book, or, with
  * a booking, another time to move it. Used by parents, and by the school booking for a parent.
  */
-export default function ChildBooking({ dayId, dayTitle = "", date = "", child, format, canBook, forParent, onChanged }: { dayId: string; dayTitle?: string; date?: string; child: ChildView; format: MeetingFormat; canBook: boolean; forParent: boolean; onChanged: () => void }) {
+export default function ChildBooking({ dayId, dayTitle = "", date = "", child, format, canBook, forParent, past = false, onChanged }: { dayId: string; dayTitle?: string; date?: string; child: ChildView; format: MeetingFormat; canBook: boolean; forParent: boolean; past?: boolean; onChanged: () => void }) {
   const [pick, setPick] = useState<Pick | null>(null);
   const [choice, setChoice] = useState<BookingFormat>("in-person");
   const [note, setNote] = useState("");
@@ -99,7 +100,8 @@ export default function ChildBooking({ dayId, dayTitle = "", date = "", child, f
                     <CalendarCheck className="h-4 w-4" aria-hidden="true" />
                     {clock12(t.booking.time)} to {clock12(t.booking.end)}
                   </span>
-                  {forParent && (
+                  <OutcomeBadge outcome={t.booking.outcome} />
+                  {forParent && !past && (
                     <button
                       type="button"
                       className={btn.ghost}
@@ -109,7 +111,7 @@ export default function ChildBooking({ dayId, dayTitle = "", date = "", child, f
                       Add to calendar
                     </button>
                   )}
-                  {canBook && (
+                  {canBook && !t.booking.outcome && !t.booking.teacherNotes && (
                     <button type="button" className={btn.danger} onClick={() => setCancel(t)}>
                       Cancel booking
                     </button>
@@ -126,11 +128,12 @@ export default function ChildBooking({ dayId, dayTitle = "", date = "", child, f
                 {t.booking.format === "online" ? <Video className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> : <MapPin className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />}
                 <span className="min-w-0 [overflow-wrap:anywhere]">
                   {t.booking.where}
-                  {t.booking.note && <span className="block text-slate-500">Your note: {t.booking.note}</span>}
+                  {t.booking.note && <span className="block text-slate-500">{forParent ? "Your note" : "Parent's note"}: {t.booking.note}</span>}
                 </span>
               </p>
             )}
-            {!t.away && canBook && (
+            {t.booking && <NotesBlock teacher={t.name} notes={t.booking.teacherNotes} notesAt={t.booking.notesAt} notesEditedAt={t.booking.notesEditedAt} />}
+            {!t.away && canBook && !t.booking?.outcome && !t.booking?.teacherNotes && (
               <>
                 {t.booking && <p className="mt-3 text-xs text-slate-500">To move the meeting, choose another time.</p>}
                 <ul className="mt-3 flex flex-wrap gap-1.5" aria-label={`Times with ${t.name}`}>

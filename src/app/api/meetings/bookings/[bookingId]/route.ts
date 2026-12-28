@@ -13,11 +13,13 @@ import {
   checkWindow,
   clashMessage,
   idOf,
+  isRecorded,
   loadDay,
   meetingAccess,
   MeetingRefusal,
   notifyBookingLater,
   type OkAccess,
+  RECORDED_MESSAGE,
   schoolClock,
   type StudentDoc,
 } from "@/app/server/lib/meetings";
@@ -44,6 +46,7 @@ async function load(req: NextRequest, bookingId: string) {
   // Parents: their own child's bookings only
   if (ok.who === "parent" && idOf(student.parent) !== String(auth.user._id)) return { response: fail("Booking not found", 404) };
   if (ok.who !== "parent" && !ok.manages) return { response: fail("Only school leaders and learning specialists can change bookings", 403) };
+  if (isRecorded(booking)) return { response: fail(RECORDED_MESSAGE, 409) };
   const { tz } = await schoolClock(String(day.school));
   return { user: auth.user, booking, day, student, access: ok, tz };
 }

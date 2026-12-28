@@ -8,10 +8,10 @@ import Subject from "@/app/server/models/Subject";
 import User from "@/app/server/models/User";
 import { isMemberAs } from "@/app/server/lib/health";
 import { allowedAt, type GateMode, schoolFeatureLevels } from "@/app/server/lib/schoolFeatures";
-import { getSettings, localParts, staffOf, zonedToDate } from "@/app/server/lib/staffAttendance";
+import { addDays, getSettings, localParts, staffOf, zonedToDate } from "@/app/server/lib/staffAttendance";
 import { notifyEach, runAfterResponse } from "@/app/server/lib/push/fanout";
 import { sendEmailViaBrevo } from "@/app/server/utils/brevoEmailService";
-import { bookingEmail, cancelledEmail, dayCancelledEmail, meetingDayEmail, type MeetingEmail, nudgeEmail } from "@/app/server/templates/meetingEmailTemplates";
+import { bookingEmail, cancelledEmail, dayCancelledEmail, meetingDayEmail, type MeetingEmail, notesEmail, nudgeEmail } from "@/app/server/templates/meetingEmailTemplates";
 import { featureMessage } from "@/utils/schoolFeatures";
 import { type CalEvent, icsFileName, meetingIcs, parentEvent } from "@/utils/meetingCalendar";
 import {
@@ -31,7 +31,10 @@ import {
   type MeetingFormat,
   MeetingInputError,
   meetingsLink,
+  type MeetingOutcome,
+  notesText,
   nudgeText,
+  RECORD_DAYS,
   type DayStatus,
 } from "@/utils/meetings";
 
@@ -43,6 +46,8 @@ import {
  *     free; set their online meeting link
  *   - parents: book a slot with their child's class teacher and subject teachers, and change or
  *     cancel it until booking closes
+ * After each meeting the teacher records whether the family came and writes notes; leaders and
+ * learning specialists can record whether the family came. The parent sees both.
  * Other staff (bursars, support) don't see meetings.
  */
 
@@ -138,6 +143,13 @@ export type BookingDoc = {
   bookedBy: unknown;
   cancelledAt?: Date | null;
   cancelledBy?: unknown;
+  outcome?: MeetingOutcome | "";
+  outcomeAt?: Date | null;
+  outcomeBy?: unknown;
+  teacherNotes?: string;
+  notesAt?: Date | null;
+  notesEditedAt?: Date | null;
+  notesToldAt?: Date | null;
   createdAt?: Date;
   updatedAt?: Date;
 };
@@ -561,4 +573,36 @@ export async function nudgeFamilies(day: DayDoc) {
     ),
   ]);
   return { parents: parents.length };
+}
+
+// ---- After the meeting ----------------------------------------------------------------------
+
+/** Recorded: whether the family came, or the teacher's notes. A recorded meeting can't be moved or cancelled. */
+export const isRecorded = (b: Pick<BookingDoc, "outcome" | "teacherNotes">) => !!b.outcome || !!b.teacherNotes;
+export const RECORDED_MESSAGE = "This meeting has already been recorded, so it can't be moved or cancelled";
+
+/** Why the meeting can't be recorded now, or null: from when it starts until RECORD_DAYS after the day. */
+export function recordRefusal(day: DayDoc, b: Pick<BookingDoc, "status" | "time">, tz: string, now = new Date()) {
+  if (day.status === "cancelled" || b.status !== "booked") return "This meeting was cancelled";
+  if (day.status !== "published") return "This meeting day hasn't been published";
+  if (now < zonedToDate(day.date, b.time, tz)) return "You can record the meeting once it has started";
+  if (now >= zonedToDate(addDays(day.date, RECORD_DAYS + 1), "00:00", tz)) return `Meetings can be recorded for ${RECORD_DAYS} days after the meeting day`;
+  return null;
+}
+
+/** The first time a teacher writes notes: the parent is told (bell, phone and email), once. */
+export async function notifyNotes(o: { booking: BookingDoc; day: DayDoc; student: StudentDoc; teacherName: string }) {
+  const claimed = await MeetingBooking.updateOne({ _id: o.booking._id, notesToldAt: null, teacherNotes: { $ne: "" } }, { $set: { notesToldAt: new Date() } });
+  if (!claimed.modifiedCount) return;
+  const schoolId = String(o.day.school);
+  const parent = idOf(o.booking.parent) || idOf(o.student.parent);
+  const [school, contacts] = await Promise.all([schoolOf(schoolId), contactsFor(parent ? [{ ...o.student, parent }] : [])]);
+  const contact = contacts.get(parent);
+  const child = nameOf(o.student);
+  const url = meetingsLink(o.day._id);
+  const push = contact
+    ? notifyEach([parent], () => ({ kind: "meetings", key: `meetings:booking:${String(o.booking._id)}:notes`, ...notesText({ teacher: o.teacherName, child, date: o.day.date }), url, school: schoolId }), "Push meeting notes")
+    : null;
+  const content = notesEmail({ schoolName: school.name || "Your school", parentName: contact?.name || o.student.guardian?.name || "", title: o.day.title, dateLabel: dayLabel(o.day.date), teacher: o.teacherName, child, url: `${appUrl()}${url}` });
+  await Promise.all([push, sendEmail(contact?.email || o.student.guardian?.email || "", content, school.email || null, "meeting-notes")]);
 }
