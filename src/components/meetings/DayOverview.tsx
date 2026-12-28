@@ -1,23 +1,26 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { CalendarCheck, Clock, Pencil, Send, Trash2, UserCog, Users, XCircle } from "lucide-react";
+import { BellRing, CalendarCheck, Clock, FileDown, Loader2, Pencil, Send, Trash2, UserCog, Users, XCircle } from "lucide-react";
 import toast from "react-hot-toast";
 import { btn, ConfirmDialog, EmptyState, inputClass, LoadingBlock, SearchInput, StatTile } from "@/components/dashboard-ui";
 import { api, Modal } from "@/components/payroll/PayrollUi";
-import { type Block, clock12, daySlots } from "@/utils/meetings";
+import { type Block, clock12, daySlots, FORMAT_LABELS, isBlocked, NUDGE_GAP_HOURS } from "@/utils/meetings";
+import { downloadSchedulePdf, scheduleFileName, type ScheduleTeacher } from "@/utils/meetingSchedule";
 import AvailabilityEditor from "./AvailabilityEditor";
 import ChildBooking from "./ChildBooking";
 import type { BookingRow, ChildView, DayInfo } from "./types";
 
 export type OverviewData = {
   day: DayInfo;
+  schoolName: string;
+  nudgedAt: string | null;
   canWrite: boolean;
   locked: boolean;
   teachers: { id: string; name: string; roles: string[]; away: boolean; blocked: Block[]; onlineLink: string; booked: number; free: number }[];
   bookings: BookingRow[];
   pupils: { id: string; name: string; className: string; hasParent: boolean }[];
-  families: { pupils: number; booked: number };
+  families: { pupils: number; booked: number; notBooked: number };
 };
 
 type Tab = "bookings" | "teachers" | "book";
@@ -27,7 +30,8 @@ export default function DayOverview({ data, onEdit, onChanged, onDeleted }: { da
   const d = data.day;
   const [tab, setTab] = useState<Tab>("bookings");
   const [teacher, setTeacher] = useState("");
-  const [confirm, setConfirm] = useState<"publish" | "cancel" | "delete" | null>(null);
+  const [confirm, setConfirm] = useState<"publish" | "cancel" | "delete" | "nudge" | null>(null);
+  const [printing, setPrinting] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [cancelRow, setCancelRow] = useState<BookingRow | null>(null);
@@ -61,9 +65,46 @@ export default function DayOverview({ data, onEdit, onChanged, onDeleted }: { da
     if (pupil) loadChild(pupil);
   };
 
+  const nudgedRecently = !!data.nudgedAt && Date.now() - new Date(data.nudgedAt).getTime() < NUDGE_GAP_HOURS * 3_600_000;
+  const canNudge = can && d.state === "open" && data.families.notBooked > 0 && !nudgedRecently;
+
+  /** Everyone's schedule (or the chosen teacher's), meetings only, for the front desk. */
+  const print = async () => {
+    setPrinting(true);
+    try {
+      const chosen = data.teachers.filter((t) => !teacher || t.id === teacher);
+      const teachers: ScheduleTeacher[] = chosen.map((t) => ({
+        name: t.name,
+        roles: t.roles,
+        away: t.away,
+        rows: slots.map((s) => {
+          const b = data.bookings.find((x) => x.teacherId === t.id && x.time === s.time);
+          return b
+            ? { time: s.time, end: s.end, status: "booked" as const, pupil: b.student, className: b.className, parent: b.parent, online: b.format === "online", note: b.note }
+            : { time: s.time, end: s.end, status: isBlocked(s, t.blocked) ? ("blocked" as const) : ("free" as const) };
+        }),
+      }));
+      await downloadSchedulePdf(
+        { school: data.schoolName, title: d.title, dateLabel: d.dateLabel, hours: `${clock12(d.startTime)} to ${clock12(d.endTime)}`, where: `${FORMAT_LABELS[d.format]}${d.format !== "online" && d.location ? ` · ${d.location}` : ""}`, printedAt: new Date(), teachers, showFree: chosen.length === 1 },
+        scheduleFileName(d.title, d.date, chosen.length === 1 ? chosen[0].name : "")
+      );
+    } catch {
+      toast.error("Couldn't make the PDF");
+    } finally {
+      setPrinting(false);
+    }
+  };
+
   const act = async () => {
     setBusy(true);
     try {
+      if (confirm === "nudge") {
+        const r = (await api(`/api/meetings/${d.id}/nudge`, "POST")) as { parents: number };
+        toast.success(`Reminding ${r.parents} famil${r.parents === 1 ? "y" : "ies"} by email, the bell and phone alerts`);
+        setConfirm(null);
+        onChanged();
+        return;
+      }
       if (confirm === "delete") {
         await api(`/api/meetings/${d.id}`, "DELETE");
         toast.success("Draft deleted");
@@ -113,6 +154,22 @@ export default function DayOverview({ data, onEdit, onChanged, onDeleted }: { da
           ) : (
             <button type="button" className={btn.danger} onClick={() => setConfirm("cancel")}><XCircle className="h-4 w-4" aria-hidden="true" />Cancel meeting day</button>
           )}
+        </div>
+      )}
+
+      {d.status !== "draft" && d.status !== "cancelled" && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className={btn.secondary} onClick={print} disabled={printing || !data.teachers.length}>
+            {printing ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <FileDown className="h-4 w-4" aria-hidden="true" />}
+            {teacher ? `Print ${data.teachers.find((t) => t.id === teacher)?.name || "teacher"}'s list` : "Print the schedule"}
+          </button>
+          {can && d.state === "open" && (
+            <button type="button" className={btn.secondary} onClick={() => setConfirm("nudge")} disabled={!canNudge} title={nudgedRecently ? `Families were reminded in the last ${NUDGE_GAP_HOURS} hours` : undefined}>
+              <BellRing className="h-4 w-4" aria-hidden="true" />
+              {data.families.notBooked ? data.families.notBooked === 1 ? "Remind 1 family who hasn't booked" : `Remind ${data.families.notBooked} families who haven't booked` : "Every family has booked"}
+            </button>
+          )}
+          {nudgedRecently && <span className="text-xs text-slate-500">Last reminded {new Date(data.nudgedAt!).toLocaleString("en-GB", { weekday: "short", hour: "numeric", minute: "2-digit" })}</span>}
         </div>
       )}
 
@@ -240,9 +297,11 @@ export default function DayOverview({ data, onEdit, onChanged, onDeleted }: { da
 
       {confirm && (
         <ConfirmDialog
-          title={confirm === "publish" ? "Publish this meeting day?" : confirm === "cancel" ? "Cancel this meeting day?" : "Delete this draft?"}
+          title={confirm === "nudge" ? "Remind families who haven't booked?" : confirm === "publish" ? "Publish this meeting day?" : confirm === "cancel" ? "Cancel this meeting day?" : "Delete this draft?"}
           message={
-            confirm === "publish" ? (
+            confirm === "nudge" ? (
+              `${data.families.notBooked} famil${data.families.notBooked === 1 ? "y has" : "ies have"} a child with no meeting booked. They'll get an email, a bell alert and a phone alert asking them to book before ${d.closesLabel}. You can do this once every ${NUDGE_GAP_HOURS} hours.`
+            ) : confirm === "publish" ? (
               `Parents of pupils in the classes taking part will be told by email, the bell and phone alerts. ${new Date(d.bookingOpensAt) > new Date() ? `They can book from ${d.opensLabel}.` : "They can book straight away."}`
             ) : confirm === "cancel" ? (
               <span className="block space-y-2">
@@ -258,8 +317,8 @@ export default function DayOverview({ data, onEdit, onChanged, onDeleted }: { da
               "Nobody has been told about it yet."
             )
           }
-          confirmLabel={confirm === "publish" ? "Publish" : confirm === "cancel" ? "Cancel meeting day" : "Delete draft"}
-          tone={confirm === "publish" ? "primary" : "danger"}
+          confirmLabel={confirm === "nudge" ? "Send reminders" : confirm === "publish" ? "Publish" : confirm === "cancel" ? "Cancel meeting day" : "Delete draft"}
+          tone={confirm === "publish" || confirm === "nudge" ? "primary" : "danger"}
           busy={busy}
           onConfirm={act}
           onCancel={() => setConfirm(null)}

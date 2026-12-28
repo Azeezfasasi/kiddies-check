@@ -1,15 +1,20 @@
 "use client";
 
-import { CalendarCheck, Clock, Users } from "lucide-react";
-import { StatTile } from "@/components/dashboard-ui";
-import { type Block, clock12 } from "@/utils/meetings";
+import { useState } from "react";
+import { CalendarCheck, CalendarPlus, Clock, FileDown, Loader2, Users } from "lucide-react";
+import toast from "react-hot-toast";
+import { btn, StatTile } from "@/components/dashboard-ui";
+import { type Block, clock12, FORMAT_LABELS } from "@/utils/meetings";
+import { downloadIcs, icsFileName, teacherEvent } from "@/utils/meetingCalendar";
+import { downloadSchedulePdf, scheduleFileName } from "@/utils/meetingSchedule";
 import AvailabilityEditor from "./AvailabilityEditor";
 import type { BookingRow, DayInfo } from "./types";
 
 export type TeacherData = {
   day: DayInfo;
+  schoolName: string;
   canWrite: boolean;
-  me: { id: string; roles: string[]; blocked: Block[]; onlineLink: string; away: boolean };
+  me: { id: string; name: string; roles: string[]; blocked: Block[]; onlineLink: string; away: boolean };
   slots: { time: string; end: string; blocked: boolean; booking: BookingRow | null }[];
 };
 
@@ -18,8 +23,58 @@ export default function TeacherDay({ data, onChanged }: { data: TeacherData; onC
   const booked = data.slots.filter((s) => s.booking);
   const free = data.slots.filter((s) => !s.blocked && !s.booking).length;
   const editable = data.canWrite && data.day.status === "published" && !data.day.over;
+  const [printing, setPrinting] = useState(false);
+  const d = data.day;
+  const print = async () => {
+    setPrinting(true);
+    try {
+      await downloadSchedulePdf(
+        {
+          school: data.schoolName,
+          title: d.title,
+          dateLabel: d.dateLabel,
+          hours: `${clock12(d.startTime)} to ${clock12(d.endTime)}`,
+          where: `${FORMAT_LABELS[d.format]}${d.format !== "online" && d.location ? ` · ${d.location}` : ""}`,
+          printedAt: new Date(),
+          showFree: true,
+          teachers: [
+            {
+              name: data.me.name || "Your meetings",
+              roles: data.me.roles,
+              away: data.me.away,
+              rows: data.slots.map((s) => ({ time: s.time, end: s.end, status: s.booking ? "booked" : s.blocked ? "blocked" : "free", pupil: s.booking?.student, className: s.booking?.className, parent: s.booking?.parent, online: s.booking?.format === "online", note: s.booking?.note })),
+            },
+          ],
+        },
+        scheduleFileName(d.title, d.date, data.me.name || "my list")
+      );
+    } catch {
+      toast.error("Couldn't make the PDF");
+    } finally {
+      setPrinting(false);
+    }
+  };
+  const addToCalendar = () =>
+    downloadIcs(
+      booked.map((s) => teacherEvent({ id: s.booking!.id, startsAt: s.booking!.startsAt, endsAt: s.booking!.endsAt, dayTitle: d.title, child: s.booking!.student, className: s.booking!.className, parent: s.booking!.parent, where: s.booking!.where, note: s.booking!.note, online: s.booking!.format === "online", url: window.location.href })),
+      icsFileName(d.title, d.date)
+    );
   return (
     <div className="space-y-6">
+      {d.status !== "cancelled" && (
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={btn.secondary} onClick={print} disabled={printing}>
+            {printing ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <FileDown className="h-4 w-4" aria-hidden="true" />}
+            Print my list
+          </button>
+          {booked.length > 0 && !d.over && (
+            <button type="button" className={btn.secondary} onClick={addToCalendar}>
+              <CalendarPlus className="h-4 w-4" aria-hidden="true" />
+              Add to my calendar
+            </button>
+          )}
+        </div>
+      )}
       <div className="grid gap-3 sm:grid-cols-3">
         <StatTile icon={CalendarCheck} label="Meetings booked" value={booked.length} tone="leaf" />
         <StatTile icon={Clock} label="Times still free" value={free} tone="sun" index={1} />

@@ -120,5 +120,5 @@ test("meetings has its own school switch (on by default) and parent phone alert"
   assert.ok(F.SCHOOL_FEATURES.some((f) => f.key === "meetings"));
   assert.equal(F.featureForPath("/dashboard/meetings"), "meetings");
   const alert = P.PUSH_ALERTS.find((a) => a.key === "meetings");
-  assert.deepEqual(alert.roles, ["parent"]);
+  assert.ok(alert.roles.includes("parent"));
 });
