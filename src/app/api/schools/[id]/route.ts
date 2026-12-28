@@ -3,6 +3,9 @@ import { authenticate } from "@/app/server/middleware/auth";
 import { connectDB } from "@/utils/db";
 import { Types } from "mongoose";
 import School from "@/app/server/models/School";
+import User from "@/app/server/models/User";
+import { storedImageUrl } from "@/app/server/lib/imageStorage";
+import { readSchoolDetails, SchoolInputError } from "@/utils/schoolDetails";
 import { type NextRequest, NextResponse } from "next/server";
 import { can } from "@/utils/roles";
 import { deactivateMembershipsForDeletedSchool, removeMembershipsForPermanentlyDeletedSchool } from "@/app/server/lib/schoolMembers";
@@ -69,16 +72,18 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
         );
       }
 
-      const body = await req.json();
-      const { name, email, phone, location, model, website, description, schoolType } =
-        body;
+      const body = await req.json().catch(() => ({}));
+      let fields;
+      try {
+        fields = readSchoolDetails(body, { creating: false, currentLogo: school.logo || "" });
+      } catch (error) {
+        if (error instanceof SchoolInputError) return NextResponse.json({ success: false, error: error.message }, { status: 400 });
+        throw error;
+      }
 
       // Check if email is being changed and if new email exists
-      if (email && email.toLowerCase() !== school.email.toLowerCase()) {
-        const existingSchool = await School.findOne({
-          email: email.toLowerCase(),
-          _id: { $ne: id },
-        });
+      if (fields.email && fields.email !== school.email.toLowerCase()) {
+        const existingSchool = await School.findOne({ email: fields.email, _id: { $ne: id } });
         if (existingSchool) {
           return NextResponse.json(
             { error: "Email already in use by another school" },
@@ -87,18 +92,16 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
         }
       }
 
-      // Update fields
-      if (name) school.name = name;
-      if (email) school.email = email.toLowerCase();
-      if (phone !== undefined) school.phone = phone;
-      if (location !== undefined) school.location = location;
-      if (model !== undefined) school.model = model;
-      if (website !== undefined) school.website = website;
-      if (description !== undefined) school.description = description;
-      if (schoolType !== undefined) school.schoolType = schoolType;
-
+      // A new logo goes to Cloudinary; only its URL is saved. "" removes it.
+      if (fields.logo) fields.logo = await storedImageUrl(fields.logo, "kiddies-check/school-logos");
+      Object.assign(school, fields);
       school.updatedAt = new Date();
       await school.save();
+
+      // The school leader's profile keeps a copy of the logo (some pages read it): keep them the same
+      if (fields.logo !== undefined && school.principal) {
+        await User.updateOne({ _id: school.principal }, { $set: { schoolLogo: fields.logo } });
+      }
 
       return NextResponse.json(
         {

@@ -4,6 +4,8 @@ import { connectDB } from "@/utils/db";
 import { Types } from "mongoose";
 import School from "@/app/server/models/School";
 import User from "@/app/server/models/User";
+import { storedImageUrl } from "@/app/server/lib/imageStorage";
+import { readSchoolDetails, SchoolInputError } from "@/utils/schoolDetails";
 import { type NextRequest, NextResponse } from "next/server";
 import { can } from "@/utils/roles";
 
@@ -108,19 +110,17 @@ async function postHandler(req: NextRequest) {
         );
       }
 
-      const body = await req.json();
-      const { name, email, phone, location, model, website, description } =
-        body;
-
-      if (!name || !email) {
-        return NextResponse.json(
-          { error: "Name and email are required" },
-          { status: 400 }
-        );
+      const body = await req.json().catch(() => ({}));
+      let fields;
+      try {
+        fields = readSchoolDetails(body, { creating: true });
+      } catch (error) {
+        if (error instanceof SchoolInputError) return NextResponse.json({ success: false, error: error.message }, { status: 400 });
+        throw error;
       }
 
       // Check if email already exists
-      const existingSchool = await School.findOne({ email: email.toLowerCase() });
+      const existingSchool = await School.findOne({ email: fields.email });
       if (existingSchool) {
         return NextResponse.json(
           { error: "School with this email already exists" },
@@ -128,14 +128,10 @@ async function postHandler(req: NextRequest) {
         );
       }
 
+      // A logo goes to Cloudinary; only its URL is saved
+      if (fields.logo) fields.logo = await storedImageUrl(fields.logo, "kiddies-check/school-logos");
       const newSchool = new School({
-        name,
-        email: email.toLowerCase(),
-        phone,
-        location,
-        model,
-        website,
-        description,
+        ...fields,
         isActive: true,
         approvalStatus: "approved", // Admin-created schools are auto-approved
         approvedAt: new Date(),
