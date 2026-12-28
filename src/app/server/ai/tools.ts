@@ -31,6 +31,7 @@ import Blog from "@/app/server/models/Blog";
 import Gallery from "@/app/server/models/Gallery";
 import FeeStructure from "@/app/server/models/FeeStructure";
 import { Subscriber, Campaign } from "@/app/server/models/Newsletter";
+import { normalStatus, STATUS_LABELS } from "@/utils/admissions";
 import { addDays, isStaffAt, localParts, getSettings, staffRegister } from "@/app/server/lib/staffAttendance";
 
 export interface AiTool {
@@ -661,17 +662,18 @@ export const AI_TOOLS: AiTool[] = [
 
   {
     name: "list_prospective_students",
-    description: "Prospective (applicant) pupils awaiting or past admission decisions.",
-    parameters: { type: "object", properties: { schoolId: { type: "string" }, status: { type: "string", enum: ["pending", "approved", "rejected"] }, limit: { type: "number" } } },
+    description: "Admissions: applications for a place (online form or added at parent sign-up) and the step each has reached.",
+    parameters: { type: "object", properties: { schoolId: { type: "string" }, status: { type: "string", enum: ["applied", "interview", "interviewed", "waiting", "admitted", "enrolled", "not-admitted", "withdrawn"] }, limit: { type: "number" } } },
     available: (s) => s.canRead("prospective"),
     async run(scope, { schoolId, status, limit }) {
       const schools = resolveSchools(scope, schoolId);
       if (schools && schools.length === 0) return noAccess("that school");
       const filter: Loose = { ...schoolFilter(schools) };
-      if (status) filter.status = status;
+      // Older records may still say pending / approved / rejected until the school opens Admissions
+      if (status) filter.status = { $in: [status, ...({ applied: ["pending"], enrolled: ["approved"], "not-admitted": ["rejected"] } as Loose)[status] || []] };
       const rows = await ProspectiveStudent.find(filter).sort({ createdAt: -1 }).limit(clampLimit(limit, 30, 15))
-        .populate("school", "name").select("firstName lastName gradeLevel className status parentName school createdAt").lean<Loose[]>();
-      return rows.map((r) => ({ name: fullName(r), class: r.className || r.gradeLevel, status: r.status, parent: r.parentName, school: r.school?.name, applied: r.createdAt }));
+        .populate("school", "name").select("firstName lastName gradeLevel className status parentName school createdAt source").lean<Loose[]>();
+      return rows.map((r) => ({ name: fullName(r), class: r.className || r.gradeLevel, status: STATUS_LABELS[normalStatus(r.status)], from: r.source === "online" ? "online form" : "parent sign-up", parent: r.parentName, school: r.school?.name, applied: r.createdAt }));
     },
   },
 

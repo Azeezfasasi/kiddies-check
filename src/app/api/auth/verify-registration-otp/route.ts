@@ -121,7 +121,10 @@ async function postHandler(request: NextRequest) {
               parentName: `${user.firstName} ${user.lastName}`,
               parentEmail: user.email,
               parentPhone: user.phone,
-              status: 'pending',
+              source: 'signup',
+              status: 'applied',
+              statusAt: new Date(),
+              history: [{ status: 'applied', at: new Date() }],
               createdAt: new Date(),
             });
             
