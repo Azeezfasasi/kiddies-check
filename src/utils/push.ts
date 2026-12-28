@@ -29,6 +29,8 @@ export const PUSH_ALERTS = [
   { key: "sick-bay", label: "Sick bay and medicine", help: "When a child visits the sick bay or is given medicine at school", roles: ["parent", "teacher", "learning-specialist"] },
   // Parents: meeting days, bookings and reminders; teachers: the evening-before summary
   { key: "meetings", label: "Parent–teacher meetings", help: "Meeting days opening for booking, changes to bookings, and reminders the day before and an hour before", roles: ["parent", "teacher"] },
+  // School leaders and learning specialists: applications from the online admissions form
+  { key: "admissions", label: "New applications", help: "When a family sends an application for a place", roles: ["school-leader", "learning-specialist"] },
   // Admins
   { key: "registrations", label: "New registrations", help: "When someone signs up and needs approval", roles: ["admin"] },
   { key: "demo-requests", label: "Demo requests", help: "When a school asks for a demo", roles: ["admin"] },

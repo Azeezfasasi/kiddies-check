@@ -54,7 +54,7 @@ const COLLECTIONS: Record<string, Model<any>> = {
 const ALLOWED_OPERATORS = new Set([
   "$eq", "$ne", "$gt", "$gte", "$lt", "$lte", "$in", "$nin", "$exists", "$regex", "$options", "$and", "$or", "$nor", "$not", "$size", "$elemMatch",
 ]);
-const SECRET_KEY = /password|token|otp|secret|accesscode|apikey|medicalinfo/i;
+const SECRET_KEY = /password|token|otp|secret|accesscode|apikey|medicalinfo|iphash/i;
 
 function validateFilter(value: unknown, depth = 0): string | null {
   if (depth > 6) return "Filter is nested too deeply.";
