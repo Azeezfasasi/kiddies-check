@@ -16,178 +16,7 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
-import type { Loose } from "@/types/loose";
-
-// Separate memoized modal components to prevent recreation on parent render
-const AddEditModal = React.memo(({
-  isOpen,
-  isEdit,
-  onClose,
-  onSubmit,
-  formData,
-  setFormData,
-}: {
-  isOpen: boolean;
-  isEdit: boolean;
-  onClose: () => void;
-  onSubmit: (e: React.FormEvent) => void;
-  formData: Loose;
-  setFormData: React.Dispatch<React.SetStateAction<Loose>>;
-}) => {
-  if (!isOpen) return null;
-
-  return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-96 overflow-y-auto">
-        <div className="flex items-center justify-between p-6 border-b">
-          <h2 className="text-xl font-bold text-kc-ink">
-            {isEdit ? "Edit School" : "Add New School"}
-          </h2>
-          <button
-            onClick={onClose}
-            className="text-slate-400 hover:text-slate-600"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        <div className="p-6 space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">
-                School Name *
-              </label>
-              <input
-                type="text"
-                value={formData.name}
-                onChange={(e) =>
-                  setFormData({ ...formData, name: e.target.value })
-                }
-                className="w-full px-3 py-2 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-kc-navy/20"
-                placeholder="Enter school name"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">
-                Email *
-              </label>
-              <input
-                type="email"
-                value={formData.email}
-                onChange={(e) =>
-                  setFormData({ ...formData, email: e.target.value })
-                }
-                className="w-full px-3 py-2 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-kc-navy/20"
-                placeholder="Enter email"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">
-                Phone
-              </label>
-              <input
-                type="tel"
-                value={formData.phone}
-                onChange={(e) =>
-                  setFormData({ ...formData, phone: e.target.value })
-                }
-                className="w-full px-3 py-2 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-kc-navy/20"
-                placeholder="Enter phone number"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">
-                Location
-              </label>
-              <input
-                type="text"
-                value={formData.location}
-                onChange={(e) =>
-                  setFormData({ ...formData, location: e.target.value })
-                }
-                className="w-full px-3 py-2 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-kc-navy/20"
-                placeholder="Enter location"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">
-                School Model
-              </label>
-              <select value={formData.model} onChange={(e) => setFormData({ ...formData, model: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-kc-navy/20 bg-white">
-                <option value="">Select model</option>
-                <option value="primary">Primary</option>
-                <option value="secondary">Secondary</option>
-                <option value="both">Both Primary and Secondary</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">
-                School Type
-              </label>
-              <select value={formData.schoolType} onChange={(e) => setFormData({ ...formData, schoolType: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-kc-navy/20 bg-white">
-                <option value="">Select type</option>
-                <option value="my-childs-school">My Child&apos;s School</option>
-                <option value="home-school">Home School</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">
-                Website <span className="text-slate-600">(Optional)</span>
-              </label>
-              <input
-                type="url"
-                value={formData.website}
-                onChange={(e) =>
-                  setFormData({ ...formData, website: e.target.value })
-                }
-                className="w-full px-3 py-2 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-kc-navy/20"
-                placeholder="Enter website URL"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Description
-            </label>
-            <textarea
-              value={formData.description}
-              onChange={(e) =>
-                setFormData({ ...formData, description: e.target.value })
-              }
-              rows={3}
-              className="w-full px-3 py-2 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-kc-navy/20"
-              placeholder="Enter school description"
-            />
-          </div>
-        </div>
-
-        <div className="flex items-center justify-end gap-3 p-6 border-t bg-slate-50">
-          <button
-            onClick={onClose}
-            className="px-4 py-2 text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={onSubmit}
-            className="px-4 py-2 text-white bg-kc-navy rounded-full hover:bg-kc-navy font-semibold"
-          >
-            {isEdit ? "Update School" : "Add School"}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-});
-
-AddEditModal.displayName = "AddEditModal";
+import SchoolDetailsModal, { type SchoolRow } from "./SchoolDetailsModal";
 
 const DeleteConfirmModal = React.memo(({ isOpen, onClose, onConfirm, schoolName }: { isOpen: boolean; onClose: () => void; onConfirm: () => void; schoolName?: string }) => {
   if (!isOpen) return null;
@@ -248,16 +77,6 @@ export default function SchoolManagement() {
   const [showEditModal, setShowEditModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [selectedSchool, setSelectedSchool] = useState(null);
-  const [formData, setFormData] = useState<Loose>({
-    name: "",
-    email: "",
-    phone: "",
-    location: "",
-    model: "",
-    website: "",
-    description: "",
-    schoolType: "",
-  });
 
   // Fetch schools
   const fetchSchools = async () => {
@@ -308,70 +127,20 @@ export default function SchoolManagement() {
     }
   }, [token, page, searchTerm, statusFilter, approvalFilter, schoolTypeFilter]);
 
-  // Handle add school
-  const handleAddSchool = async () => {
-    try {
-      const response = await axios.post("/api/schools", formData, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      if (response.data.success) {
-        toast.success(`${formData.name || "School"} added`);
-        setShowAddModal(false);
-        setFormData({
-          name: "",
-          email: "",
-          phone: "",
-          location: "",
-          model: "",
-          website: "",
-          description: "",
-          schoolType: "",
-        });
-        setPage(1);
-        fetchSchools();
-      }
-    } catch (err) {
-      console.error("Failed to add school:", err);
-      setError(err.response?.data?.error || "Failed to add school");
-    }
+  const openEditModal = (school) => {
+    setSelectedSchool(school);
+    setShowEditModal(true);
   };
-
-  // Handle update school
-  const handleUpdateSchool = async () => {
-    try {
-      const response = await axios.put(
-        `/api/schools/${selectedSchool._id}`,
-        formData,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
-
-      if (response.data.success) {
-        toast.success("School updated");
-        setShowEditModal(false);
-        setSelectedSchool(null);
-        setFormData({
-          name: "",
-          email: "",
-          phone: "",
-          location: "",
-          model: "",
-          website: "",
-          description: "",
-          schoolType: "",
-        });
-        fetchSchools();
-      }
-    } catch (err) {
-      console.error("Failed to update school:", err);
-      setError(err.response?.data?.error || "Failed to update school");
-    }
+  const closeDetails = () => {
+    setShowAddModal(false);
+    setShowEditModal(false);
+    setSelectedSchool(null);
+  };
+  const detailsSaved = (name: string) => {
+    toast.success(showEditModal ? `${name} saved` : `${name} added`);
+    if (showAddModal) setPage(1);
+    closeDetails();
+    fetchSchools();
   };
 
   // Handle delete school
@@ -448,21 +217,6 @@ export default function SchoolManagement() {
     }
   };
 
-  // Open edit modal
-  const openEditModal = (school) => {
-    setSelectedSchool(school);
-    setFormData({
-      name: school.name,
-      email: school.email,
-      phone: school.phone || "",
-      location: school.location || "",
-      model: school.model || "",
-      website: school.website || "",
-      description: school.description || "",
-      schoolType: school.schoolType || "",
-    });
-    setShowEditModal(true);
-  };
 
   return (
     <div>
@@ -845,47 +599,11 @@ export default function SchoolManagement() {
         )}
       </div>
 
-      {/* Modals */}
-      <AddEditModal
-        isOpen={showAddModal}
-        isEdit={false}
-        formData={formData}
-        setFormData={setFormData}
-        onClose={() => {
-          setShowAddModal(false);
-          setFormData({
-            name: "",
-            email: "",
-            phone: "",
-            location: "",
-            model: "",
-            website: "",
-            description: "",
-          });
-        }}
-        onSubmit={handleAddSchool}
-      />
 
-      <AddEditModal
-        isOpen={showEditModal}
-        isEdit={true}
-        formData={formData}
-        setFormData={setFormData}
-        onClose={() => {
-          setShowEditModal(false);
-          setSelectedSchool(null);
-          setFormData({
-            name: "",
-            email: "",
-            phone: "",
-            location: "",
-            model: "",
-            website: "",
-            description: "",
-          });
-        }}
-        onSubmit={handleUpdateSchool}
-      />
+      {/* Modals */}
+      {(showAddModal || showEditModal) && (
+        <SchoolDetailsModal school={showEditModal ? (selectedSchool as SchoolRow | null) : null} token={token} onClose={closeDetails} onSaved={detailsSaved} />
+      )}
 
       <DeleteConfirmModal
         isOpen={showDeleteModal}
