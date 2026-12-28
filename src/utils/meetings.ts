@@ -202,3 +202,46 @@ export function dayCancelledText(o: { title: string; date: string }) {
 }
 
 export const meetingsLink = (dayId?: unknown) => (dayId ? `/dashboard/meetings?day=${String(dayId)}` : "/dashboard/meetings");
+
+// ---- Reminders (stage 2) ----------------------------------------------------------------------
+
+/** The day-before reminder goes at this time (school time) the day before the meetings. */
+export const DAY_BEFORE_AT = "17:00";
+/** The hour-before reminder: this many minutes before each meeting, and not in the last few. */
+export const HOUR_BEFORE_MIN = 60;
+export const HOUR_BEFORE_LAST_MIN = 5;
+/** Leaders can remind families who haven't booked once in this many hours. */
+export const NUDGE_GAP_HOURS = 12;
+
+export type ReminderMeeting = { teacher: string; child: string; time: string };
+
+/** The evening before: one alert per parent, naming their meetings (or the first, if many). */
+export function dayBeforeText(o: { date: string; meetings: ReminderMeeting[] }) {
+  const m = [...o.meetings].sort((a, b) => a.time.localeCompare(b.time));
+  const line = (x: ReminderMeeting) => `${clock12(x.time)} with ${x.teacher} about ${firstName(x.child) || "your child"}`;
+  const body =
+    m.length <= 2
+      ? `Tomorrow (${shortDay(o.date)}): ${m.map(line).join("; ")}.`
+      : `You have ${m.length} meetings tomorrow (${shortDay(o.date)}). The first is at ${line(m[0])}.`;
+  return { title: m.length === 1 ? "Meeting tomorrow" : "Meetings tomorrow", body };
+}
+
+export function hourBeforeText(o: { teacher: string; child: string; time: string; online: boolean; place?: string }) {
+  const where = o.online ? " Tap for the meeting link." : o.place ? ` At ${o.place}.` : "";
+  return { title: `Meeting at ${clock12(o.time)}`, body: `Your meeting with ${o.teacher} about ${firstName(o.child) || "your child"} starts at ${clock12(o.time)}.${where}` };
+}
+
+/** The evening before, to each teacher with bookings. */
+export function teacherDayBeforeText(o: { date: string; count: number; first: string; last: string }) {
+  return {
+    title: o.count === 1 ? "Meeting tomorrow" : "Meetings tomorrow",
+    body: o.count === 1 ? `You have 1 parent meeting tomorrow (${shortDay(o.date)}) at ${clock12(o.first)}.` : `You have ${o.count} parent meetings tomorrow (${shortDay(o.date)}), from ${clock12(o.first)} to ${clock12(o.last)}.`,
+  };
+}
+
+/** Sent by a school leader to parents who haven't booked for a child yet. */
+export function nudgeText(o: { title: string; children: string[]; closesLabel: string }) {
+  const kids = o.children.map(firstName).filter(Boolean);
+  const who = kids.length === 1 ? kids[0] : kids.length === 2 ? `${kids[0]} and ${kids[1]}` : kids.length ? "your children" : "your child";
+  return { title: `Book your meeting: ${o.title}`.slice(0, 60), body: `You haven't booked a meeting for ${who} yet. Booking closes ${o.closesLabel}.` };
+}

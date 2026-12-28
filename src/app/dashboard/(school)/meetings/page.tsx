@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Building2, CalendarClock, CalendarPlus, Clock, Lock, MapPin, Users } from "lucide-react";
+import { downloadIcs, icsFileName, parentEvent } from "@/utils/meetingCalendar";
 import { btn, EmptyState, LoadingBlock, PageHeader } from "@/components/dashboard-ui";
 import { api } from "@/components/payroll/PayrollUi";
 import ChildBooking from "@/components/meetings/ChildBooking";
@@ -13,7 +14,7 @@ import { clock12, FORMAT_LABELS } from "@/utils/meetings";
 
 type ListDay = DayInfo & { booked: number; teacherCount?: number; children?: { id: string; name: string; className: string }[] };
 type ListData = { who: string; manages?: boolean; canWrite?: boolean; today?: string; days: ListDay[]; classes?: Option[]; teachers?: Option[] };
-type ParentData = { who: "parent"; canWrite: boolean; day: DayInfo; children: ChildView[] };
+type ParentData = { who: "parent"; canWrite: boolean; schoolName: string; day: DayInfo; children: ChildView[] };
 type Detail = ParentData | (OverviewData & { who: string; manages: true }) | (TeacherData & { who: "teacher" });
 
 const isId = (v: string | null) => !!v && /^[a-f\d]{24}$/i.test(v);
@@ -229,16 +230,30 @@ function ParentDay({ data, onChanged }: { data: ParentData; onChanged: () => voi
           : d.state === "closed"
             ? "Booking has closed. To change a meeting, please contact the school."
             : `Choose a time with each teacher you'd like to see. You can change or cancel until ${d.closesLabel}.`;
+  const mine = data.children.flatMap((c) => c.teachers.filter((t) => t.booking).map((t) => ({ c, t, b: t.booking! })));
+  const addAll = () =>
+    downloadIcs(
+      mine.map(({ c, t, b }) => parentEvent({ id: b.id, startsAt: b.startsAt, endsAt: b.endsAt, dayTitle: d.title, teacher: t.name, child: c.name, where: b.where, note: b.note, url: window.location.href })),
+      icsFileName(d.title, d.date)
+    );
   return (
     <div className="space-y-6">
-      <p className="text-sm text-slate-600">{note}</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-slate-600">{note}</p>
+        {mine.length > 1 && d.status === "published" && !d.over && (
+          <button type="button" className={btn.secondary} onClick={addAll}>
+            <CalendarPlus className="h-4 w-4" aria-hidden="true" />
+            Add all {mine.length} meetings to my calendar
+          </button>
+        )}
+      </div>
       {data.children.map((c) => (
         <section key={c.id} className="space-y-3">
           <h2 className="font-display text-lg font-semibold text-kc-ink">
             {c.name}
             {c.className && <span className="ml-2 text-sm font-normal text-slate-500">{c.className}</span>}
           </h2>
-          <ChildBooking dayId={d.id} child={c} format={d.format} canBook={canBook} forParent onChanged={onChanged} />
+          <ChildBooking dayId={d.id} dayTitle={d.title} date={d.date} child={c} format={d.format} canBook={canBook} forParent onChanged={onChanged} />
         </section>
       ))}
     </div>

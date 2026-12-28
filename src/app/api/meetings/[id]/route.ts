@@ -14,12 +14,14 @@ import {
   announceDay,
   type BookingDoc,
   bookedOn,
+  bookingTimes,
   checkRefs,
   childTeachers,
   type DayDoc,
   dayOver,
   dayShape,
   dayTeachers,
+  familiesNotBooked,
   idOf,
   inScope,
   loadDay,
@@ -27,6 +29,7 @@ import {
   nameOf,
   notifyDayCancelled,
   schoolClock,
+  schoolOf,
   settingOf,
   slotEnd,
   type StudentDoc,
@@ -48,7 +51,7 @@ const LOCKED = ["date", "startTime", "endTime", "slotMinutes", "gapMinutes"] as 
  * blocked (the teacher isn't free), yours (this child's booking) or busy (the parent has another
  * meeting then). Used for the parent's page and when the school books for a parent.
  */
-function childView(day: DayDoc, child: StudentDoc & { class?: ClassRef }, ctx: { map: Awaited<ReturnType<typeof teacherMap>>; staff: { id: string; name: string }[]; bookings: BookingDoc[]; parentId: string }) {
+function childView(day: DayDoc, child: StudentDoc & { class?: ClassRef }, ctx: { map: Awaited<ReturnType<typeof teacherMap>>; staff: { id: string; name: string }[]; bookings: BookingDoc[]; parentId: string; tz: string }) {
   const teachers = childTeachers(day, ctx.map, child.class, new Set(ctx.staff.map((s) => s.id)));
   const parentTimes = new Set(ctx.parentId ? ctx.bookings.filter((b) => idOf(b.parent) === ctx.parentId).map((b) => b.time) : []);
   return {
@@ -65,7 +68,7 @@ function childView(day: DayDoc, child: StudentDoc & { class?: ClassRef }, ctx: {
           name: ctx.staff.find((s) => s.id === t.id)?.name || "Teacher",
           roles: t.roles,
           away: !!settingOf(day, t.id).away,
-          booking: mine ? { id: String(mine._id), time: mine.time, end: slotEnd(day, mine.time), format: mine.format, note: mine.note || "", where: whereText(day, mine.format, t.id) } : null,
+          booking: mine ? { id: String(mine._id), time: mine.time, end: slotEnd(day, mine.time), ...bookingTimes(day, mine.time, ctx.tz), format: mine.format, note: mine.note || "", where: whereText(day, mine.format, t.id) } : null,
           slots: teacherSlots(day, t.id).map((s) => ({
             time: s.time,
             end: s.end,
@@ -91,7 +94,8 @@ export async function GET(req: NextRequest, { params }: Ctx) {
     if (!access.ok) return fail(access.message, access.status);
     if (!access.manages && day.status === "draft") return fail("Meeting day not found", 404);
 
-    const [{ tz }, map, staff, bookings] = await Promise.all([schoolClock(schoolId), teacherMap(schoolId), staffOf(schoolId), bookedOn(day._id)]);
+    const [{ tz }, map, staff, bookings, school] = await Promise.all([schoolClock(schoolId), teacherMap(schoolId), staffOf(schoolId), bookedOn(day._id), schoolOf(schoolId)]);
+    const schoolName = school.name || "";
     const me = String(auth.user._id);
     const studentId = new URL(req.url).searchParams.get("studentId");
 
@@ -105,10 +109,11 @@ export async function GET(req: NextRequest, { params }: Ctx) {
       if (!kids.length) return fail("Meeting day not found", 404);
       return NextResponse.json({
         success: true,
+        schoolName,
         who: "parent",
         canWrite: access.canWrite,
         day: dayShape(day, tz, { forParent: true }),
-        children: kids.map((k) => childView(day, k, { map, staff, bookings, parentId: me })),
+        children: kids.map((k) => childView(day, k, { map, staff, bookings, parentId: me, tz })),
       });
     }
 
@@ -119,7 +124,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
       const child = await Student.findById(studentId).select("firstName lastName school class parent isActive").populate("class", "name").lean<(StudentDoc & { class?: ClassRef }) | null>();
       if (!child || String(child.school) !== schoolId || child.isActive === false) return fail("Pupil not found", 404);
       if (!inScope(day, child.class)) return fail(`${child.firstName || "This pupil"}'s class isn't taking part in this meeting day`);
-      return NextResponse.json({ success: true, child: childView(day, child, { map, staff, bookings, parentId: idOf(child.parent) }) });
+      return NextResponse.json({ success: true, child: childView(day, child, { map, staff, bookings, parentId: idOf(child.parent), tz }) });
     }
 
     const staffIds = new Set(staff.map((s) => s.id));
@@ -147,6 +152,8 @@ export async function GET(req: NextRequest, { params }: Ctx) {
         format: b.format,
         note: b.note || "",
         byStaff: idOf(b.bookedBy) !== idOf(b.parent),
+        ...bookingTimes(day, b.time, tz),
+        where: whereText(day, b.format, idOf(b.teacher)),
       };
     };
 
@@ -157,10 +164,11 @@ export async function GET(req: NextRequest, { params }: Ctx) {
       const mine = bookings.filter((b) => idOf(b.teacher) === me);
       return NextResponse.json({
         success: true,
+        schoolName,
         who: access.who,
         canWrite: access.canWrite,
         day: dayShape(day, tz),
-        me: { id: me, roles: [...taking.get(me)!], blocked: s.blocked || [], onlineLink: s.onlineLink || "", away: !!s.away },
+        me: { id: me, name: staff.find((x) => x.id === me)?.name || "", roles: [...taking.get(me)!], blocked: s.blocked || [], onlineLink: s.onlineLink || "", away: !!s.away },
         slots: teacherSlots(day, me).map((slot) => {
           const b = mine.find((x) => x.time === slot.time);
           return { time: slot.time, end: slot.end, blocked: slot.blocked, booking: b ? bookingRow(b) : null };
@@ -174,6 +182,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
     const pupils = await Student.find(pupilFilter).select("firstName lastName class parent").populate("class", "name").sort({ firstName: 1, lastName: 1 }).lean<(StudentDoc & { class?: ClassRef })[]>();
     return NextResponse.json({
       success: true,
+      schoolName,
       who: access.who,
       manages: true,
       canWrite: access.canWrite,
@@ -189,7 +198,8 @@ export async function GET(req: NextRequest, { params }: Ctx) {
         .sort((a, b) => a.name.localeCompare(b.name)),
       bookings: bookings.map(bookingRow).sort((a, b) => a.time.localeCompare(b.time) || a.teacher.localeCompare(b.teacher)),
       pupils: pupils.map((p) => ({ id: String(p._id), name: nameOf(p), className: p.class?.name || "", hasParent: !!p.parent })),
-      families: { pupils: pupils.length, booked: new Set(bookings.map((b) => String(b.student))).size },
+      families: { pupils: pupils.length, booked: new Set(bookings.map((b) => String(b.student))).size, notBooked: [...(await familiesNotBooked(day)).keys()].length },
+      nudgedAt: day.nudgedAt || null,
     });
   } catch (error) {
     console.error("[Meeting day GET error]", error);
@@ -224,7 +234,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
       if (dayOver(day, clock.tz)) return fail("This meeting day is over", 409);
       // Booking that would already have closed can't be published
       if (new Date(day.bookingClosesAt) <= new Date()) return fail("Booking for this day has already closed: change when booking closes first", 409);
-      const r = await MeetingDay.updateOne({ _id: day._id, status: "draft" }, { $set: { status: "published", publishedAt: new Date(), updatedBy: auth.user._id } });
+      const r = await MeetingDay.updateOne({ _id: day._id, status: "draft" }, { $set: { status: "published", publishedAt: new Date(), updatedBy: auth.user._id, openAnnounce: new Date(day.bookingOpensAt) > new Date() ? "pending" : "none" } });
       if (!r.modifiedCount) return fail("This meeting day is already published", 409);
       runAfterResponse("Meeting day announcement", () => announceDay({ ...day, status: "published" }));
       return NextResponse.json({ success: true, message: "Published: parents are being told" });
@@ -256,7 +266,14 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
       const left = bookings.filter((b) => !childTeachers(next, map, classOf.get(String(b.student)), staffIds).some((t) => t.id === idOf(b.teacher)));
       if (left.length) return fail(`${left.length} booking${left.length === 1 ? " is" : "s are"} with classes or teachers you've taken out. Cancel ${left.length === 1 ? "it" : "them"} first, or keep those classes and teachers`, 409);
     }
-    await MeetingDay.updateOne({ _id: day._id }, { $set: { ...fields, bookingOpensAt: new Date(fields.bookingOpensAt), bookingClosesAt: new Date(fields.bookingClosesAt), updatedBy: auth.user._id } });
+    // Booking moved to open later than now: parents are told again when it opens
+    const later = day.status === "published" && new Date(fields.bookingOpensAt) > new Date();
+    // The date or times can only change before anyone books; a new evening-before reminder is then due
+    const moved = fields.date !== day.date;
+    await MeetingDay.updateOne(
+      { _id: day._id },
+      { $set: { ...fields, bookingOpensAt: new Date(fields.bookingOpensAt), bookingClosesAt: new Date(fields.bookingClosesAt), updatedBy: auth.user._id, ...(later ? { openAnnounce: "pending" } : {}), ...(moved ? { dayBeforeSentAt: null } : {}) } }
+    );
     return NextResponse.json({ success: true });
   } catch (error) {
     if (error instanceof MeetingInputError) return fail(error.message);

@@ -91,12 +91,10 @@ export const sendEmailViaBrevo = async (emailData) => {
 
     // Add attachment if provided
     if (attachment) {
-      emailPayload.attachment = [
-        {
-          url: attachment.url,
-          name: attachment.name,
-        },
-      ];
+      // A file by link ({ url, name }) or by content ({ content: base64, name }), one or several
+      emailPayload.attachment = (Array.isArray(attachment) ? attachment : [attachment]).map((a) =>
+        a.content ? { content: a.content, name: a.name } : { url: a.url, name: a.name }
+      );
     }
 
     console.log('📤 Brevo API Payload:', JSON.stringify(emailPayload, null, 2));
