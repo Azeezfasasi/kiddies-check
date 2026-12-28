@@ -1095,6 +1095,8 @@ export const updateUserProfile = async (req) => {
 
     user.updatedAt = new Date();
     await user.save();
+    // A school leader's new logo is their school's logo too (pages show the school's own logo first)
+    if (schoolLogo && user.role === "school-leader") await School.updateMany({ principal: user._id }, { $set: { logo: user.schoolLogo } });
 
     return NextResponse.json(
       {
