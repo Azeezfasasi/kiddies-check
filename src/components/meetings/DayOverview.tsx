@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { BellRing, CalendarCheck, Clock, FileDown, Loader2, Pencil, Send, Trash2, UserCog, Users, XCircle } from "lucide-react";
+import { BellRing, CalendarCheck, ClipboardCheck, Clock, FileDown, Loader2, Pencil, Send, Trash2, UserCog, Users, XCircle } from "lucide-react";
 import toast from "react-hot-toast";
 import { btn, ConfirmDialog, EmptyState, inputClass, LoadingBlock, SearchInput, StatTile } from "@/components/dashboard-ui";
 import { api, Modal } from "@/components/payroll/PayrollUi";
@@ -9,6 +9,7 @@ import { type Block, clock12, daySlots, FORMAT_LABELS, isBlocked, NUDGE_GAP_HOUR
 import { downloadSchedulePdf, scheduleFileName, type ScheduleTeacher } from "@/utils/meetingSchedule";
 import AvailabilityEditor from "./AvailabilityEditor";
 import ChildBooking from "./ChildBooking";
+import RecordMeeting, { OutcomeBadge } from "./RecordMeeting";
 import type { BookingRow, ChildView, DayInfo } from "./types";
 
 export type OverviewData = {
@@ -35,6 +36,8 @@ export default function DayOverview({ data, onEdit, onChanged, onDeleted }: { da
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [cancelRow, setCancelRow] = useState<BookingRow | null>(null);
+  const [recordRow, setRecordRow] = useState<BookingRow | null>(null);
+  const [openNotes, setOpenNotes] = useState<string | null>(null);
   const [editTeacher, setEditTeacher] = useState<OverviewData["teachers"][number] | null>(null);
   const [pupilQuery, setPupilQuery] = useState("");
   const [pupil, setPupil] = useState<string | null>(null);
@@ -45,6 +48,13 @@ export default function DayOverview({ data, onEdit, onChanged, onDeleted }: { da
   const slots = useMemo(() => daySlots(d), [d]);
   const shown = data.bookings.filter((b) => !teacher || b.teacherId === teacher);
   const free = data.teachers.filter((t) => !t.away).reduce((n, t) => n + Math.max(0, t.free), 0);
+  const recorded = (b: BookingRow) => !!b.outcome || !!b.teacherNotes;
+  // Once meetings have started: who came, and what's still to record
+  const started = data.bookings.some((b) => b.canRecord || recorded(b)) || (d.over && data.bookings.length > 0);
+  const attended = data.bookings.filter((b) => b.outcome === "attended").length;
+  const noShow = data.bookings.filter((b) => b.outcome === "no-show").length;
+  const toRecord = data.bookings.filter((b) => !recorded(b)).length;
+  const withNotes = data.bookings.filter((b) => b.teacherNotes).length;
 
   const loadChild = async (id: string) => {
     try {
@@ -176,8 +186,17 @@ export default function DayOverview({ data, onEdit, onChanged, onDeleted }: { da
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatTile icon={CalendarCheck} label="Meetings booked" value={data.bookings.length} tone="leaf" />
         <StatTile icon={Users} label="Pupils with a meeting" value={data.families.booked} note={`of ${data.families.pupils} pupils`} tone="navy" index={1} />
-        <StatTile icon={UserCog} label="Teachers taking part" value={data.teachers.filter((t) => !t.away).length} tone="violet" index={2} />
-        <StatTile icon={Clock} label="Times still free" value={free} tone="sun" index={3} />
+        {started ? (
+          <>
+            <StatTile icon={ClipboardCheck} label="Attended" value={attended} note={noShow ? `${noShow} didn't come` : undefined} tone="violet" index={2} />
+            <StatTile icon={Clock} label="Still to record" value={toRecord} note={`${withNotes} with teachers' notes`} tone="sun" index={3} />
+          </>
+        ) : (
+          <>
+            <StatTile icon={UserCog} label="Teachers taking part" value={data.teachers.filter((t) => !t.away).length} tone="violet" index={2} />
+            <StatTile icon={Clock} label="Times still free" value={free} tone="sun" index={3} />
+          </>
+        )}
       </div>
 
       <div className="flex gap-1 border-b border-slate-200" role="tablist">
@@ -204,7 +223,7 @@ export default function DayOverview({ data, onEdit, onChanged, onDeleted }: { da
             <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
               <table className="w-full text-left text-sm">
                 <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                  <tr><th className="px-4 py-2">Time</th><th className="px-4 py-2">Teacher</th><th className="px-4 py-2">Pupil</th><th className="px-4 py-2">Parent</th><th className="px-4 py-2">Note</th><th className="px-4 py-2"><span className="sr-only">Actions</span></th></tr>
+                  <tr><th className="px-4 py-2">Time</th><th className="px-4 py-2">Teacher</th><th className="px-4 py-2">Pupil</th><th className="px-4 py-2">Parent</th><th className="px-4 py-2">Parent&apos;s note</th>{started && <th className="px-4 py-2">After the meeting</th>}<th className="px-4 py-2"><span className="sr-only">Actions</span></th></tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {shown.map((b) => (
@@ -214,8 +233,26 @@ export default function DayOverview({ data, onEdit, onChanged, onDeleted }: { da
                       <td className="px-4 py-2">{b.student}<span className="block text-xs text-slate-500">{b.className}</span></td>
                       <td className="px-4 py-2">{b.parent || "—"}{b.format === "online" && <span className="ml-1 rounded-full bg-sky-100 px-2 py-0.5 text-xs text-sky-800">Online</span>}{b.byStaff && <span className="block text-xs text-slate-500">Booked by the school</span>}</td>
                       <td className="max-w-xs px-4 py-2 text-slate-600">{b.note}</td>
+                      {started && (
+                        <td className="min-w-[12rem] max-w-sm px-4 py-2 align-top">
+                          {recorded(b) ? <OutcomeBadge outcome={b.outcome} /> : <span className="text-xs text-slate-400">Not recorded yet</span>}
+                          {b.teacherNotes && (
+                            <span className="mt-1 block">
+                              <span className={`block whitespace-pre-line text-slate-700 [overflow-wrap:anywhere] ${openNotes === b.id ? "" : "line-clamp-3"}`}>{b.teacherNotes}</span>
+                              {b.teacherNotes.length > 160 && (
+                                <button type="button" className="text-xs font-semibold text-kc-navy hover:underline" onClick={() => setOpenNotes(openNotes === b.id ? null : b.id)} aria-expanded={openNotes === b.id}>
+                                  {openNotes === b.id ? "Show less" : "Read all"}
+                                </button>
+                              )}
+                            </span>
+                          )}
+                        </td>
+                      )}
                       <td className="whitespace-nowrap px-4 py-2 text-right">
-                        {can && live && (
+                        {b.canRecord && (
+                          <button type="button" className={btn.ghost} onClick={() => setRecordRow(b)}>{b.outcome ? "Change" : "Record"}</button>
+                        )}
+                        {can && live && !recorded(b) && (
                           <>
                             <button type="button" className={btn.ghost} onClick={() => { setTab("book"); setPupil(b.studentId); setPupilQuery(""); }}>Move</button>
                             <button type="button" className={btn.danger} onClick={() => setCancelRow(b)}>Cancel</button>
@@ -332,6 +369,17 @@ export default function DayOverview({ data, onEdit, onChanged, onDeleted }: { da
           busy={busy}
           onConfirm={cancelBooking}
           onCancel={() => setCancelRow(null)}
+        />
+      )}
+      {recordRow && (
+        <RecordMeeting
+          booking={recordRow}
+          withNotes={false}
+          onClose={() => setRecordRow(null)}
+          onSaved={() => {
+            setRecordRow(null);
+            onChanged();
+          }}
         />
       )}
       {editTeacher && (
