@@ -8,6 +8,7 @@ import { defineModel } from "./defineModel";
  *   - a teacher's slot can be booked once
  *   - a child meets each teacher once per day
  *   - a parent can't be in two meetings at the same time
+ * Once a meeting is recorded (attended or not, or notes written) it can't be moved or cancelled.
  */
 const meetingBookingSchema = new mongoose.Schema(
   {
@@ -27,6 +28,16 @@ const meetingBookingSchema = new mongoose.Schema(
     cancelledBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     /** The hour-before reminder went for this time (a moved meeting is reminded again) */
     hourRemindedFor: { type: String, default: "" },
+    /** After the meeting: whether the family came (the teacher, or a leader or learning specialist) */
+    outcome: { type: String, enum: ["", "attended", "no-show"], default: "" },
+    outcomeAt: { type: Date, default: null },
+    outcomeBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    /** The teacher's notes: seen by the parent, school leaders and learning specialists */
+    teacherNotes: { type: String, maxlength: 2000, default: "" },
+    notesAt: { type: Date, default: null },
+    notesEditedAt: { type: Date, default: null },
+    /** The parent was told about the notes (once, the first time they're written) */
+    notesToldAt: { type: Date, default: null },
   },
   { timestamps: true }
 );

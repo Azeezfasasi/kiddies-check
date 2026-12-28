@@ -24,10 +24,12 @@ import {
   familiesNotBooked,
   idOf,
   inScope,
+  isRecorded,
   loadDay,
   meetingAccess,
   nameOf,
   notifyDayCancelled,
+  recordRefusal,
   schoolClock,
   schoolOf,
   settingOf,
@@ -42,6 +44,9 @@ import { MeetingInputError, readMeetingDay } from "@/utils/meetings";
 type Ctx = { params: Promise<{ id: string }> };
 type Person = { _id: unknown; firstName?: string; lastName?: string };
 type ClassRef = { _id: unknown; name?: string } | null;
+
+/** After the meeting: whether the family came, and the teacher's notes. */
+const recordOf = (b: BookingDoc) => ({ outcome: b.outcome || "", teacherNotes: b.teacherNotes || "", notesAt: b.notesAt || null, notesEditedAt: b.notesEditedAt || null });
 
 /** Fields that can't change once a parent has booked: the slots would move under them. */
 const LOCKED = ["date", "startTime", "endTime", "slotMinutes", "gapMinutes"] as const;
@@ -68,7 +73,7 @@ function childView(day: DayDoc, child: StudentDoc & { class?: ClassRef }, ctx: {
           name: ctx.staff.find((s) => s.id === t.id)?.name || "Teacher",
           roles: t.roles,
           away: !!settingOf(day, t.id).away,
-          booking: mine ? { id: String(mine._id), time: mine.time, end: slotEnd(day, mine.time), ...bookingTimes(day, mine.time, ctx.tz), format: mine.format, note: mine.note || "", where: whereText(day, mine.format, t.id) } : null,
+          booking: mine ? { id: String(mine._id), time: mine.time, end: slotEnd(day, mine.time), ...bookingTimes(day, mine.time, ctx.tz), format: mine.format, note: mine.note || "", where: whereText(day, mine.format, t.id), ...recordOf(mine) } : null,
           slots: teacherSlots(day, t.id).map((s) => ({
             time: s.time,
             end: s.end,
@@ -154,6 +159,9 @@ export async function GET(req: NextRequest, { params }: Ctx) {
         byStaff: idOf(b.bookedBy) !== idOf(b.parent),
         ...bookingTimes(day, b.time, tz),
         where: whereText(day, b.format, idOf(b.teacher)),
+        ...recordOf(b),
+        // Recording: the teacher (outcome and notes); leaders and specialists (outcome only)
+        canRecord: access.canWrite && !recordRefusal(day, b, tz),
       };
     };
 
@@ -243,6 +251,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
     if (body.action === "cancel") {
       const reason = String(body.reason ?? "").trim().slice(0, 300);
       const bookings = await bookedOn(day._id);
+      if (bookings.some(isRecorded)) return fail("Teachers have recorded meetings on this day, so it can't be cancelled", 409);
       await MeetingDay.updateOne({ _id: day._id }, { $set: { status: "cancelled", cancelledAt: new Date(), updatedBy: auth.user._id } });
       if (bookings.length) await MeetingBooking.updateMany({ day: day._id, status: "booked" }, { $set: { status: "cancelled", cancelledAt: new Date(), cancelledBy: auth.user._id } });
       if (day.status === "published" && !dayOver(day, clock.tz)) runAfterResponse("Meeting day cancelled", () => notifyDayCancelled(day, bookings, reason));

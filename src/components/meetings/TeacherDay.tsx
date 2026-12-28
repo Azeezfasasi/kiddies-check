@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarCheck, CalendarPlus, Clock, FileDown, Loader2, Users } from "lucide-react";
+import { CalendarCheck, CalendarPlus, ClipboardCheck, Clock, FileDown, Loader2, Users } from "lucide-react";
 import toast from "react-hot-toast";
 import { btn, StatTile } from "@/components/dashboard-ui";
 import { type Block, clock12, FORMAT_LABELS } from "@/utils/meetings";
 import { downloadIcs, icsFileName, teacherEvent } from "@/utils/meetingCalendar";
 import { downloadSchedulePdf, scheduleFileName } from "@/utils/meetingSchedule";
 import AvailabilityEditor from "./AvailabilityEditor";
+import RecordMeeting, { NotesBlock, OutcomeBadge } from "./RecordMeeting";
 import type { BookingRow, DayInfo } from "./types";
 
 export type TeacherData = {
@@ -24,7 +25,11 @@ export default function TeacherDay({ data, onChanged }: { data: TeacherData; onC
   const free = data.slots.filter((s) => !s.blocked && !s.booking).length;
   const editable = data.canWrite && data.day.status === "published" && !data.day.over;
   const [printing, setPrinting] = useState(false);
+  const [recording, setRecording] = useState<BookingRow | null>(null);
   const d = data.day;
+  const recorded = (b: BookingRow) => !!b.outcome || !!b.teacherNotes;
+  const toRecord = booked.filter((s) => s.booking!.canRecord && !recorded(s.booking!)).length;
+  const started = booked.some((s) => s.booking!.canRecord || recorded(s.booking!));
   const print = async () => {
     setPrinting(true);
     try {
@@ -77,9 +82,19 @@ export default function TeacherDay({ data, onChanged }: { data: TeacherData; onC
       )}
       <div className="grid gap-3 sm:grid-cols-3">
         <StatTile icon={CalendarCheck} label="Meetings booked" value={booked.length} tone="leaf" />
-        <StatTile icon={Clock} label="Times still free" value={free} tone="sun" index={1} />
+        {started ? (
+          <StatTile icon={ClipboardCheck} label="Still to record" value={toRecord} tone="sun" index={1} />
+        ) : (
+          <StatTile icon={Clock} label="Times still free" value={free} tone="sun" index={1} />
+        )}
         <StatTile icon={Users} label="Families" value={new Set(booked.map((s) => s.booking!.parent || s.booking!.studentId)).size} tone="violet" index={2} />
       </div>
+
+      {toRecord > 0 && (
+        <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          After each meeting, choose <strong>Record</strong>: say whether the family came and write notes. The parent, school leaders and learning specialists see your notes.
+        </p>
+      )}
 
       <section className="rounded-2xl border border-slate-200 bg-white">
         <h3 className="border-b border-slate-100 px-4 py-3 font-semibold text-kc-ink">Your list</h3>
@@ -96,10 +111,18 @@ export default function TeacherDay({ data, onChanged }: { data: TeacherData; onC
                     {s.booking.className && <span className="text-slate-500"> · {s.booking.className}</span>}
                     {s.booking.parent && <span className="text-slate-500"> · with {s.booking.parent}</span>}
                     {s.booking.format === "online" && <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800">Online</span>}
+                    {s.booking.outcome && <span className="ml-2"><OutcomeBadge outcome={s.booking.outcome} /></span>}
                     {s.booking.note && <span className="mt-0.5 block text-slate-600">&ldquo;{s.booking.note}&rdquo;</span>}
+                    <NotesBlock teacher={data.me.name} heading="Your notes" notes={s.booking.teacherNotes} notesAt={s.booking.notesAt} notesEditedAt={s.booking.notesEditedAt} />
                   </span>
                 ) : (
                   <span className="text-slate-500">{s.blocked ? "Not free" : "Free"}</span>
+                )}
+                {s.booking?.canRecord && (
+                  <button type="button" className={`${recorded(s.booking) ? btn.ghost : btn.secondary} shrink-0`} onClick={() => setRecording(s.booking)}>
+                    <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
+                    {recorded(s.booking) ? "Edit record" : "Record"}
+                  </button>
                 )}
               </li>
             ))}
@@ -112,6 +135,17 @@ export default function TeacherDay({ data, onChanged }: { data: TeacherData; onC
         {!editable && <p className="mb-3 text-sm text-slate-500">{data.day.over ? "This meeting day is over." : data.day.status === "cancelled" ? "This meeting day was cancelled." : "Meetings are view-only right now."}</p>}
         <AvailabilityEditor dayId={data.day.id} slots={data.slots} format={data.day.format} initial={data.me} disabled={!editable} onSaved={onChanged} />
       </section>
+      {recording && (
+        <RecordMeeting
+          booking={recording}
+          withNotes
+          onClose={() => setRecording(null)}
+          onSaved={() => {
+            setRecording(null);
+            onChanged();
+          }}
+        />
+      )}
     </div>
   );
 }

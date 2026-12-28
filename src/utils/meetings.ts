@@ -245,3 +245,43 @@ export function nudgeText(o: { title: string; children: string[]; closesLabel: s
   const who = kids.length === 1 ? kids[0] : kids.length === 2 ? `${kids[0]} and ${kids[1]}` : kids.length ? "your children" : "your child";
   return { title: `Book your meeting: ${o.title}`.slice(0, 60), body: `You haven't booked a meeting for ${who} yet. Booking closes ${o.closesLabel}.` };
 }
+
+// ---- After the meeting (stage 3) --------------------------------------------------------------
+
+export const OUTCOMES = ["attended", "no-show"] as const;
+export type MeetingOutcome = (typeof OUTCOMES)[number];
+export const OUTCOME_LABELS: Record<MeetingOutcome, string> = { attended: "Attended", "no-show": "Didn't come" };
+/** The teacher's notes after a meeting: seen by the parent, school leaders and learning specialists. */
+export const NOTES_MAX = 2000;
+/** Meetings can be recorded from the time they start until this many days after the day. */
+export const RECORD_DAYS = 14;
+
+export type MeetingRecord = { outcome?: MeetingOutcome | ""; notes?: string };
+
+/** What the teacher (or a leader) sends after a meeting: whether the family came, and notes. */
+export function readRecord(body: unknown): MeetingRecord {
+  const b = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
+  const out: MeetingRecord = {};
+  if (b.outcome !== undefined) {
+    if (b.outcome === "" || b.outcome === null) out.outcome = "";
+    else if ((OUTCOMES as readonly unknown[]).includes(b.outcome)) out.outcome = b.outcome as MeetingOutcome;
+    else throw new MeetingInputError("Say whether the family came");
+  }
+  if (b.notes !== undefined) {
+    if (b.notes !== null && typeof b.notes !== "string") throw new MeetingInputError("Notes must be text");
+    const notes = String(b.notes ?? "")
+      .replace(/\r\n?/g, "\n")
+      .replace(/[ \t]+$/gm, "")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+    if (notes.length > NOTES_MAX) throw new MeetingInputError(`Notes can be up to ${NOTES_MAX} characters`);
+    out.notes = notes;
+  }
+  if (out.outcome === undefined && out.notes === undefined) throw new MeetingInputError("Nothing to save");
+  return out;
+}
+
+/** To the parent, the first time a teacher writes notes. The notes themselves aren't in the alert. */
+export function notesText(o: { teacher: string; child: string; date: string }) {
+  return { title: "Notes from your meeting", body: `${o.teacher} wrote notes from your meeting about ${firstName(o.child) || "your child"} on ${shortDay(o.date)}. Tap to read them.` };
+}

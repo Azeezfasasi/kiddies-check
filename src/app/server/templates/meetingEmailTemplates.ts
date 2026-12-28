@@ -220,3 +220,22 @@ export function nudgeEmail(o: { schoolName: string; parentName?: string; title: 
     subject: `Please book: ${o.title}, ${o.dateLabel}`,
   });
 }
+
+/** Sent the first time a teacher writes notes after a meeting. The notes stay on KiddiesCheck. */
+export function notesEmail(o: { schoolName: string; parentName?: string; title: string; dateLabel: string; teacher: string; child: string; url: string }): MeetingEmail {
+  return build({
+    schoolName: o.schoolName,
+    parentName: o.parentName,
+    heading: "Notes from your meeting",
+    intro: `${o.teacher} has written notes from your meeting about ${o.child}. Sign in to KiddiesCheck to read them.`,
+    rows: [
+      ["Meeting day", o.title],
+      ["Date", o.dateLabel],
+      ["Teacher", o.teacher],
+      ["Child", o.child],
+    ],
+    url: o.url,
+    button: "Read the notes",
+    subject: `Notes from your meeting with ${o.teacher}`,
+  });
+}
