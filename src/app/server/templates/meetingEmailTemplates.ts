@@ -181,3 +181,42 @@ export function dayCancelledEmail(o: { schoolName: string; parentName?: string; 
     subject: `Cancelled: ${o.title}, ${o.dateLabel}`,
   });
 }
+
+/** The evening before: one email per parent, listing their meetings (a calendar file is attached). */
+export function reminderEmail(o: { schoolName: string; parentName?: string; title: string; dateLabel: string; meetings: string[]; where: string; url: string }): MeetingEmail {
+  return build({
+    schoolName: o.schoolName,
+    parentName: o.parentName,
+    heading: o.meetings.length === 1 ? "Your meeting is tomorrow" : "Your meetings are tomorrow",
+    intro: `A reminder of your ${o.meetings.length === 1 ? "meeting" : "meetings"} at ${o.title} tomorrow, ${o.dateLabel}.`,
+    rows: [
+      ["Meeting day", o.title],
+      ["Date", o.dateLabel],
+      [o.meetings.length > 1 ? "Your meetings" : "Your meeting", o.meetings.join("\n")],
+      ["Where", o.where],
+    ],
+    extra: "Please arrive a few minutes early. If you can't come, cancel on KiddiesCheck or contact the school so another family can have the time.",
+    url: o.url,
+    button: "See your meetings",
+    subject: `Reminder: ${o.title} tomorrow, ${o.dateLabel}`,
+  });
+}
+
+/** Sent when a leader reminds families who haven't booked yet. */
+export function nudgeEmail(o: { schoolName: string; parentName?: string; title: string; dateLabel: string; hours: string; children: string[]; closesLabel: string; url: string }): MeetingEmail {
+  return build({
+    schoolName: o.schoolName,
+    parentName: o.parentName,
+    heading: "Book your meeting",
+    intro: `You haven't booked a meeting for ${o.children.join(" and ")} at ${o.title} yet. Please choose a time with ${o.children.length > 1 ? "their" : "your child's"} teachers before booking closes.`,
+    rows: [
+      ["Meeting day", o.title],
+      ["Date", o.dateLabel],
+      ["Time", o.hours],
+      ["Booking closes", o.closesLabel],
+    ],
+    url: o.url,
+    button: "Book a meeting",
+    subject: `Please book: ${o.title}, ${o.dateLabel}`,
+  });
+}

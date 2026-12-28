@@ -25,6 +25,8 @@ const meetingBookingSchema = new mongoose.Schema(
     bookedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     cancelledAt: { type: Date, default: null },
     cancelledBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    /** The hour-before reminder went for this time (a moved meeting is reminded again) */
+    hourRemindedFor: { type: String, default: "" },
   },
   { timestamps: true }
 );
@@ -34,5 +36,6 @@ meetingBookingSchema.index({ day: 1, teacher: 1, time: 1 }, { unique: true, ...b
 meetingBookingSchema.index({ day: 1, teacher: 1, student: 1 }, { unique: true, ...booked });
 meetingBookingSchema.index({ day: 1, parent: 1, time: 1 }, { unique: true, partialFilterExpression: { status: "booked", parent: { $type: "objectId" } } });
 meetingBookingSchema.index({ parent: 1, status: 1 });
+meetingBookingSchema.index({ day: 1, status: 1, time: 1 });
 
 export default defineModel("MeetingBooking", meetingBookingSchema);

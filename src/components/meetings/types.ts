@@ -39,7 +39,7 @@ export type ChildView = {
     name: string;
     roles: string[];
     away: boolean;
-    booking: { id: string; time: string; end: string; format: BookingFormat; note: string; where: string } | null;
+    booking: { id: string; time: string; end: string; startsAt: string; endsAt: string; format: BookingFormat; note: string; where: string } | null;
     slots: { time: string; end: string; state: SlotState }[];
   }[];
 };
@@ -57,6 +57,9 @@ export type BookingRow = {
   format: BookingFormat;
   note: string;
   byStaff: boolean;
+  startsAt: string;
+  endsAt: string;
+  where: string;
 };
 
 export type Option = { id: string; name: string };

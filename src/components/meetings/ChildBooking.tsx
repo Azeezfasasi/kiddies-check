@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarCheck, Loader2, MapPin, Video, X } from "lucide-react";
+import { CalendarCheck, CalendarPlus, Loader2, MapPin, Video, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { btn, ConfirmDialog, inputClass } from "@/components/dashboard-ui";
 import { api } from "@/components/payroll/PayrollUi";
 import { clock12, type BookingFormat, type MeetingFormat } from "@/utils/meetings";
+import { downloadIcs, icsFileName, parentEvent } from "@/utils/meetingCalendar";
 import type { ChildView, SlotState } from "./types";
 
 const SLOT_STYLE: Record<SlotState, string> = {
@@ -30,7 +31,7 @@ type Pick = { teacher: Teacher; time: string; end: string; move: boolean };
  * One child's teachers for a meeting day, with their times. Choose a free time to book, or, with
  * a booking, another time to move it. Used by parents, and by the school booking for a parent.
  */
-export default function ChildBooking({ dayId, child, format, canBook, forParent, onChanged }: { dayId: string; child: ChildView; format: MeetingFormat; canBook: boolean; forParent: boolean; onChanged: () => void }) {
+export default function ChildBooking({ dayId, dayTitle = "", date = "", child, format, canBook, forParent, onChanged }: { dayId: string; dayTitle?: string; date?: string; child: ChildView; format: MeetingFormat; canBook: boolean; forParent: boolean; onChanged: () => void }) {
   const [pick, setPick] = useState<Pick | null>(null);
   const [choice, setChoice] = useState<BookingFormat>("in-person");
   const [note, setNote] = useState("");
@@ -98,6 +99,16 @@ export default function ChildBooking({ dayId, child, format, canBook, forParent,
                     <CalendarCheck className="h-4 w-4" aria-hidden="true" />
                     {clock12(t.booking.time)} to {clock12(t.booking.end)}
                   </span>
+                  {forParent && (
+                    <button
+                      type="button"
+                      className={btn.ghost}
+                      onClick={() => downloadIcs([parentEvent({ id: t.booking!.id, startsAt: t.booking!.startsAt, endsAt: t.booking!.endsAt, dayTitle, teacher: t.name, child: child.name, where: t.booking!.where, note: t.booking!.note, url: window.location.href })], icsFileName(`Meeting ${t.name}`, date))}
+                    >
+                      <CalendarPlus className="h-4 w-4" aria-hidden="true" />
+                      Add to calendar
+                    </button>
+                  )}
                   {canBook && (
                     <button type="button" className={btn.danger} onClick={() => setCancel(t)}>
                       Cancel booking
