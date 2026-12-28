@@ -44,6 +44,12 @@ const meetingDaySchema = new mongoose.Schema(
     status: { type: String, enum: DAY_STATUSES, default: "draft" },
     publishedAt: { type: Date, default: null },
     cancelledAt: { type: Date, default: null },
+    /** "pending": booking opens after publishing, and parents are told again when it does */
+    openAnnounce: { type: String, enum: ["none", "pending", "sent"], default: "none" },
+    /** The evening-before reminders have gone (parents and teachers) */
+    dayBeforeSentAt: { type: Date, default: null },
+    /** Last time a leader reminded families who hadn't booked */
+    nudgedAt: { type: Date, default: null },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
   },
@@ -51,5 +57,8 @@ const meetingDaySchema = new mongoose.Schema(
 );
 
 meetingDaySchema.index({ school: 1, date: -1 });
+// The reminder runner looks for published days coming up, and days whose booking has just opened
+meetingDaySchema.index({ status: 1, date: 1 });
+meetingDaySchema.index({ openAnnounce: 1, bookingOpensAt: 1 });
 
 export default defineModel("MeetingDay", meetingDaySchema);

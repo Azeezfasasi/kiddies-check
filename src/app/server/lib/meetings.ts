@@ -11,8 +11,9 @@ import { allowedAt, type GateMode, schoolFeatureLevels } from "@/app/server/lib/
 import { getSettings, localParts, staffOf, zonedToDate } from "@/app/server/lib/staffAttendance";
 import { notifyEach, runAfterResponse } from "@/app/server/lib/push/fanout";
 import { sendEmailViaBrevo } from "@/app/server/utils/brevoEmailService";
-import { bookingEmail, cancelledEmail, dayCancelledEmail, meetingDayEmail, type MeetingEmail } from "@/app/server/templates/meetingEmailTemplates";
+import { bookingEmail, cancelledEmail, dayCancelledEmail, meetingDayEmail, type MeetingEmail, nudgeEmail } from "@/app/server/templates/meetingEmailTemplates";
 import { featureMessage } from "@/utils/schoolFeatures";
+import { type CalEvent, icsFileName, meetingIcs, parentEvent } from "@/utils/meetingCalendar";
 import {
   type Block,
   bookingCancelledText,
@@ -30,6 +31,7 @@ import {
   type MeetingFormat,
   MeetingInputError,
   meetingsLink,
+  nudgeText,
   type DayStatus,
 } from "@/utils/meetings";
 
@@ -64,8 +66,10 @@ export type OkAccess = Extract<MeetingAccess, { ok: true }>;
 
 /** A request the rules refuse, with the HTTP status to answer with (409 for a clash). */
 export class MeetingRefusal extends Error {
-  constructor(message: string, public status = 409) {
+  status: number;
+  constructor(message: string, status = 409) {
     super(message);
+    this.status = status;
   }
 }
 
@@ -113,6 +117,9 @@ export type DayDoc = {
   status: DayStatus;
   publishedAt?: Date | null;
   cancelledAt?: Date | null;
+  openAnnounce?: "none" | "pending" | "sent";
+  dayBeforeSentAt?: Date | null;
+  nudgedAt?: Date | null;
   createdBy?: unknown;
   createdAt?: Date;
 };
@@ -222,6 +229,9 @@ export function teacherSlots(day: DayDoc, teacherId: string) {
   }));
 }
 
+/** When a meeting at this time really starts and ends (the day's times are at the school). */
+export const bookingTimes = (day: DayDoc, time: string, tz: string) => ({ startsAt: zonedToDate(day.date, time, tz).toISOString(), endsAt: zonedToDate(day.date, slotEnd(day, time), tz).toISOString() });
+
 export const slotEnd = (day: DayDoc, time: string) => daySlots({ startTime: day.startTime, endTime: day.endTime, slotMinutes: day.slotMinutes, gapMinutes: day.gapMinutes || 0 }).find((s) => s.time === time)?.end || time;
 
 // ---- Booking rules --------------------------------------------------------------------------
@@ -286,7 +296,7 @@ export function clashMessage(error: unknown, childName: string) {
 
 // ---- Shapes for the pages -------------------------------------------------------------------
 
-const when = (at: Date | string, tz: string) =>
+export const when = (at: Date | string, tz: string) =>
   new Date(at).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true, timeZone: tz }).replace(/\s([ap]m)$/i, (_, m) => m.toLowerCase());
 
 export function dayShape(day: DayDoc, tz: string, o: { forParent?: boolean; now?: Date } = {}) {
@@ -329,10 +339,10 @@ export const whereText = (day: DayDoc, format: BookingFormat, teacherId: string)
 
 // ---- Alerts ---------------------------------------------------------------------------------
 
-const EMAIL_CONCURRENCY = 5;
-const appUrl = () => (process.env.NEXT_PUBLIC_APP_URL || process.env.FRONTEND_URL || "http://localhost:3000").replace(/\/$/, "");
+export const EMAIL_CONCURRENCY = 5;
+export const appUrl = () => (process.env.NEXT_PUBLIC_APP_URL || process.env.FRONTEND_URL || "http://localhost:3000").replace(/\/$/, "");
 
-async function mapLimit<T>(items: T[], limit: number, fn: (item: T) => Promise<unknown>) {
+export async function mapLimit<T>(items: T[], limit: number, fn: (item: T) => Promise<unknown>) {
   let next = 0;
   await Promise.all(
     Array.from({ length: Math.min(limit, items.length) }, async () => {
@@ -344,16 +354,20 @@ async function mapLimit<T>(items: T[], limit: number, fn: (item: T) => Promise<u
   );
 }
 
-async function sendEmail(to: string, content: MeetingEmail, replyTo: string | null, tag: string) {
+export type EmailFile = { name: string; content: string };
+/** A calendar file to attach to an email. */
+export const icsFile = (events: CalEvent[], name: string): EmailFile => ({ name, content: Buffer.from(meetingIcs(events), "utf8").toString("base64") });
+
+export async function sendEmail(to: string, content: MeetingEmail, replyTo: string | null, tag: string, files: EmailFile[] = []) {
   if (!to) return;
-  const r = await sendEmailViaBrevo({ to, subject: content.subject, htmlContent: content.html, textContent: content.text, replyTo, tags: ["meetings", tag] });
+  const r = await sendEmailViaBrevo({ to, subject: content.subject, htmlContent: content.html, textContent: content.text, replyTo, tags: ["meetings", tag], attachment: files.length ? files : null });
   if (r && (r as { success?: boolean }).success === false) console.warn("[Meeting email] not sent:", (r as { error?: string }).error);
 }
 
-const schoolOf = async (schoolId: string) => (await School.findById(schoolId).select("name email").lean<{ name?: string; email?: string } | null>()) || {};
+export const schoolOf = async (schoolId: string) => (await School.findById(schoolId).select("name email").lean<{ name?: string; email?: string } | null>()) || {};
 
 /** Where a parent is reached: their account (bell, phone, email), else the guardian email on the pupil. */
-async function contactsFor(students: StudentDoc[]) {
+export async function contactsFor(students: StudentDoc[]) {
   const parentIds = [...new Set(students.map((s) => idOf(s.parent)).filter(Boolean))];
   const users = await User.find({ _id: { $in: parentIds }, isActive: { $ne: false } }).select("firstName lastName email").lean<{ _id: unknown; firstName?: string; lastName?: string; email?: string }[]>();
   return new Map(users.map((u) => [String(u._id), { name: nameOf(u), email: u.email || "" }]));
@@ -362,9 +376,10 @@ async function contactsFor(students: StudentDoc[]) {
 /**
  * A day is published: each parent of a child in the classes taking part gets one bell entry,
  * phone notification and email (naming their children). Parents without an account aren't
- * told here: they can't book online.
+ * told here: they can't book online. With opening, it's the second alert, when booking opens
+ * (for a day published before booking opened).
  */
-export async function announceDay(day: DayDoc) {
+export async function announceDay(day: DayDoc, o: { opening?: boolean } = {}) {
   const schoolId = String(day.school);
   const filter: Record<string, unknown> = { school: schoolId, isActive: { $ne: false }, parent: { $ne: null } };
   if (day.classes?.length) filter.class = { $in: day.classes };
@@ -377,14 +392,14 @@ export async function announceDay(day: DayDoc) {
   }
   const contacts = await contactsFor(students);
   const parents = [...byParent.keys()].filter((p) => contacts.has(p));
-  const later = new Date(day.bookingOpensAt) > new Date();
+  const later = !o.opening && new Date(day.bookingOpensAt) > new Date();
 
   const push = notifyEach(
     parents,
     (p) => ({
       kind: "meetings",
-      key: `meetings:day:${String(day._id)}:published`,
-      ...bookingOpenText({ title: day.title, date: day.date, children: byParent.get(p)!.map((s) => s.firstName || ""), opensAt: day.bookingOpensAt, timeZone: tz }),
+      key: `meetings:day:${String(day._id)}:${o.opening ? "open" : "published"}`,
+      ...bookingOpenText({ title: o.opening ? `Booking open: ${day.title}` : day.title, date: day.date, children: byParent.get(p)!.map((s) => s.firstName || ""), opensAt: day.bookingOpensAt, timeZone: tz }),
       url: meetingsLink(day._id),
       school: schoolId,
     }),
@@ -408,7 +423,7 @@ export async function announceDay(day: DayDoc) {
       closesLabel: when(day.bookingClosesAt, tz),
       url: `${appUrl()}${meetingsLink(day._id)}`,
     });
-    await sendEmail(c.email, content, school.email || null, "meeting-day");
+    await sendEmail(c.email, content, school.email || null, o.opening ? "meeting-booking-open" : "meeting-day");
   });
   const [r] = await Promise.all([push, email]);
   return { parents: parents.length, push: r };
@@ -420,7 +435,7 @@ type BookingAlert = { booking: BookingDoc; day: DayDoc; student: StudentDoc; tea
 export async function notifyBooking(o: BookingAlert) {
   const schoolId = String(o.day.school);
   const parent = idOf(o.booking.parent) || idOf(o.student.parent);
-  const [school, contacts] = await Promise.all([schoolOf(schoolId), contactsFor(parent ? [{ ...o.student, parent }] : [])]);
+  const [school, contacts, { tz }] = await Promise.all([schoolOf(schoolId), contactsFor(parent ? [{ ...o.student, parent }] : []), schoolClock(schoolId)]);
   const contact = contacts.get(parent);
   const child = nameOf(o.student);
   const childFirst = o.student.firstName || child;
@@ -446,7 +461,12 @@ export async function notifyBooking(o: BookingAlert) {
   const content = cancelled
     ? cancelledEmail(facts)
     : bookingEmail({ ...facts, change: o.change as "booked" | "moved" | "booked-by-school", where: whereText(o.day, o.booking.format, idOf(o.booking.teacher)), note: o.booking.note });
-  const email = sendEmail(contact?.email || o.student.guardian?.email || "", content, school.email || null, cancelled ? "meeting-cancelled" : "meeting-booked");
+  // Booked or moved: the calendar file comes with it (the same id, so a moved meeting replaces the old one)
+  const where = whereText(o.day, o.booking.format, idOf(o.booking.teacher));
+  const files = cancelled
+    ? []
+    : [icsFile([parentEvent({ id: String(o.booking._id), ...bookingTimes(o.day, o.booking.time, tz), dayTitle: o.day.title, teacher: o.teacherName, child, where, note: o.booking.note, url: facts.url })], icsFileName(`Meeting ${o.teacherName}`, o.day.date))];
+  const email = sendEmail(contact?.email || o.student.guardian?.email || "", content, school.email || null, cancelled ? "meeting-cancelled" : "meeting-booked", files);
   await Promise.all([push, email]);
 }
 
@@ -499,4 +519,46 @@ export async function checkRefs(schoolId: string, classIds: string[], teacherIds
     if (teacherIds.some((t) => !staff.has(idOf(t)))) return "Check the teachers: one isn't on this school's staff";
   }
   return null;
+}
+
+/** Parents with a child in the day's classes and no booking for that child yet, with those children. */
+export async function familiesNotBooked(day: DayDoc) {
+  const filter: Record<string, unknown> = { school: day.school, isActive: { $ne: false }, parent: { $ne: null } };
+  if (day.classes?.length) filter.class = { $in: day.classes };
+  const [students, booked] = await Promise.all([Student.find(filter).select("firstName lastName parent").lean<StudentDoc[]>(), MeetingBooking.distinct("student", { day: day._id, status: "booked" })]);
+  const done = new Set(booked.map(String));
+  const byParent = new Map<string, StudentDoc[]>();
+  for (const s of students) {
+    if (done.has(String(s._id))) continue;
+    const p = idOf(s.parent);
+    if (!byParent.has(p)) byParent.set(p, []);
+    byParent.get(p)!.push(s);
+  }
+  return byParent;
+}
+
+/** A leader reminds families who haven't booked: bell, phone and email, once per parent. */
+export async function nudgeFamilies(day: DayDoc) {
+  const schoolId = String(day.school);
+  const byParent = await familiesNotBooked(day);
+  const [contacts, school, { tz }] = await Promise.all([contactsFor([...byParent.values()].flat()), schoolOf(schoolId), schoolClock(schoolId)]);
+  const parents = [...byParent.keys()].filter((p) => contacts.has(p));
+  const closesLabel = when(day.bookingClosesAt, tz);
+  const stamp = Date.now();
+  await Promise.all([
+    notifyEach(
+      parents,
+      (p) => ({ kind: "meetings", key: `meetings:day:${String(day._id)}:nudge:${stamp}`, ...nudgeText({ title: day.title, children: byParent.get(p)!.map((s) => s.firstName || ""), closesLabel }), url: meetingsLink(day._id), school: schoolId }),
+      "Push meeting nudge"
+    ),
+    mapLimit(parents, EMAIL_CONCURRENCY, (p) =>
+      sendEmail(
+        contacts.get(p)!.email,
+        nudgeEmail({ schoolName: school.name || "Your school", parentName: contacts.get(p)!.name, title: day.title, dateLabel: dayLabel(day.date), hours: `${clock12(day.startTime)} to ${clock12(day.endTime)}`, children: byParent.get(p)!.map(nameOf), closesLabel, url: `${appUrl()}${meetingsLink(day._id)}` }),
+        school.email || null,
+        "meeting-nudge"
+      )
+    ),
+  ]);
+  return { parents: parents.length };
 }
