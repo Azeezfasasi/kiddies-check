@@ -53,6 +53,7 @@ import "./Newsletter";
 import "./Project";
 import "./PromotionRecord";
 import "./ProspectiveStudent";
+import "./AdmissionForm";
 import "./PupilEffort";
 import "./Quote";
 import "./ReportCard";
