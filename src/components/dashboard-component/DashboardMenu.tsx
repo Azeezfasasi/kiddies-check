@@ -111,7 +111,7 @@ const SECTIONS: MenuSection[] = [
       { href: '/dashboard/staff-attendance', label: 'Staff Attendance', icon: UserCheck, roles: ['admin', 'school-leader'] },
       { href: '/dashboard/data-export', label: 'Download School Data', icon: Download, roles: ['admin', 'school-leader', 'bursar'] },
       { href: '/dashboard/payroll', label: 'Payroll', icon: Banknote, roles: ['admin', 'school-leader', 'bursar'] },
-      { href: '/dashboard/prospective-students', label: 'Prospective Students', icon: UserPlus, roles: withFeature(LEADERS, 'prospective') },
+      { href: '/dashboard/admissions', label: 'Admissions', icon: UserPlus, roles: withFeature(LEADERS, 'prospective') },
       { href: '/dashboard/grade-promotion', label: 'Grade Promotion', icon: GraduationCap, roles: withFeature(LEADERS, 'promotion') },
       {
         href: '/dashboard/billing-menu',
