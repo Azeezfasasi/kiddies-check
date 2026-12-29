@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { connectDB } from "@/app/server/db/connect";
 import ProspectiveStudent from "@/app/server/models/ProspectiveStudent";
 import { fail } from "@/app/server/lib/payroll";
-import { hashToken, isToken } from "@/app/server/lib/admissions";
+import { admissionsLive, hashToken, isToken, NOT_LIVE } from "@/app/server/lib/admissions";
 import { deletePrivateFile, uploadPrivateFile } from "@/app/server/lib/privateFiles";
 import { FILE_LABELS, FILE_MAX_BYTES, fileProblem, isFileKey, MAX_UPLOADS, normalStatus, sniffType, TRACK_NOT_FOUND } from "@/utils/admissions";
 
@@ -33,6 +33,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
       uploads?: number;
     }>();
     if (!app) return fail(TRACK_NOT_FOUND, 404);
+    if (!(await admissionsLive(app.school))) return fail(NOT_LIVE, 409);
     if (!["applied", "interview", "interviewed", "waiting"].includes(normalStatus(app.status))) return fail("The school has decided on this application, so documents can't be changed now. Contact the school if something is wrong.", 409);
     if ((app.uploads || 0) >= MAX_UPLOADS) return fail("You've uploaded a lot of files to this application. Please contact the school to send any more.", 429);
 

@@ -101,3 +101,99 @@ export function linksEmail(o: { schoolName: string; parentName: string; applicat
     links: o.applications.map((a) => ({ label: many ? `${a.childName}'s application` : "See your application", url: a.url })),
   });
 }
+
+// ---- One email for each step ------------------------------------------------------------------
+
+type StepFacts = { schoolName: string; parentName: string; childName: string; reference: string; url: string; note?: string };
+const page = (url: string) => [{ label: "See your application", url }];
+
+export function interviewEmail(o: StepFacts & { when: string; minutes: number; place?: string; changed: boolean }) {
+  return build({
+    schoolName: o.schoolName,
+    parentName: o.parentName,
+    heading: o.changed ? "Interview moved" : "Interview booked",
+    subject: `${o.changed ? "Interview moved" : "Interview"}: ${o.childName} at ${o.schoolName}`,
+    intro: o.changed
+      ? `${o.schoolName} has changed the time of ${o.childName}'s admission interview. The new details are below.`
+      : `${o.schoolName} would like to meet ${o.childName} for an admission interview.`,
+    rows: [
+      ["Child", o.childName],
+      ["When", o.when],
+      ["How long", `About ${o.minutes} minutes`],
+      ["Where", o.place || "At the school"],
+      ["Reference", o.reference],
+    ],
+    extra: [o.note, "A calendar file is attached, so you can add the interview to your calendar. If you can't come, please reply to this email."].filter(Boolean).join("\n\n"),
+    links: page(o.url),
+  });
+}
+
+export function interviewedEmail(o: StepFacts) {
+  return build({
+    schoolName: o.schoolName,
+    parentName: o.parentName,
+    heading: "Thank you for coming",
+    subject: `Thank you for coming: ${o.childName}'s interview`,
+    intro: `Thank you for bringing ${o.childName} to the interview at ${o.schoolName}. The school will let you know its decision.`,
+    rows: [["Reference", o.reference]],
+    links: page(o.url),
+  });
+}
+
+export function waitingEmail(o: StepFacts) {
+  return build({
+    schoolName: o.schoolName,
+    parentName: o.parentName,
+    heading: "On the waiting list",
+    subject: `${o.childName} is on the waiting list at ${o.schoolName}`,
+    intro: `${o.schoolName} has put ${o.childName} on its waiting list. The school will contact you if a place comes up.`,
+    rows: [["Reference", o.reference]],
+    extra: o.note,
+    links: page(o.url),
+  });
+}
+
+export function offerEmail(o: StepFacts & { replyBy?: string }) {
+  return build({
+    schoolName: o.schoolName,
+    parentName: o.parentName,
+    heading: "A place for your child",
+    subject: `Offer of a place: ${o.childName} at ${o.schoolName}`,
+    intro: `We're pleased to tell you that ${o.schoolName} is offering ${o.childName} a place.`,
+    rows: [
+      ["Child", o.childName],
+      ["Please reply by", o.replyBy || ""],
+      ["Reference", o.reference],
+    ],
+    extra: [o.note, "To accept the place, or if you have any questions, reply to this email or contact the school."].filter(Boolean).join("\n\n"),
+    links: page(o.url),
+  });
+}
+
+export function notAdmittedEmail(o: StepFacts) {
+  return build({
+    schoolName: o.schoolName,
+    parentName: o.parentName,
+    heading: "About your application",
+    subject: `Your application for ${o.childName}`,
+    intro: `Thank you for applying to ${o.schoolName}. We're sorry: the school isn't able to offer ${o.childName} a place this time.`,
+    rows: [["Reference", o.reference]],
+    extra: o.note,
+    links: page(o.url),
+  });
+}
+
+export function withdrawnEmail(o: StepFacts & { byFamily: boolean }) {
+  return build({
+    schoolName: o.schoolName,
+    parentName: o.parentName,
+    heading: "Application withdrawn",
+    subject: `Application withdrawn: ${o.childName}`,
+    intro: o.byFamily
+      ? `You've withdrawn ${o.childName}'s application to ${o.schoolName}. If this was a mistake, contact the school.`
+      : `${o.schoolName} has marked ${o.childName}'s application as withdrawn. If this is a mistake, please contact the school.`,
+    rows: [["Reference", o.reference]],
+    extra: o.note,
+    links: page(o.url),
+  });
+}

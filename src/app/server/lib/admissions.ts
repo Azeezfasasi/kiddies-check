@@ -7,16 +7,36 @@ import School from "@/app/server/models/School";
 import Student from "@/app/server/models/Student";
 import { isMemberAs } from "@/app/server/lib/health";
 import { allowedAt, type GateMode, schoolFeatureLevels } from "@/app/server/lib/schoolFeatures";
-import { staffOf } from "@/app/server/lib/staffAttendance";
+import { getSettings, localParts, staffOf, zonedToDate } from "@/app/server/lib/staffAttendance";
 import { notifyEach, runAfterResponse } from "@/app/server/lib/push/fanout";
 import { appUrl } from "@/app/server/lib/meetings";
 import { sendEmailViaBrevo } from "@/app/server/utils/brevoEmailService";
-import { type AdmissionEmail, linksEmail, receivedEmail } from "@/app/server/templates/admissionEmailTemplates";
+import {
+  type AdmissionEmail,
+  interviewedEmail,
+  interviewEmail,
+  linksEmail,
+  notAdmittedEmail,
+  offerEmail,
+  receivedEmail,
+  waitingEmail,
+  withdrawnEmail,
+} from "@/app/server/templates/admissionEmailTemplates";
+import { meetingIcs } from "@/utils/meetingCalendar";
 import { featureMessage } from "@/utils/schoolFeatures";
 import { can } from "@/utils/roles";
 import {
+  ACTION_STATUS,
+  AdmissionInputError,
   admissionsLink,
   answerText,
+  canDo,
+  dateLabel,
+  NEXT_ACTIONS,
+  reopenTo,
+  type StepAction,
+  type StepInput,
+  timeLabel,
   type ClassOption,
   FILE_KEYS,
   FILE_LABELS,
@@ -163,6 +183,40 @@ export const newToken = () => crypto.randomBytes(24).toString("base64url");
 export const hashToken = (token: string) => crypto.createHash("sha256").update(token).digest("hex");
 export const isToken = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{32}$/.test(v);
 
+// The family's link is looked up by its hash, and also kept encrypted so every email can carry the
+// same link (older emails keep working). Asking for a new link replaces both.
+const linkKey = () => crypto.createHash("sha256").update(`admissions-link:${process.env.JWT_SECRET || "kiddiescheck"}`).digest();
+export function sealToken(token: string) {
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv("aes-256-gcm", linkKey(), iv);
+  const body = Buffer.concat([c.update(token, "utf8"), c.final()]);
+  return [iv, c.getAuthTag(), body].map((b) => b.toString("base64url")).join(".");
+}
+export function openToken(sealed: unknown): string | null {
+  if (typeof sealed !== "string") return null;
+  try {
+    const [iv, tag, body] = sealed.split(".").map((p) => Buffer.from(p, "base64url"));
+    const d = crypto.createDecipheriv("aes-256-gcm", linkKey(), iv);
+    d.setAuthTag(tag);
+    const token = Buffer.concat([d.update(body), d.final()]).toString("utf8");
+    return isToken(token) ? token : null;
+  } catch {
+    return null;
+  }
+}
+/** The fields to save for a new private link. */
+export const linkFields = (token: string) => ({ trackTokenHash: hashToken(token), trackTokenEnc: sealToken(token) });
+
+/** The application's private link: the one already sent, or a new one (records from before, sign-up records). */
+export async function linkFor(appId: unknown) {
+  const row = await ProspectiveStudent.findById(appId).select("+trackTokenEnc +trackTokenHash").lean<{ trackTokenEnc?: string; trackTokenHash?: string }>();
+  const kept = openToken(row?.trackTokenEnc);
+  if (kept && row?.trackTokenHash === hashToken(kept)) return `${appUrl()}${trackPath(kept)}`;
+  const token = newToken();
+  await ProspectiveStudent.updateOne({ _id: appId }, { $set: linkFields(token) });
+  return `${appUrl()}${trackPath(token)}`;
+}
+
 export async function newReference() {
   for (let i = 0; i < 10; i++) {
     const ref = makeReference((n) => crypto.randomInt(n));
@@ -205,6 +259,12 @@ type AppDoc = {
   history?: { status?: string; at?: Date; by?: { firstName?: string; lastName?: string } | unknown; note?: string }[];
   rejectionReason?: string;
   approvalNotes?: string;
+  interview?: { at?: Date; date?: string; time?: string; minutes?: number; place?: string; note?: string } | null;
+  offer?: { note?: string; replyBy?: string; at?: Date } | null;
+  waitingNote?: string;
+  withdrawnBy?: string;
+  withdrawnNote?: string;
+  staffNotes?: { text?: string; at?: Date; by?: unknown }[];
   approvedStudentId?: unknown;
   createdAt?: Date;
 };
@@ -217,6 +277,13 @@ const personName = (p: unknown) => {
   const u = p as { firstName?: string; lastName?: string } | null;
   return u && typeof u === "object" ? [u.firstName, u.lastName].filter(Boolean).join(" ") : "";
 };
+
+/** The booked interview, with its time as the family and staff read it (in the school's time zone). */
+function interviewOf(r: AppDoc) {
+  const i = r.interview;
+  if (!i?.date || !i.time) return null;
+  return { at: i.at || null, date: i.date, time: i.time, minutes: i.minutes || 30, place: i.place || "", note: i.note || "", label: `${dateLabel(i.date)} at ${timeLabel(i.time)}` };
+}
 
 /** An application as the school's staff see it. */
 export function staffView(r: AppDoc) {
@@ -247,13 +314,20 @@ export function staffView(r: AppDoc) {
     history: (r.history || []).map((h) => ({ status: normalStatus(h.status), label: STATUS_LABELS[normalStatus(h.status)], at: h.at || null, by: personName(h.by), note: h.note || "" })),
     reason: r.rejectionReason || "",
     notes: r.approvalNotes || "",
+    interview: interviewOf(r),
+    offer: r.offer?.at ? { note: r.offer.note || "", replyBy: r.offer.replyBy || "", replyByLabel: r.offer.replyBy ? dateLabel(r.offer.replyBy) : "" } : null,
+    waitingNote: r.waitingNote || "",
+    withdrawnBy: r.withdrawnBy || "",
+    withdrawnNote: r.withdrawnNote || "",
+    staffNotes: (r.staffNotes || []).map((n) => ({ text: n.text || "", at: n.at || null, by: personName(n.by) })),
+    next: NEXT_ACTIONS[status],
     studentId: r.approvedStudentId ? String(r.approvedStudentId) : "",
     createdAt: r.createdAt || null,
   };
 }
 
 /** What the family sees on their private page: no staff names, no staff notes. */
-export function familyView(r: AppDoc, school: { name?: string; logo?: string; email?: string; phone?: string }, slug: string | null) {
+export function familyView(r: AppDoc, school: { name?: string; logo?: string; email?: string; phone?: string }, slug: string | null, live = true) {
   const status = normalStatus(r.status);
   return {
     reference: r.reference || "",
@@ -266,9 +340,17 @@ export function familyView(r: AppDoc, school: { name?: string; logo?: string; em
     statusAt: r.statusAt || r.createdAt || null,
     steps: progressSteps(status),
     reason: status === "not-admitted" ? r.rejectionReason || "" : "",
+    // Only what the school wrote for the family; Interviewed notes are for staff
+    interview: status === "interview" ? (({ label, minutes, place, note }) => ({ label, minutes, place, note }))(interviewOf(r) || { label: "", minutes: 0, place: "", note: "" }) : null,
+    offer: status === "admitted" && r.offer ? { note: r.offer.note || "", replyBy: r.offer.replyBy ? dateLabel(r.offer.replyBy) : "" } : null,
+    waitingNote: status === "waiting" ? r.waitingNote || "" : "",
+    withdrawnByFamily: status === "withdrawn" && r.withdrawnBy === "family",
+    withdrawnNote: status === "withdrawn" && r.withdrawnBy === "school" ? r.withdrawnNote || "" : "",
+    // Nothing changes while the school's Admissions is view only or off
+    canWithdraw: live && ["applied", "interview", "interviewed", "waiting", "admitted"].includes(status),
     documents: FILE_KEYS.map((k) => ({ kind: k, label: FILE_LABELS[k], added: !!r.documents?.[k]?.publicId, uploadedAt: r.documents?.[k]?.uploadedAt || null })),
     // Documents can be changed until the application is decided
-    canUpload: ["applied", "interview", "interviewed", "waiting"].includes(status),
+    canUpload: live && ["applied", "interview", "interviewed", "waiting"].includes(status),
     school: { name: school.name || "School", logo: school.logo || "", email: school.email || "", phone: school.phone || "" },
     applyPath: slug ? `/apply/${slug}` : "",
   };
@@ -332,11 +414,121 @@ export async function resendLinks(schoolId: string, email: string) {
   const links = [];
   for (const a of apps) {
     const token = newToken();
-    await ProspectiveStudent.updateOne({ _id: a._id }, { $set: { trackTokenHash: hashToken(token), linkSentAt: new Date() } });
+    await ProspectiveStudent.updateOne({ _id: a._id }, { $set: { ...linkFields(token), linkSentAt: new Date() } });
     links.push({ childName: nameOf(a), reference: a.reference || "", url: `${appUrl()}${trackPath(token)}` });
   }
   await sendAdmissionEmail(email, linksEmail({ schoolName: school.name || "The school", parentName: apps[0].parentName || "", applications: links }), school.email || null, "admission-links");
   return links.length;
+}
+
+// ---- Moving through the steps ----------------------------------------------------------------
+
+/** Someone else changed the application first. */
+export class AdmissionConflict extends Error {}
+
+type StepApp = { _id: unknown; school: unknown; status?: string; history?: { status?: string }[] };
+
+/**
+ * One step for an application, by a member of staff (by) or the family (by null: withdrawing).
+ * Only from the step it's on now, so two people acting at once can't both win.
+ */
+export async function moveApplication(app: StepApp, input: StepInput, by: unknown) {
+  const from = normalStatus(app.status);
+  if (!canDo(from, input.action)) throw new AdmissionInputError(from === "enrolled" ? "This child is already enrolled" : "That step doesn't follow from where this application is");
+  const now = new Date();
+  const to = input.action === "reopen" ? reopenTo(app.history) : ACTION_STATUS[input.action];
+  const set: Record<string, unknown> = { status: to, statusAt: now };
+  const unset: Record<string, 1> = {};
+  const push: Record<string, unknown> = { history: { status: to, at: now, ...(by ? { by } : {}), note: input.note } };
+  switch (input.action) {
+    case "interview": {
+      const tz = (await getSettings(String(app.school))).timezone;
+      const i = input.interview!;
+      set.interview = { at: zonedToDate(i.date, i.time, tz), date: i.date, time: i.time, minutes: i.minutes, place: i.place, note: input.note };
+      break;
+    }
+    case "interviewed":
+      if (input.note) push.staffNotes = { text: input.note, at: now, by };
+      break;
+    case "waiting":
+      set.waitingNote = input.note;
+      break;
+    case "admit":
+      set.offer = { note: input.note, replyBy: input.replyBy || "", at: now };
+      break;
+    case "not-admitted":
+      Object.assign(set, { rejectionReason: input.note, rejectedAt: now, ...(by ? { approvedBy: by } : {}) });
+      break;
+    case "withdrawn":
+      Object.assign(set, { withdrawnBy: by ? "school" : "family", withdrawnNote: input.note });
+      break;
+    case "reopen":
+      Object.assign(unset, { rejectionReason: 1, rejectedAt: 1, withdrawnBy: 1, withdrawnNote: 1 });
+      break;
+  }
+  const r = await ProspectiveStudent.updateOne({ _id: app._id, status: app.status }, { $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}), $push: push });
+  if (!r.modifiedCount) throw new AdmissionConflict("Someone else changed this application. Refresh and try again.");
+  return { from, to };
+}
+
+/** "Tuesday 6 January 2027 at 10:30 am" for an interview, plus its start and end. */
+function interviewTimes(i: { at?: Date; date?: string; time?: string; minutes?: number }) {
+  const start = i.at ? new Date(i.at) : new Date();
+  return { start, end: new Date(start.getTime() + (i.minutes || 30) * 60000), label: `${dateLabel(i.date || "")} at ${timeLabel(i.time || "")}` };
+}
+
+/** Email the family about the step just taken (after the response is sent). */
+export function tellFamily(o: { appId: string; action: StepAction; moved?: boolean; byFamily?: boolean }) {
+  if (o.action === "reopen") return;
+  runAfterResponse("Admission step email", async () => {
+    const [app, url] = await Promise.all([ProspectiveStudent.findById(o.appId).lean<AppDoc>(), linkFor(o.appId)]);
+    if (!app?.parentEmail) return;
+    const school = await School.findById(app.school).select("name email").lean<{ name?: string; email?: string }>();
+    const facts = { schoolName: school?.name || "The school", parentName: app.parentName || "", childName: nameOf(app), reference: app.reference || "", url };
+    const replyTo = school?.email || null;
+    switch (o.action) {
+      case "interview": {
+        const i = app.interview || {};
+        const t = interviewTimes(i);
+        const ics = meetingIcs([{ uid: `admission-interview-${o.appId}`, start: t.start, end: t.end, title: `Interview at ${facts.schoolName}: ${facts.childName}`, description: i.note || undefined, location: i.place || undefined, url }]);
+        const email = interviewEmail({ ...facts, when: t.label, minutes: i.minutes || 30, place: i.place, note: i.note, changed: !!o.moved });
+        const r = await sendEmailViaBrevo({ to: app.parentEmail, subject: email.subject, htmlContent: email.html, textContent: email.text, replyTo, tags: ["admissions", "admission-interview"], attachment: [{ name: "interview.ics", content: Buffer.from(ics, "utf8").toString("base64") }] });
+        if (r && (r as { success?: boolean }).success === false) console.error("[Admission email]", "admission-interview", (r as { error?: string }).error);
+        return;
+      }
+      case "interviewed":
+        return sendAdmissionEmail(app.parentEmail, interviewedEmail(facts), replyTo, "admission-interviewed");
+      case "waiting":
+        return sendAdmissionEmail(app.parentEmail, waitingEmail({ ...facts, note: app.waitingNote }), replyTo, "admission-waiting");
+      case "admit":
+        return sendAdmissionEmail(app.parentEmail, offerEmail({ ...facts, note: app.offer?.note, replyBy: app.offer?.replyBy ? dateLabel(app.offer.replyBy) : "" }), replyTo, "admission-offer");
+      case "not-admitted":
+        return sendAdmissionEmail(app.parentEmail, notAdmittedEmail({ ...facts, note: app.rejectionReason }), replyTo, "admission-not-admitted");
+      case "withdrawn":
+        return sendAdmissionEmail(app.parentEmail, withdrawnEmail({ ...facts, note: o.byFamily ? "" : app.withdrawnNote, byFamily: !!o.byFamily }), replyTo, "admission-withdrawn");
+    }
+  });
+}
+
+/** The family withdrew from their page: the school's admissions staff are told. */
+export function tellStaffWithdrawn(o: { appId: string; schoolId: string; childName: string }) {
+  runAfterResponse("Admission withdrawn alert", async () => {
+    const staff = (await staffOf(o.schoolId)).filter((s) => s.role === "school-leader" || s.role === "learning-specialist");
+    await notifyEach(
+      staff.map((s) => s.id),
+      () => ({ kind: "admissions", key: `admissions:withdrawn:${o.appId}`, title: "Application withdrawn", body: `The family withdrew ${o.childName}'s application`, url: admissionsLink(o.appId), school: o.schoolId }),
+      "Push application withdrawn"
+    );
+  });
+}
+
+/** Is the school's Admissions switched fully on (families can change things)? */
+export const admissionsLive = async (schoolId: unknown) => (await schoolFeatureLevels(String(schoolId))).prospective === "on";
+export const NOT_LIVE = "The school isn't updating applications online at the moment. Please contact the school.";
+
+/** Today's date at the school (yyyy-mm-dd), for checking interview and reply-by dates. */
+export async function schoolToday(schoolId: string) {
+  return localParts((await getSettings(schoolId)).timezone).day;
 }
 
 // ---- Enrolling a child whose parent already has an account -------------------------------------
