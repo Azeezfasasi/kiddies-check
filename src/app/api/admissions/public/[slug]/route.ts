@@ -6,7 +6,7 @@ import ProspectiveStudent from "@/app/server/models/ProspectiveStudent";
 import School from "@/app/server/models/School";
 import { fail } from "@/app/server/lib/payroll";
 import { schoolFeatureLevels } from "@/app/server/lib/schoolFeatures";
-import { afterApplication, classOptions, deviceHash, formOf, hashToken, newReference, newToken } from "@/app/server/lib/admissions";
+import { afterApplication, classOptions, deviceHash, formOf, linkFields, newReference, newToken } from "@/app/server/lib/admissions";
 import { AdmissionInputError, isSlug, type Question, MIN_FILL_MS, PER_DEVICE_PER_DAY, PER_EMAIL_PER_DAY, readApplication } from "@/utils/admissions";
 
 type Ctx = { params: Promise<{ slug: string }> };
@@ -111,7 +111,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
       school: schoolId,
       source: "online",
       reference: await newReference(),
-      trackTokenHash: hashToken(token),
+      ...linkFields(token),
       linkSentAt: now,
       parentName: fields.parentName,
       parentEmail: fields.parentEmail,

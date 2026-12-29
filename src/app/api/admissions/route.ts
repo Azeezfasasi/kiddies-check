@@ -5,6 +5,7 @@ import { connectDB } from "@/app/server/db/connect";
 import ProspectiveStudent from "@/app/server/models/ProspectiveStudent";
 import { fail } from "@/app/server/lib/payroll";
 import { admissionsAccess, allClasses, ensureForm, moveLegacy, staffView } from "@/app/server/lib/admissions";
+import { getSettings, localParts } from "@/app/server/lib/staffAttendance";
 import { STATUSES } from "@/utils/admissions";
 
 const MAX_LISTED = 1000;
@@ -25,15 +26,17 @@ export async function GET(req: NextRequest) {
     const school = schoolId as string;
 
     await moveLegacy(school);
-    const [form, rows, classes] = await Promise.all([
+    const [form, rows, classes, settings] = await Promise.all([
       ensureForm(school),
       ProspectiveStudent.find({ school })
         .populate("classId", "name section")
         .populate("history.by", "firstName lastName")
+        .populate("staffNotes.by", "firstName lastName")
         .sort({ createdAt: -1 })
         .limit(MAX_LISTED)
         .lean(),
       allClasses(school),
+      getSettings(school),
     ]);
     const applications = rows.map((r) => staffView(r as never));
     const stats = Object.fromEntries(STATUSES.map((s) => [s, 0])) as Record<string, number>;
@@ -45,6 +48,8 @@ export async function GET(req: NextRequest) {
       canEdit: access.canEdit,
       form: { slug: form.slug, isOpen: form.isOpen },
       classes,
+      timezone: settings.timezone,
+      today: localParts(settings.timezone).day,
     });
   } catch (error) {
     console.error("[Admissions GET]", error);
