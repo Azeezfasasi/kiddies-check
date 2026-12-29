@@ -161,3 +161,66 @@ test("family emails escape what families and schools typed", () => {
   assert.match(links.text, /A's application: u1/);
   assert.match(links.intro ?? links.text, /links to your applications/);
 });
+
+test("what can come next from each step", () => {
+  assert.ok(A.canDo("applied", "admit"), "a school that doesn't interview can offer a place straight away");
+  assert.ok(A.canDo("interview", "interview"), "a booked interview can be moved");
+  assert.ok(A.canDo("waiting", "interview"));
+  assert.equal(A.canDo("applied", "interviewed"), false, "can't be interviewed without an interview");
+  assert.equal(A.canDo("admitted", "waiting"), false);
+  assert.deepEqual(A.NEXT_ACTIONS.enrolled, [], "enrolled is the end");
+  assert.deepEqual(A.NEXT_ACTIONS["not-admitted"], ["reopen"]);
+  assert.deepEqual(A.NEXT_ACTIONS.withdrawn, ["reopen"]);
+});
+
+test("undo goes back to the step before the decision", () => {
+  assert.equal(A.reopenTo([{ status: "applied" }, { status: "interview" }, { status: "interviewed" }, { status: "not-admitted" }]), "interviewed");
+  assert.equal(A.reopenTo([{ status: "pending" }, { status: "rejected" }]), "applied");
+  assert.equal(A.reopenTo([{ status: "applied" }, { status: "withdrawn" }, { status: "applied" }, { status: "waiting" }, { status: "withdrawn" }]), "waiting");
+  assert.equal(A.reopenTo([]), "applied");
+});
+
+test("step details are checked", () => {
+  const today = "2026-12-28";
+  const i = A.readStep({ action: "interview", date: "2027-01-06", time: "10:30", minutes: 45, place: "  Head's office ", note: "Bring the report card\r\n" }, today);
+  assert.deepEqual(i, { action: "interview", tell: true, note: "Bring the report card", interview: { date: "2027-01-06", time: "10:30", minutes: 45, place: "Head's office" } });
+  assert.equal(A.readStep({ action: "interview", date: "2026-12-28", time: "08:00" }, today).interview.minutes, 30, "today is fine; 30 minutes unless chosen");
+  assert.throws(() => A.readStep({ action: "interview", date: "2026-12-27", time: "10:00" }, today), /has passed/);
+  assert.throws(() => A.readStep({ action: "interview", date: "2028-01-01", time: "10:00" }, today), /next year/);
+  assert.throws(() => A.readStep({ action: "interview", date: "2027-01-06", time: "25:00" }, today), /time/);
+  assert.throws(() => A.readStep({ action: "interview", date: "2027-01-06", time: "10:00", minutes: 7 }, today), /how long/);
+  assert.throws(() => A.readStep({ action: "interview", time: "10:00" }, today), /date/);
+  assert.equal(A.readStep({ action: "admit", replyBy: "2027-01-15", tell: false }, today).replyBy, "2027-01-15");
+  assert.equal(A.readStep({ action: "admit", tell: false }, today).tell, false, "the school can choose not to email");
+  assert.throws(() => A.readStep({ action: "admit", replyBy: "2026-12-01" }, today), /has passed/);
+  assert.throws(() => A.readStep({ action: "promote" }, today), /Choose what to do/);
+  assert.equal(A.readStep({ action: "waiting", note: "x".repeat(5000) }, today).note.length, A.STEP_LIMITS.note);
+});
+
+test("dates and times read the same everywhere", () => {
+  assert.equal(A.dateLabel("2027-01-06"), "Wednesday 6 January 2027");
+  assert.equal(A.timeLabel("00:05"), "12:05 am");
+  assert.equal(A.timeLabel("12:00"), "12:00 pm");
+  assert.equal(A.timeLabel("15:30"), "3:30 pm");
+  assert.equal(A.dateLabel("nope"), "");
+});
+
+test("step emails say what happened and escape what people typed", () => {
+  const facts = { schoolName: "Holy <Kids>", parentName: "Ngozi", childName: "Ada", reference: "KC-ABC234", url: "https://x/apply/track/t" };
+  const i = E.interviewEmail({ ...facts, when: "Wednesday 6 January 2027 at 10:30 am", minutes: 45, place: "<b>Hall</b>", note: "Bring <it>", changed: false });
+  assert.match(i.subject, /^Interview: Ada/);
+  assert.ok(i.html.includes("&lt;b&gt;Hall&lt;/b&gt;") && !i.html.includes("<b>Hall"));
+  assert.match(i.text, /About 45 minutes/);
+  assert.match(i.text, /calendar file is attached/);
+  assert.match(E.interviewEmail({ ...facts, when: "x", minutes: 30, changed: true }).subject, /^Interview moved/);
+  assert.match(E.interviewEmail({ ...facts, when: "x", minutes: 30, changed: false }).text, /Where: At the school/);
+  const o = E.offerEmail({ ...facts, replyBy: "Friday 15 January 2027", note: "Fees: see attached" });
+  assert.match(o.subject, /Offer of a place/);
+  assert.match(o.text, /Please reply by: Friday 15 January 2027/);
+  assert.ok(!E.offerEmail({ ...facts }).text.includes("Please reply by"), "no reply-by row without a date");
+  assert.match(E.notAdmittedEmail({ ...facts, note: "Full" }).text, /isn't able to offer Ada a place[\s\S]*Full/);
+  assert.match(E.waitingEmail(facts).subject, /waiting list/);
+  assert.match(E.withdrawnEmail({ ...facts, byFamily: true }).text, /You've withdrawn/);
+  assert.match(E.withdrawnEmail({ ...facts, byFamily: false }).text, /has marked/);
+  assert.match(E.interviewedEmail(facts).subject, /Thank you for coming/);
+});

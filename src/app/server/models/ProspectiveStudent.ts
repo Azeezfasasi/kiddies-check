@@ -69,6 +69,8 @@ const prospectiveStudentSchema = new mongoose.Schema(
     reference: String,
     /** SHA-256 of the family's private progress link. The link itself is only in their emails. */
     trackTokenHash: { type: String, select: false },
+    /** The same link, encrypted with a server key, so every email to the family can carry it */
+    trackTokenEnc: { type: String, select: false },
     linkSentAt: Date,
 
     // Parent information (who submitted the registration)
@@ -112,6 +114,28 @@ const prospectiveStudentSchema = new mongoose.Schema(
       index: true,
     },
     statusAt: Date,
+    /** The booked interview (kept after it, for the record) */
+    interview: {
+      at: Date,
+      date: String,
+      time: String,
+      minutes: Number,
+      place: String,
+      note: String,
+    },
+    /** The offer of a place */
+    offer: { note: String, replyBy: String, at: Date },
+    waitingNote: String,
+    withdrawnBy: { type: String, enum: ["family", "school"] },
+    withdrawnNote: String,
+    /** Private notes for the school's admissions staff; families never see these */
+    staffNotes: [
+      {
+        text: String,
+        at: { type: Date, default: Date.now },
+        by: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+      },
+    ],
     history: [
       {
         _id: false,

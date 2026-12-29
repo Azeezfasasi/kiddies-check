@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertCircle, Check, CircleDot, FileCheck2, Loader2, Mail, Phone, Upload, XCircle } from "lucide-react";
+import { AlertCircle, CalendarClock, Check, CircleDot, FileCheck2, Loader2, Mail, MapPin, Phone, PartyPopper, Upload, XCircle } from "lucide-react";
 import { btn } from "@/components/dashboard-ui";
 import { SchoolHeading } from "@/components/admissions/SchoolPageChrome";
 import { ACCEPT, quickFileProblem, uploadDocument } from "@/components/admissions/documentUpload";
@@ -20,6 +20,12 @@ type Track = {
   statusAt: string | null;
   steps: { key: AdmissionStatus; label: string; state: "done" | "current" | "todo" }[];
   reason: string;
+  interview: { label: string; minutes: number; place: string; note: string } | null;
+  offer: { note: string; replyBy: string } | null;
+  waitingNote: string;
+  withdrawnByFamily: boolean;
+  withdrawnNote: string;
+  canWithdraw: boolean;
   documents: { kind: FileKey; label: string; added: boolean; uploadedAt: string | null }[];
   canUpload: boolean;
   school: { name: string; logo: string; email: string; phone: string };
@@ -37,6 +43,7 @@ const NEXT: Partial<Record<AdmissionStatus, string>> = {
   admitted: "The school has offered your child a place. Check your email for what to do next.",
   enrolled: "Your child is enrolled. Welcome to the school!",
   withdrawn: "This application was withdrawn.",
+  "not-admitted": "",
 };
 
 function DocumentRow({ token, doc, canUpload, onDone }: { token: string; doc: Track["documents"][number]; canUpload: boolean; onDone: () => void }) {
@@ -87,6 +94,55 @@ function DocumentRow({ token, doc, canUpload, onDone }: { token: string; doc: Tr
         </div>
       )}
     </li>
+  );
+}
+
+/** The family no longer wants a place. Asks once more before doing it. */
+function Withdraw({ token, childName, onDone }: { token: string; childName: string; onDone: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const go = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetch(`/api/admissions/track/${token}/withdraw`, { method: "POST" });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) setError(d.message || "Something went wrong. Please try again.");
+      else onDone();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="mt-6 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-slate-200 sm:p-7" aria-labelledby="withdraw-title">
+      <h2 id="withdraw-title" className="font-display text-lg font-semibold text-kc-ink">
+        No longer need a place?
+      </h2>
+      {!asking ? (
+        <>
+          <p className="mt-1 text-sm text-slate-600">If you&apos;ve found another school or changed your plans, let the school know by withdrawing the application.</p>
+          <button type="button" className={`${btn.secondary} mt-4`} onClick={() => setAsking(true)}>
+            Withdraw the application
+          </button>
+        </>
+      ) : (
+        <div className="mt-2 rounded-2xl bg-red-50 p-4" role="alertdialog" aria-labelledby="withdraw-confirm">
+          <p id="withdraw-confirm" className="text-sm font-medium text-red-900">
+            Withdraw {childName}&apos;s application? The school will stop considering it.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" onClick={go} disabled={busy} className="inline-flex items-center gap-2 rounded-full bg-red-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-60">
+              {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />} Yes, withdraw it
+            </button>
+            <button type="button" className={btn.secondary} onClick={() => setAsking(false)} disabled={busy}>
+              Keep the application
+            </button>
+          </div>
+          {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -147,7 +203,10 @@ export default function TrackPage() {
             </div>
           </div>
         ) : ended ? (
-          <p className="mt-2 text-sm text-slate-600">{NEXT[data.status]}</p>
+          <div className="mt-2 text-sm text-slate-600">
+            <p>{data.withdrawnByFamily ? "You withdrew this application. If that was a mistake, contact the school." : NEXT[data.status]}</p>
+            {data.withdrawnNote && <p className="mt-2 whitespace-pre-line">{data.withdrawnNote}</p>}
+          </div>
         ) : (
           <>
             <ol className="mt-4 space-y-0">
@@ -166,6 +225,27 @@ export default function TrackPage() {
                       <span className="sr-only">{s.state === "done" ? " (done)" : s.state === "current" ? " (current step)" : " (not yet)"}</span>
                     </p>
                     {s.state === "current" && <p className="mt-0.5 text-sm text-slate-600">{NEXT[s.key]}</p>}
+                    {s.state === "current" && s.key === "interview" && data.interview && (
+                      <div className="mt-2 rounded-2xl bg-sky-50 p-3 text-sm text-sky-900">
+                        <p className="flex items-center gap-2 font-semibold">
+                          <CalendarClock className="h-4 w-4" aria-hidden="true" /> {data.interview.label}
+                        </p>
+                        <p className="mt-1">About {data.interview.minutes} minutes</p>
+                        <p className="mt-1 flex items-center gap-2">
+                          <MapPin className="h-4 w-4" aria-hidden="true" /> {data.interview.place || "At the school"}
+                        </p>
+                        {data.interview.note && <p className="mt-2 whitespace-pre-line">{data.interview.note}</p>}
+                      </div>
+                    )}
+                    {s.state === "current" && s.key === "admitted" && data.offer && (
+                      <div className="mt-2 rounded-2xl bg-teal-50 p-3 text-sm text-teal-900">
+                        <p className="flex items-center gap-2 font-semibold">
+                          <PartyPopper className="h-4 w-4" aria-hidden="true" /> A place is offered{data.offer.replyBy ? `: please reply by ${data.offer.replyBy}` : ""}
+                        </p>
+                        {data.offer.note && <p className="mt-2 whitespace-pre-line">{data.offer.note}</p>}
+                      </div>
+                    )}
+                    {s.state === "current" && s.key === "waiting" && data.waitingNote && <p className="mt-2 whitespace-pre-line rounded-2xl bg-violet-50 p-3 text-sm text-violet-900">{data.waitingNote}</p>}
                     {s.key === "applied" && <p className="text-xs text-slate-500">Sent {fmt(data.submittedAt)}</p>}
                   </div>
                 </li>
@@ -187,6 +267,8 @@ export default function TrackPage() {
           ))}
         </ul>
       </section>
+
+      {data.canWithdraw && <Withdraw token={token} childName={data.childName} onDone={load} />}
 
       <section className="mt-6 rounded-3xl bg-white/70 p-5 text-sm text-slate-600 ring-1 ring-slate-200 sm:p-7">
         <p>Questions about the application? Contact {data.school.name}.</p>
