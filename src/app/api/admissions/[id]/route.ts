@@ -7,17 +7,16 @@ import { withAudit } from "@/app/server/lib/audit";
 import Class from "@/app/server/models/Class";
 import ProspectiveStudent from "@/app/server/models/ProspectiveStudent";
 import { fail } from "@/app/server/lib/payroll";
-import { admissionsAccess, createEnrolledStudent, staffView } from "@/app/server/lib/admissions";
-import { ENDED, normalStatus } from "@/utils/admissions";
+import { AdmissionConflict, admissionsAccess, createEnrolledStudent, moveApplication, schoolToday, staffView, tellFamily } from "@/app/server/lib/admissions";
+import { AdmissionInputError, ENDED, normalStatus, readStep, STEP_LIMITS } from "@/utils/admissions";
 
 type Ctx = { params: Promise<{ id: string }> };
-
-const REASON_MAX = 1000;
 
 type AppRow = {
   _id: unknown;
   school: unknown;
   status?: string;
+  history?: { status?: string }[];
   parentId?: unknown;
   firstName?: string;
   lastName?: string;
@@ -31,11 +30,12 @@ type AppRow = {
 };
 
 /**
- * PUT /api/admissions/:id { action, reason?, classId? }
- *   - "not-admitted": the school won't offer a place. The reason, if given, is shown to the family.
- *   - "enrol": for a child whose parent already has an account (added at sign-up): makes the
- *     pupil in the chosen class and links them to the parent.
- * The other steps (interview, waiting list, admitted) and enrolling online applications come next.
+ * PUT /api/admissions/:id { action, ... }
+ *   - a step: "interview" { date, time, minutes, place, note }, "interviewed" { note (staff only) },
+ *     "waiting" { note }, "admit" { note, replyBy? }, "not-admitted" { note }, "withdrawn" { note },
+ *     "reopen" (undo a decision). `tell` (default true) emails the family; notes are shown to them.
+ *   - "note" { text }: a private note for the school's staff
+ *   - "enrol" { classId }: for a child whose parent already has an account (added at sign-up)
  */
 async function putHandler(req: NextRequest, { params }: Ctx) {
   try {
@@ -50,20 +50,15 @@ async function putHandler(req: NextRequest, { params }: Ctx) {
     const schoolId = String(app.school);
     const access = await admissionsAccess(auth.user, schoolId, "write");
     if (!access.ok) return fail(access.message, access.status);
-
-    const status = normalStatus(app.status);
-    if (ENDED.includes(status)) return fail("This application has already been decided", 409);
-    const now = new Date();
     const by = auth.user._id;
+    const now = new Date();
 
-    if (body.action === "not-admitted") {
-      const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, REASON_MAX) : "";
-      const r = await ProspectiveStudent.updateOne(
-        { _id: app._id, status: app.status },
-        { $set: { status: "not-admitted", statusAt: now, rejectionReason: reason, rejectedAt: now, approvedBy: by }, $push: { history: { status: "not-admitted", at: now, by, note: reason } } }
-      );
-      if (!r.modifiedCount) return fail("Someone else changed this application. Refresh and try again.", 409);
+    if (body.action === "note") {
+      const text = typeof body.text === "string" ? body.text.replace(/\r\n?/g, "\n").trim().slice(0, STEP_LIMITS.staffNote) : "";
+      if (!text) return fail("Write the note first", 400);
+      await ProspectiveStudent.updateOne({ _id: app._id }, { $push: { staffNotes: { text, at: now, by } } });
     } else if (body.action === "enrol") {
+      if (ENDED.includes(normalStatus(app.status))) return fail("This application has already been decided", 409);
       if (!app.parentId) return fail("This family doesn't have a KiddiesCheck account yet. Enrolling online applications comes in the next update.", 409);
       if (!mongoose.isValidObjectId(body.classId)) return fail("Choose the class to enrol them in", 400);
       const cls = await Class.findOne({ _id: body.classId, school: schoolId }).select("_id").lean();
@@ -98,12 +93,16 @@ async function putHandler(req: NextRequest, { params }: Ctx) {
         throw error;
       }
     } else {
-      return fail("Choose what to do with this application", 400);
+      const input = readStep(body, await schoolToday(schoolId));
+      const { from } = await moveApplication(app, input, by);
+      if (input.tell) tellFamily({ appId: String(app._id), action: input.action, moved: input.action === "interview" && from === "interview" });
     }
 
-    const fresh = await ProspectiveStudent.findById(app._id).populate("classId", "name section").populate("history.by", "firstName lastName").lean();
+    const fresh = await ProspectiveStudent.findById(app._id).populate("classId", "name section").populate("history.by", "firstName lastName").populate("staffNotes.by", "firstName lastName").lean();
     return NextResponse.json({ ok: true, application: staffView(fresh as never) });
   } catch (error) {
+    if (error instanceof AdmissionInputError) return fail(error.message, 400);
+    if (error instanceof AdmissionConflict) return fail(error.message, 409);
     console.error("[Admissions PUT]", error);
     return fail("Couldn't update the application", 500);
   }

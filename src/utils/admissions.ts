@@ -468,3 +468,111 @@ export const TRACK_NOT_FOUND = "This link doesn't work any more. Use the newest 
 export const trackPath = (token: string) => `/apply/track/${token}`;
 export const applyPath = (slug: string) => `/apply/${slug}`;
 export const admissionsLink = (id?: unknown) => (id ? `/dashboard/admissions?application=${String(id)}` : "/dashboard/admissions");
+
+// ---- Moving an application through the steps ---------------------------------------------------
+
+export const ACTIONS = ["interview", "interviewed", "waiting", "admit", "not-admitted", "withdrawn", "reopen"] as const;
+export type StepAction = (typeof ACTIONS)[number];
+export const isAction = (v: unknown): v is StepAction => typeof v === "string" && (ACTIONS as readonly string[]).includes(v);
+
+export const ACTION_LABELS: Record<StepAction, string> = {
+  interview: "Book an interview",
+  interviewed: "Interviewed",
+  waiting: "Waiting list",
+  admit: "Offer a place",
+  "not-admitted": "Not admitted",
+  withdrawn: "Withdrawn",
+  reopen: "Undo",
+};
+
+/** The step each action moves to (Undo goes back to the step before the decision). */
+export const ACTION_STATUS: Record<Exclude<StepAction, "reopen">, AdmissionStatus> = {
+  interview: "interview",
+  interviewed: "interviewed",
+  waiting: "waiting",
+  admit: "admitted",
+  "not-admitted": "not-admitted",
+  withdrawn: "withdrawn",
+};
+
+/**
+ * What can come next from each step. A school that doesn't interview can offer a place straight
+ * away; booking again while an interview is booked moves it. Enrolling is separate (it makes the pupil).
+ */
+export const NEXT_ACTIONS: Record<AdmissionStatus, StepAction[]> = {
+  applied: ["interview", "waiting", "admit", "not-admitted", "withdrawn"],
+  interview: ["interview", "interviewed", "waiting", "admit", "not-admitted", "withdrawn"],
+  interviewed: ["waiting", "admit", "not-admitted", "withdrawn"],
+  waiting: ["interview", "admit", "not-admitted", "withdrawn"],
+  admitted: ["not-admitted", "withdrawn"],
+  enrolled: [],
+  "not-admitted": ["reopen"],
+  withdrawn: ["reopen"],
+};
+export const canDo = (status: AdmissionStatus, action: StepAction) => NEXT_ACTIONS[status].includes(action);
+
+/** Undo a decision: back to the last step before it, from the history (Applied if there's none). */
+export function reopenTo(history: { status?: string }[] | undefined): AdmissionStatus {
+  const list = (history || []).map((h) => normalStatus(h.status));
+  for (let i = list.length - 1; i >= 0; i--) if (!ENDED.includes(list[i])) return list[i];
+  return "applied";
+}
+
+export const STEP_LIMITS = { note: 1000, place: 200, staffNote: 2000 } as const;
+export const INTERVIEW_MINUTES = [15, 20, 30, 45, 60, 90, 120] as const;
+const HHMM_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+export type StepInput = {
+  action: StepAction;
+  /** Email the family about it */
+  tell: boolean;
+  /** Shown to the family (Interviewed: a private note for staff) */
+  note: string;
+  interview?: { date: string; time: string; minutes: number; place: string };
+  replyBy?: string;
+};
+
+/** A step from the dashboard, checked. `today` is the school's date (yyyy-mm-dd). */
+export function readStep(raw: unknown, today: string): StepInput {
+  const b = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  if (!isAction(b.action)) bad("Choose what to do with this application");
+  const action = b.action as StepAction;
+  // "reason" is what the first version of Not admitted called its message
+  const out: StepInput = { action, tell: b.tell !== false, note: cleanBlock(b.note ?? b.reason, STEP_LIMITS.note) };
+  if (action === "interview") {
+    const date = clean(b.date, 10);
+    const time = clean(b.time, 5);
+    if (!validYmd(date)) bad("Choose the interview date");
+    if (!HHMM_RE.test(time)) bad("Choose the interview time");
+    if (date < today) bad("The interview date has passed");
+    const limit = new Date(`${today}T00:00:00Z`);
+    limit.setUTCFullYear(limit.getUTCFullYear() + 1);
+    if (date > limit.toISOString().slice(0, 10)) bad("Choose a date within the next year");
+    const minutes = Number(b.minutes) || 30;
+    if (!(INTERVIEW_MINUTES as readonly number[]).includes(minutes)) bad("Choose how long the interview takes");
+    out.interview = { date, time, minutes, place: clean(b.place, STEP_LIMITS.place) };
+  }
+  if (action === "admit" && b.replyBy) {
+    const replyBy = clean(b.replyBy, 10);
+    if (!validYmd(replyBy)) bad("The reply-by date isn't a real date");
+    if (replyBy < today) bad("The reply-by date has passed");
+    out.replyBy = replyBy;
+  }
+  return out;
+}
+
+/** "Tuesday 6 January 2027" from yyyy-mm-dd, without time zone surprises. */
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+export function dateLabel(ymd: string) {
+  if (!validYmd(ymd)) return "";
+  const d = new Date(`${ymd}T12:00:00Z`);
+  return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+/** "10:30 am" from 10:30 */
+export function timeLabel(hhmm: string) {
+  const m = HHMM_RE.exec(hhmm);
+  if (!m) return "";
+  const h = Number(m[1]);
+  return `${h % 12 || 12}:${m[2]} ${h < 12 ? "am" : "pm"}`;
+}

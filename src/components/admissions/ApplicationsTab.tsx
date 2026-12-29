@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, ClipboardList, Copy, ExternalLink, FileText, Globe, Inbox, Loader2, Mail, Phone, UserPlus, UserRound, Users, XCircle } from "lucide-react";
+import { CalendarClock, CheckCircle2, ClipboardList, Copy, ExternalLink, FileText, Globe, Inbox, Loader2, Mail, Phone, StickyNote, Undo2, UserPlus, UserRound, Users, XCircle } from "lucide-react";
 import toast from "react-hot-toast";
 import { btn, EmptyState, inputClass, SearchInput, StatTile } from "@/components/dashboard-ui";
 import { api, Modal } from "@/components/payroll/PayrollUi";
-import { type AdmissionStatus, applyPath, ENDED, type FileKey, STATUS_LABELS } from "@/utils/admissions";
+import { ACTION_LABELS, type AdmissionStatus, applyPath, ENDED, type FileKey, reopenTo, STATUS_LABELS, type StepAction, STEP_LIMITS } from "@/utils/admissions";
+import { emptyDraft, type StepDraft, StepForm } from "./StepForm";
 
 export type Application = {
   id: string;
@@ -33,6 +34,13 @@ export type Application = {
   history: { status: AdmissionStatus; label: string; at: string | null; by: string; note: string }[];
   reason: string;
   notes: string;
+  interview: { at: string | null; date: string; time: string; minutes: number; place: string; note: string; label: string } | null;
+  offer: { note: string; replyBy: string; replyByLabel: string } | null;
+  waitingNote: string;
+  withdrawnBy: string;
+  withdrawnNote: string;
+  staffNotes: { text: string; at: string | null; by: string }[];
+  next: StepAction[];
   studentId: string;
   createdAt: string | null;
 };
@@ -43,6 +51,8 @@ export type ListData = {
   canEdit: boolean;
   form: { slug: string; isOpen: boolean };
   classes: { id: string; name: string }[];
+  timezone: string;
+  today: string;
 };
 
 export const STATUS_STYLE: Record<AdmissionStatus, string> = {
@@ -98,13 +108,52 @@ function Detail({ label, value }: { label: string; value?: string }) {
   );
 }
 
+function CurrentStep({ app }: { app: Application }) {
+  const box = "rounded-xl px-3.5 py-3 text-sm";
+  if (app.status === "interview" && app.interview)
+    return (
+      <div className={`${box} bg-sky-50 text-sky-900`}>
+        <p className="flex items-center gap-2 font-semibold">
+          <CalendarClock className="h-4 w-4" aria-hidden="true" /> Interview: {app.interview.label}
+        </p>
+        <p className="mt-1">
+          About {app.interview.minutes} minutes{app.interview.place ? ` · ${app.interview.place}` : ""}
+        </p>
+        {app.interview.note && <p className="mt-1 whitespace-pre-line text-sky-800">Message to the family: {app.interview.note}</p>}
+      </div>
+    );
+  if (app.status === "admitted" && app.offer)
+    return (
+      <div className={`${box} bg-teal-50 text-teal-900`}>
+        <p className="font-semibold">Offered a place{app.offer.replyByLabel ? `: reply by ${app.offer.replyByLabel}` : ""}</p>
+        {app.offer.note && <p className="mt-1 whitespace-pre-line">Message to the family: {app.offer.note}</p>}
+      </div>
+    );
+  if (app.status === "waiting" && app.waitingNote) return <p className={`${box} bg-violet-50 text-violet-900`}>Message to the family: {app.waitingNote}</p>;
+  if (app.status === "not-admitted" && app.reason) return <p className={`${box} bg-slate-50 text-slate-700`}>Message to the family: {app.reason}</p>;
+  if (app.status === "withdrawn")
+    return (
+      <p className={`${box} bg-slate-50 text-slate-700`}>
+        {app.withdrawnBy === "family" ? "The family withdrew this application from their page." : "Marked as withdrawn by the school."}
+        {app.withdrawnNote ? ` Message to the family: ${app.withdrawnNote}` : ""}
+      </p>
+    );
+  return null;
+}
+
+/** The buttons for the next steps: forward steps first, then the ones that end the application. */
+const FORWARD: StepAction[] = ["interview", "interviewed", "waiting", "admit", "reopen"];
+
 function ApplicationModal({ app, data, onClose, onChanged }: { app: Application; data: ListData; onClose: () => void; onChanged: (a: Application) => void }) {
-  const [acting, setActing] = useState<"not-admitted" | "enrol" | null>(null);
-  const [reason, setReason] = useState("");
+  const [mode, setMode] = useState<StepAction | "enrol" | null>(null);
+  const [draft, setDraft] = useState<StepDraft>(emptyDraft(app.interview));
   const [classId, setClassId] = useState(app.classId && data.classes.some((c) => c.id === app.classId) ? app.classId : "");
   const [busy, setBusy] = useState(false);
   const [opening, setOpening] = useState<FileKey | null>(null);
+  const [noteText, setNoteText] = useState("");
+  const [savingNote, setSavingNote] = useState(false);
   const decided = ENDED.includes(app.status);
+  const back = reopenTo(app.history);
 
   const openDoc = async (kind: FileKey) => {
     // Open the tab now, so the browser doesn't block it, then point it at the short-lived link
@@ -123,18 +172,26 @@ function ApplicationModal({ app, data, onClose, onChanged }: { app: Application;
     }
   };
 
+  const start = (m: StepAction | "enrol") => {
+    setDraft(emptyDraft(m === "interview" ? app.interview : null));
+    setMode(m);
+  };
+
   const act = async () => {
-    if (!acting) return;
-    if (acting === "enrol" && !classId) {
-      toast.error("Choose the class to enrol them in");
-      return;
-    }
+    if (!mode) return;
+    if (mode === "enrol" && !classId) return toast.error("Choose the class to enrol them in");
+    if (mode === "interview" && (!draft.date || !draft.time)) return toast.error("Choose the interview date and time");
     setBusy(true);
     try {
-      const d = await api(`/api/admissions/${app.id}`, "PUT", acting === "enrol" ? { action: "enrol", classId } : { action: "not-admitted", reason });
-      toast.success(acting === "enrol" ? `${fullName(app)} is enrolled` : "Marked as not admitted");
+      const body =
+        mode === "enrol"
+          ? { action: "enrol", classId }
+          : { action: mode, tell: draft.tell, note: draft.note, ...(mode === "interview" ? { date: draft.date, time: draft.time, minutes: draft.minutes, place: draft.place } : {}), ...(mode === "admit" && draft.replyBy ? { replyBy: draft.replyBy } : {}) };
+      const d = await api(`/api/admissions/${app.id}`, "PUT", body);
+      const told = mode !== "enrol" && mode !== "reopen" && draft.tell ? " The family will get an email." : "";
+      toast.success(mode === "enrol" ? `${fullName(app)} is enrolled` : `${d.application.statusLabel}.${told}`);
       onChanged(d.application);
-      setActing(null);
+      setMode(null);
     } catch (error) {
       toast.error((error as Error).message);
     } finally {
@@ -142,39 +199,46 @@ function ApplicationModal({ app, data, onClose, onChanged }: { app: Application;
     }
   };
 
-  const footer = acting ? (
+  const addNote = async () => {
+    if (!noteText.trim()) return;
+    setSavingNote(true);
+    try {
+      const d = await api(`/api/admissions/${app.id}`, "PUT", { action: "note", text: noteText });
+      onChanged(d.application);
+      setNoteText("");
+    } catch (error) {
+      toast.error((error as Error).message);
+    } finally {
+      setSavingNote(false);
+    }
+  };
+
+  const label = (a: StepAction) => (a === "interview" && app.status === "interview" ? "Move the interview" : a === "reopen" ? `Undo: back to ${STATUS_LABELS[back]}` : ACTION_LABELS[a]);
+  const confirmLabel = mode === "enrol" ? "Enrol" : mode ? label(mode) : "";
+  const danger = mode === "not-admitted" || mode === "withdrawn";
+
+  const footer = mode ? (
     <>
-      <button type="button" className={btn.secondary} onClick={() => setActing(null)} disabled={busy}>
+      <button type="button" className={btn.secondary} onClick={() => setMode(null)} disabled={busy}>
         Back
       </button>
-      <button type="button" className={acting === "enrol" ? btn.primary : "inline-flex items-center gap-2 rounded-full bg-red-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-60"} onClick={act} disabled={busy}>
+      <button type="button" className={danger ? "inline-flex items-center gap-2 rounded-full bg-red-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-60" : btn.primary} onClick={act} disabled={busy}>
         {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-        {acting === "enrol" ? "Enrol" : "Mark as not admitted"}
+        {confirmLabel}
       </button>
     </>
   ) : (
-    <>
-      {data.canEdit && !decided && (
-        <>
-          <button type="button" className={btn.danger} onClick={() => setActing("not-admitted")}>
-            <XCircle className="h-4 w-4" aria-hidden="true" /> Not admitted
-          </button>
-          {app.hasAccount && (
-            <button type="button" className={btn.primary} onClick={() => setActing("enrol")}>
-              <UserPlus className="h-4 w-4" aria-hidden="true" /> Enrol
-            </button>
-          )}
-        </>
-      )}
-      <button type="button" className={btn.secondary} onClick={onClose}>
-        Close
-      </button>
-    </>
+    <button type="button" className={btn.secondary} onClick={onClose}>
+      Close
+    </button>
   );
+
+  const nextForward = app.next.filter((a) => FORWARD.includes(a));
+  const nextEnd = app.next.filter((a) => !FORWARD.includes(a));
 
   return (
     <Modal title={fullName(app)} subtitle={[app.reference, app.className, `Applied ${fmt(app.createdAt)}`].filter(Boolean).join(" · ")} onClose={onClose} footer={footer} wide icon={ClipboardList}>
-      {acting === "enrol" ? (
+      {mode === "enrol" ? (
         <div className="space-y-3">
           <p className="text-sm text-slate-600">{fullName(app)} will become a pupil in the class you choose, linked to {app.parentName || "their parent"}&apos;s account. They get the next enrolment number.</p>
           <label className="block">
@@ -189,21 +253,39 @@ function ApplicationModal({ app, data, onClose, onChanged }: { app: Application;
             </select>
           </label>
         </div>
-      ) : acting === "not-admitted" ? (
-        <div className="space-y-3">
-          <p className="text-sm text-slate-600">The family sees this on their application&apos;s page. Anything you write below is shown to them too.</p>
-          <label className="block">
-            <span className="mb-1 block text-sm font-medium text-kc-ink">Message to the family (optional)</span>
-            <textarea className={inputClass} rows={3} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: our Primary 3 class is full this session" />
-          </label>
-        </div>
+      ) : mode ? (
+        <StepForm action={mode} status={app.status} reopenTo={back} timezone={data.timezone} today={data.today} draft={draft} onChange={setDraft} />
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge status={app.status} />
             <span className="text-xs text-slate-500">{app.source === "online" ? "From the online form" : "Added when the parent signed up"}</span>
           </div>
-          {app.status === "not-admitted" && app.reason && <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-700">Message to the family: {app.reason}</p>}
+          <CurrentStep app={app} />
+          {data.canEdit && (app.next.length > 0 || (app.hasAccount && !decided)) && (
+            <section aria-label="Next step" className="rounded-2xl border border-slate-200 p-3">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Next step</p>
+              <div className="flex flex-wrap gap-2">
+                {nextForward.map((a) => (
+                  <button key={a} type="button" className={a === "reopen" ? btn.secondary : btn.primary} onClick={() => start(a)}>
+                    {a === "interview" ? <CalendarClock className="h-4 w-4" aria-hidden="true" /> : a === "reopen" ? <Undo2 className="h-4 w-4" aria-hidden="true" /> : null}
+                    {label(a)}
+                  </button>
+                ))}
+                {app.hasAccount && !decided && (
+                  <button type="button" className={btn.primary} onClick={() => start("enrol")}>
+                    <UserPlus className="h-4 w-4" aria-hidden="true" /> Enrol
+                  </button>
+                )}
+                {nextEnd.map((a) => (
+                  <button key={a} type="button" className={btn.danger} onClick={() => start(a)}>
+                    <XCircle className="h-4 w-4" aria-hidden="true" /> {label(a)}
+                  </button>
+                ))}
+              </div>
+              {!app.hasAccount && app.status === "admitted" && <p className="mt-2 text-xs text-slate-500">Enrolling online applications (making the pupil and the parent&apos;s account) comes in the next update.</p>}
+            </section>
+          )}
           <section>
             <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-kc-leaf">Child</h3>
             <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
@@ -269,6 +351,33 @@ function ApplicationModal({ app, data, onClose, onChanged }: { app: Application;
               </ul>
             )}
           </section>
+          <section className="border-t border-slate-100 pt-4">
+            <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-kc-leaf">Staff notes</h3>
+            <p className="mb-2 text-xs text-slate-500">Only the school&apos;s admissions staff see these. The family never does.</p>
+            {app.staffNotes.length > 0 && (
+              <ul className="mb-3 space-y-2">
+                {app.staffNotes.map((n, i) => (
+                  <li key={i} className="rounded-xl bg-amber-50/60 px-3 py-2 text-sm">
+                    <p className="whitespace-pre-line text-kc-ink">{n.text}</p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {n.by || "Staff"} · {fmtTime(n.at)}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {data.canEdit && (
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+                <label htmlFor={`note-${app.id}`} className="sr-only">
+                  Add a staff note
+                </label>
+                <textarea id={`note-${app.id}`} className={inputClass} rows={2} maxLength={STEP_LIMITS.staffNote} value={noteText} onChange={(e) => setNoteText(e.target.value)} placeholder="Add a note for your team" />
+                <button type="button" className={btn.secondary} onClick={addNote} disabled={savingNote || !noteText.trim()}>
+                  {savingNote ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <StickyNote className="h-4 w-4" aria-hidden="true" />} Add note
+                </button>
+              </div>
+            )}
+          </section>
           {app.history.length > 0 && (
             <section className="border-t border-slate-100 pt-4">
               <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-kc-leaf">History</h3>
@@ -278,16 +387,13 @@ function ApplicationModal({ app, data, onClose, onChanged }: { app: Application;
                     <span className="font-medium text-kc-ink">{h.label}</span>
                     <span className="text-slate-500">
                       {fmtTime(h.at)}
-                      {h.by ? ` by ${h.by}` : h.status === "applied" ? (app.source === "online" ? " by the family" : " at parent sign-up") : ""}
+                      {h.by ? ` by ${h.by}` : h.status === "applied" ? (app.source === "online" ? " by the family" : " at parent sign-up") : h.status === "withdrawn" ? " by the family" : ""}
                     </span>
                     {h.note && <span className="basis-full text-slate-600">{h.note}</span>}
                   </li>
                 ))}
               </ol>
             </section>
-          )}
-          {data.canEdit && !decided && !app.hasAccount && (
-            <p className="rounded-xl bg-kc-sky/50 px-3 py-2 text-xs text-kc-navy">Interviews, the waiting list, offering a place and enrolling online applications are coming in the next update.</p>
           )}
         </>
       )}
@@ -303,10 +409,12 @@ export default function ApplicationsTab({ data, onChanged, onSetup, openId }: { 
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return data.applications.filter((a) => {
+    const list = data.applications.filter((a) => {
       if (filter === "open" ? ENDED.includes(a.status) : filter !== "all" && a.status !== filter) return false;
       return !q || [fullName(a), a.parentName, a.parentEmail, a.parentPhone, a.className, a.reference].some((v) => v && v.toLowerCase().includes(q));
     });
+    // Booked interviews: soonest first
+    return filter === "interview" ? [...list].sort((x, y) => String(x.interview?.at || "").localeCompare(String(y.interview?.at || ""))) : list;
   }, [data.applications, filter, query]);
   const counts = (k: (typeof FILTERS)[number]["key"]) =>
     k === "all" ? data.applications.length : k === "open" ? data.applications.filter((a) => !ENDED.includes(a.status)).length : data.stats[k] || 0;
@@ -391,6 +499,11 @@ export default function ApplicationsTab({ data, onChanged, onSetup, openId }: { 
                       </span>
                     )}
                     <span>{a.source === "online" ? "Online form" : "Parent sign-up"}</span>
+                    {a.status === "interview" && a.interview && (
+                      <span className="flex items-center gap-1 font-medium text-sky-800">
+                        <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" /> {a.interview.label}
+                      </span>
+                    )}
                     {a.reference && <span>{a.reference}</span>}
                     <span>Applied {fmt(a.createdAt)}</span>
                     {a.documents.length > 0 && <span>{a.documents.length} document{a.documents.length > 1 ? "s" : ""}</span>}
