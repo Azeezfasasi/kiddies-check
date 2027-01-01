@@ -155,3 +155,55 @@ export function maskEmail(email: unknown) {
 
 /** The number on the app icon: unread bell entries, at most 99 (0 clears it). */
 export const appBadgeCount = (unread: unknown) => Math.max(0, Math.min(99, Math.floor(Number(unread) || 0)));
+
+/* ---------- The KiddiesCheck phone app (Expo push) ---------- */
+
+export type AppPlatform = "android" | "ios";
+
+/** A push token from the phone app, as Expo gives it: "ExponentPushToken[…]" (or "ExpoPushToken[…]"). */
+export function cleanExpoToken(v: unknown): string | null {
+  const s = typeof v === "string" ? v.trim() : "";
+  return /^Expo(nent)?PushToken\[[A-Za-z0-9_-]{8,200}\]$/.test(s) ? s : null;
+}
+
+export const cleanPlatform = (v: unknown): AppPlatform | null => (v === "android" || v === "ios" ? v : null);
+
+/** The name shown in device lists. No phone name: people often put their own name in it. */
+export const appDeviceLabel = (platform: AppPlatform) => `KiddiesCheck app on ${platform === "ios" ? "iPhone" : "Android"}`;
+
+/** The message for Expo's push service. The app opens data.url (a website path) on the matching screen. */
+export function expoMessage(token: string, p: PushPayload, opts: { ttlSeconds: number; urgency: "high" | "normal" | "low" }) {
+  return {
+    to: token,
+    title: p.title,
+    body: p.body,
+    data: { url: p.url, kind: p.kind, tag: p.tag, ...(p.id ? { id: p.id } : {}) },
+    ...(typeof p.badge === "number" ? { badge: p.badge } : {}),
+    sound: "default",
+    priority: opts.urgency === "high" ? "high" : "default",
+    ttl: Math.max(0, Math.floor(opts.ttlSeconds)),
+    channelId: "default",
+  };
+}
+
+export type ExpoOutcome =
+  | { outcome: "accepted"; statusCode: number }
+  | { outcome: "gone" | "retry" | "failed" | "config"; statusCode?: number; message: string };
+
+/**
+ * What Expo's answer means for one message. "accepted" means Expo took it, not that the phone
+ * showed it. DeviceNotRegistered: the app was removed or its notifications switched off.
+ */
+export function classifyExpoResult(statusCode: number | undefined, body: unknown): ExpoOutcome {
+  if (!statusCode || statusCode === 429 || statusCode >= 500) return { outcome: "retry", statusCode, message: "Expo's push service couldn't take it right now" };
+  if (statusCode === 401 || statusCode === 403) return { outcome: "config", statusCode, message: "Expo refused our access token (check EXPO_ACCESS_TOKEN)" };
+  const b = (body || {}) as { data?: unknown; errors?: { code?: string; message?: string }[] };
+  const ticket = (Array.isArray(b.data) ? b.data[0] : b.data) as { status?: string; message?: string; details?: { error?: string } } | undefined;
+  if (statusCode >= 200 && statusCode < 300 && ticket?.status === "ok") return { outcome: "accepted", statusCode };
+  const code = ticket?.details?.error || b.errors?.[0]?.code || "";
+  const why = String(ticket?.message || b.errors?.[0]?.message || "").slice(0, 200);
+  if (code === "DeviceNotRegistered") return { outcome: "gone", statusCode, message: "The app was removed from the phone or its notifications were switched off" };
+  if (code === "MessageRateExceeded") return { outcome: "retry", statusCode, message: "Too many notifications to this phone at once" };
+  if (code === "InvalidCredentials") return { outcome: "config", statusCode, message: "The app's push keys (FCM or APNs) aren't set up in Expo" };
+  return { outcome: "failed", statusCode, message: [code, why].filter(Boolean).join(": ") || `Refused (${statusCode})` };
+}

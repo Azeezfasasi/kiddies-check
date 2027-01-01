@@ -12,6 +12,8 @@ import { parseTestEmails, pushMode } from "@/utils/push";
  *   PUSH_MODE                     "live" to notify anyone (production only); otherwise test mode
  *   PUSH_TEST_EMAILS              comma-separated accounts that get notifications in test mode
  *   PUSH_PROVIDER                 "mock" to record pushes without sending (local testing only)
+ *   EXPO_ACCESS_TOKEN             secret, optional: for the phone app, only if Expo's "enhanced push
+ *                                 security" is on. Only whether it's set is reported here.
  */
 
 export function isProduction() {
@@ -25,6 +27,7 @@ export function pushConfig() {
     publicKey,
     subject,
     hasPrivateKey: !!process.env.VAPID_PRIVATE_KEY,
+    hasExpoAccessToken: !!process.env.EXPO_ACCESS_TOKEN,
     ready: !!publicKey && !!process.env.VAPID_PRIVATE_KEY && /^(mailto:|https:\/\/)/.test(subject),
     // The demo database always uses test mode, whatever PUSH_MODE says
     mode: pushMode({ requested: process.env.PUSH_MODE, production: isProduction(), dbName: mongoose.connection?.name || null }),

@@ -16,7 +16,8 @@ export async function POST(req: NextRequest) {
   const sub = cleanSubscription(body.subscription);
   if (!sub || typeof body.oldEndpoint !== "string" || !body.oldEndpoint) return json({ success: false }, 400);
   await connectDB();
-  const old = await PushSubscription.findOne({ endpoint: body.oldEndpoint }).select("user label userAgent").lean<{ _id: unknown; user: unknown; label?: string; userAgent?: string } | null>();
+  // Browsers only: the phone app saves its token itself, signed in
+  const old = await PushSubscription.findOne({ endpoint: body.oldEndpoint, type: { $ne: "app" } }).select("user label userAgent").lean<{ _id: unknown; user: unknown; label?: string; userAgent?: string } | null>();
   if (!old) return json({ success: false }, 404);
   const taken = await PushSubscription.findOne({ endpoint: sub.endpoint }).select("user").lean<{ user: unknown } | null>();
   if (taken && String(taken.user) !== String(old.user)) return json({ success: false }, 409);
