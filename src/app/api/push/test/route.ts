@@ -14,7 +14,10 @@ export async function POST(req: NextRequest) {
   if ("response" in auth) return auth.response;
   const user = auth.user as unknown as { _id: unknown; email?: string; isActive?: boolean; accountStatus?: string };
   const cfg = pushConfig();
-  if (!cfg.ready && cfg.provider !== "mock") return json({ success: false, message: "Phone notifications aren't set up on this site yet." }, 503);
+  // Browsers need the VAPID keys; the phone app (Expo) doesn't
+  if (!cfg.ready && cfg.provider !== "mock" && !(await PushSubscription.exists({ user: user._id, type: "app" }))) {
+    return json({ success: false, message: "Phone notifications aren't set up on this site yet." }, 503);
+  }
   const blocked = blockedFor(user, cfg);
   if (blocked) return json({ success: false, message: blocked.startsWith("Test mode") ? "Notifications are in test mode, and your account isn't on the test list." : blocked }, 403);
   const recent = await PushMessage.exists({ user: user._id, kind: "test", createdAt: { $gt: new Date(Date.now() - 30_000) } });
