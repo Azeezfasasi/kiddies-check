@@ -1,5 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { register } from "node:module";
+
+// Let Node's TypeScript support follow "./x" imports to "./x.ts" (the app's bundler does this itself)
+register(
+  "data:text/javascript," +
+    encodeURIComponent(
+      "export async function resolve(s, c, n) { try { return await n(s, c); } catch (e) { if (/^\\.\\.?\\//.test(s) && !/\\.[cm]?[jt]s$/.test(s)) return n(s + '.ts', c); throw e; } }"
+    ),
+  import.meta.url
+);
 
 const P = await import("../src/utils/push.ts");
 const { classifyStatus, createMockProvider, mockSent } = await import("../src/app/server/lib/push/provider.ts");

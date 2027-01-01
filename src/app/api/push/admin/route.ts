@@ -71,8 +71,9 @@ async function bySchool(since: Date) {
 /** Devices: how many, who has them, what they are. */
 async function devices() {
   const recent = new Date(Date.now() - 30 * DAY);
-  const [total, seen30, people, byLabel, byRole] = await Promise.all([
+  const [total, app, seen30, people, byLabel, byRole] = await Promise.all([
     PushSubscription.estimatedDocumentCount(),
+    PushSubscription.countDocuments({ type: "app" }),
     PushSubscription.countDocuments({ lastSeenAt: { $gte: recent } }),
     PushSubscription.distinct("user").then((u) => u.length),
     PushSubscription.aggregate<{ _id: string; n: number }>([{ $group: { _id: "$label", n: { $sum: 1 } } }, { $sort: { n: -1 } }, { $limit: 12 }]),
@@ -84,6 +85,7 @@ async function devices() {
   ]);
   return {
     total,
+    app,
     seen30,
     people,
     byLabel: byLabel.map((r) => ({ label: r._id || "Device", n: r.n })),
@@ -138,6 +140,7 @@ export async function GET(req: NextRequest) {
           ready: cfg.ready,
           hasPublicKey: !!cfg.publicKey,
           hasPrivateKey: cfg.hasPrivateKey,
+          hasExpoAccessToken: cfg.hasExpoAccessToken,
           subject: cfg.subject,
           mode: cfg.mode,
           liveRequestedOutsideProduction: cfg.liveRequestedOutsideProduction,

@@ -10,12 +10,12 @@ import { roleLabel } from "@/utils/roles";
 
 type Counts = Record<string, number>;
 type Status = {
-  config: { ready: boolean; hasPublicKey: boolean; hasPrivateKey: boolean; subject: string; mode: "test" | "live"; liveRequestedOutsideProduction: boolean; testEmails: string[]; provider: "web-push" | "mock"; hasCronSecret: boolean };
+  config: { ready: boolean; hasPublicKey: boolean; hasPrivateKey: boolean; hasExpoAccessToken: boolean; subject: string; mode: "test" | "live"; liveRequestedOutsideProduction: boolean; testEmails: string[]; provider: "web-push" | "mock"; hasCronSecret: boolean };
   state: { emergencyStop: boolean; emergencyStopAt: string | null; lastRunAt: string | null; lastRun: Record<string, unknown> | null; waiting: number };
   counts: { day: Counts; week: Counts; month: Counts };
   kinds: ({ kind: string } & Counts)[];
   schools: ({ schoolId: string; name: string; level: string } & Counts)[];
-  devices: { total: number; seen30: number; people: number; byLabel: { label: string; n: number }[]; byRole: { role: string; n: number }[] };
+  devices: { total: number; app: number; seen30: number; people: number; byLabel: { label: string; n: number }[]; byRole: { role: string; n: number }[] };
   problems: { id: string; kind: string; status: string; device: string; person: string; school: string; code: number | null; error: string; at: string }[];
 };
 
@@ -108,7 +108,7 @@ export default function PushAdminPage() {
           {!c.ready && (
             <div role="alert" className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
               <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-              <p>Phone notifications aren&rsquo;t set up on this site yet: the keys or contact (VAPID_SUBJECT) are missing. The bell still works.</p>
+              <p>Phone notifications to browsers aren&rsquo;t set up on this site yet: the keys or contact (VAPID_SUBJECT) are missing. The KiddiesCheck phone app doesn&rsquo;t need them. The bell still works.</p>
             </div>
           )}
 
@@ -166,6 +166,10 @@ export default function PushAdminPage() {
               <Check ok={/^(mailto:|https:\/\/)/.test(c.subject)} label={`Contact (VAPID_SUBJECT)${c.subject ? `: ${c.subject}` : ""}`} />
               <Check ok={c.hasCronSecret} label="Scheduled runner secret (CRON_SECRET)" />
             </ul>
+            <p className="mt-3 text-sm text-slate-600">
+              Phone app: sent through Expo, using the Android and iPhone keys uploaded to Expo. Expo access token (EXPO_ACCESS_TOKEN):{" "}
+              <span className="font-medium text-kc-ink">{c.hasExpoAccessToken ? "set" : "not set (needed only if enhanced push security is on in Expo)"}</span>
+            </p>
             {c.mode === "test" && (
               <p className="mt-3 text-sm text-slate-600">
                 Test list (PUSH_TEST_EMAILS): {c.testEmails.length ? <span className="font-medium text-kc-ink">{c.testEmails.join(", ")}</span> : <span className="font-medium text-amber-800">empty, so nobody gets phone notifications</span>}
@@ -191,7 +195,7 @@ export default function PushAdminPage() {
 
           {/* Devices */}
           <div className="grid gap-4 sm:grid-cols-3">
-            <StatTile icon={Smartphone} label="Devices" value={data.devices.total} note="Browsers that can get notifications" />
+            <StatTile icon={Smartphone} label="Devices" value={data.devices.total} note={`Browsers and phones that can get notifications, ${n(data.devices.app)} in the app`} />
             <StatTile icon={Users} label="People" value={data.devices.people} note="With at least one device" index={1} />
             <StatTile icon={CheckCircle2} label="Seen in 30 days" value={data.devices.seen30} note="Devices that opened the app" tone="leaf" index={2} />
           </div>
