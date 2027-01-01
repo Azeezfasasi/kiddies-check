@@ -5,7 +5,7 @@ import User from "@/app/server/models/User";
 import UserNotification from "@/app/server/models/UserNotification";
 import { appBadgeCount, buildPayload, type PushKind, type PushPayload } from "@/utils/push";
 import { pushConfig, type PushConfig } from "./config";
-import { createMockProvider, createWebPushProvider, type PushProvider } from "./provider";
+import { createExpoProvider, createMockProvider, createRoutingProvider, createWebPushProvider, type PushProvider } from "./provider";
 
 /**
  * Sending phone notifications. Every push is one PushMessage per device (the log), checked again
@@ -19,7 +19,8 @@ let mock: PushProvider | null = null;
 export function getPushProvider(cfg: PushConfig = pushConfig()): PushProvider {
   if (providerOverride) return providerOverride;
   if (cfg.provider === "mock") return (mock ||= createMockProvider());
-  return createWebPushProvider(cfg);
+  // Browsers through web push (needs the VAPID keys), the phone app through Expo (doesn't)
+  return createRoutingProvider(createWebPushProvider(cfg), createExpoProvider());
 }
 
 export async function getPushState() {
@@ -60,7 +61,9 @@ export async function deliver(msg: MessageDoc, cfg: PushConfig, provider: PushPr
     return finish({ status: "skipped", skipReason: "Already read in the app" }, "skipped", "Already read in the app");
   }
 
-  const sub = msg.subscription ? await PushSubscription.findOne({ _id: msg.subscription, user: msg.user }).lean<{ _id: unknown; endpoint: string; keys: { p256dh: string; auth: string } } | null>() : null;
+  const sub = msg.subscription
+    ? await PushSubscription.findOne({ _id: msg.subscription, user: msg.user }).lean<{ _id: unknown; endpoint: string; keys?: { p256dh: string; auth: string }; type?: string } | null>()
+    : null;
   if (!sub) return finish({ status: "cancelled", skipReason: "The device was removed" }, "cancelled", "The device was removed");
 
   const attempts = (msg.attempts || 0) + 1;
@@ -76,7 +79,8 @@ export async function deliver(msg: MessageDoc, cfg: PushConfig, provider: PushPr
     id: String(msg.notification || msg._id),
     badge: appBadgeCount(unread),
   });
-  const result = await provider({ endpoint: sub.endpoint, keys: sub.keys }, payload, { ttlSeconds, urgency: msg.kind === "absence" ? "high" : "normal" });
+  const target = sub.type === "app" ? { endpoint: sub.endpoint, type: "app" as const } : { endpoint: sub.endpoint, keys: sub.keys, type: "web" as const };
+  const result = await provider(target, payload, { ttlSeconds, urgency: msg.kind === "absence" ? "high" : "normal" });
   const at = new Date();
 
   switch (result.outcome) {
@@ -84,7 +88,7 @@ export async function deliver(msg: MessageDoc, cfg: PushConfig, provider: PushPr
       await PushSubscription.updateOne({ _id: sub._id }, { $set: { failures: 0 } });
       return finish({ status: "accepted", acceptedAt: at, attempts }, "accepted");
     case "gone":
-      // The browser or the person removed it: delete the device, and anything still waiting for it
+      // The browser, the app or the person removed it: delete the device, and anything still waiting for it
       await PushSubscription.deleteOne({ _id: sub._id });
       await PushMessage.updateMany({ subscription: sub._id, status: "queued" }, { $set: { status: "cancelled", skipReason: "The device's subscription has expired" } });
       return finish({ status: "removed", attempts, lastError: { statusCode: result.statusCode, message: result.message, at } }, "removed", result.message);
