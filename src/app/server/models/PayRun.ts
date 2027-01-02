@@ -41,6 +41,8 @@ const payRunSchema = new mongoose.Schema(
       },
       default: {},
     },
+    // Everyone who started, refreshed or changed this payroll while it was a draft (for "someone else must approve")
+    preparedBy: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }], default: [] },
     // Each time an approved run was reopened, and why
     reopened: {
       type: [

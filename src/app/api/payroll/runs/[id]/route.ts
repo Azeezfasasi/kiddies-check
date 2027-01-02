@@ -6,7 +6,7 @@ import { connectDB } from "@/app/server/db/connect";
 import PayRun from "@/app/server/models/PayRun";
 import PayRunItem from "@/app/server/models/PayRunItem";
 import School from "@/app/server/models/School";
-import { fail, logPayroll, payrollAccess, PayrollInputError, type PayrollAccess } from "@/app/server/lib/payroll";
+import { approvalRule, fail, logPayroll, payrollAccess, PayrollInputError, preparersOf, type PayrollAccess } from "@/app/server/lib/payroll";
 import { itemShape, namesOf, payableStaff, paymentSummary, refreshRun, runShape, setPayments, type ItemDoc, type RunDoc } from "@/app/server/lib/payrollRuns";
 import { notifyPayslips } from "@/app/server/lib/payslips";
 import { recordRemittance, type RemitRunDoc } from "@/app/server/lib/payrollRemit";
@@ -17,6 +17,9 @@ import { runAfterResponse } from "@/app/server/lib/push/fanout";
 import { periodLabel } from "@/utils/payroll";
 
 type Ctx = { params: Promise<{ id: string }> };
+
+/** Adds someone to the people who prepared a draft payroll. */
+const markPrepared = (runId: unknown, userId: unknown) => PayRun.updateOne({ _id: runId, status: "draft" }, { $addToSet: { preparedBy: userId } });
 type AuthedUser = Parameters<typeof logPayroll>[0];
 
 async function loadRun(req: NextRequest, ctx: Ctx, schoolId: unknown, mode: "read" | "write") {
@@ -32,10 +35,11 @@ async function loadRun(req: NextRequest, ctx: Ctx, schoolId: unknown, mode: "rea
   return { user: auth.user as AuthedUser & { _id: unknown }, access, run };
 }
 
-async function detail(run: RunDoc, schoolId: string, access: PayrollAccess, canEdit: boolean, viewer: { firstName?: string; lastName?: string }) {
-  const [items, school] = await Promise.all([
+async function detail(run: RunDoc, schoolId: string, access: PayrollAccess, canEdit: boolean, viewer: { _id?: unknown; firstName?: string; lastName?: string }) {
+  const [items, school, rule] = await Promise.all([
     PayRunItem.find({ run: run._id }).sort({ name: 1 }).lean<ItemDoc[]>(),
     School.findById(schoolId).select("name").lean<{ name?: string }>(),
+    approvalRule(schoolId),
   ]);
   const names = await namesOf([run.createdBy, run.approvedBy, ...(run.reopened || []).map((r) => r.by)]);
   // Staff who aren't in a draft, and why (approved runs are a record: nobody is added)
@@ -65,6 +69,8 @@ async function detail(run: RunDoc, schoolId: string, access: PayrollAccess, canE
     canEdit: canEdit && run.status === "draft",
     // Approving and paying are the school's decisions: its leaders and bursars, not KiddiesCheck
     canApprove: canEdit && access.who !== "admin",
+    // "Someone else must approve": whether it's in force at this school, and whether the viewer prepared this payroll
+    approval: { separate: rule.applies, youPrepared: preparersOf(run as RunDoc & { preparedBy?: unknown[] }).includes(String(viewer._id)) },
   };
 }
 
@@ -106,6 +112,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     if (body.action === "refresh") {
       if (run.status !== "draft") return fail("This payroll is approved. Reopen it first to make changes.", 409);
       const r = await refreshRun(run, body.schoolId, user._id);
+      await markPrepared(run._id, user._id);
       await log("update", `Refreshed the ${label} from current pay details${r.added ? ` (${r.added} added)` : ""}${r.removed.length ? ` (removed: ${r.removed.join(", ")})` : ""}`);
       const fresh = await PayRun.findById(run._id).lean<RunDoc>();
       return NextResponse.json({ ...(await detail(fresh!, body.schoolId, access, true, user)), refreshed: r });
@@ -117,6 +124,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
 
     if (body.action === "apply-attendance" || body.action === "thirteenth" || body.action === "thirteenth-remove") {
       try {
+        if (run.status === "draft") await markPrepared(run._id, user._id);
         if (body.action === "apply-attendance") {
           const names = await applySuggestions(run, body.ids);
           if (names.length) await log("update", `Set unpaid days from staff sign-in for ${names.length <= 5 ? names.join(", ") : `${names.length} staff`} in the ${label}`);
@@ -167,6 +175,10 @@ export async function POST(req: NextRequest, ctx: Ctx) {
 
     if (body.action === "approve") {
       if (run.status !== "draft") return fail("This payroll is already approved", 409);
+      const rule = await approvalRule(body.schoolId);
+      if (rule.applies && preparersOf(run as RunDoc & { preparedBy?: unknown[] }).includes(String(user._id))) {
+        return fail("Your school needs a different person to approve this payroll, because you prepared it. Ask your school's other leader or bursar to approve it.", 403);
+      }
       const items = await PayRunItem.find({ run: run._id, included: true }).select("name payslip bank.accountLast4").lean<ItemDoc[]>();
       if (!items.length) return fail("Nobody is included in this payroll");
       const negative = items.filter((i) => (i.payslip?.net ?? 0) < 0);
@@ -197,7 +209,8 @@ export async function POST(req: NextRequest, ctx: Ctx) {
         return fail("Some staff are already marked as paid, so this payroll can't be reopened. If that was a mistake, mark them as not yet paid first.", 409);
       const done = await PayRun.findOneAndUpdate(
         { _id: run._id, status: "approved", paidAt: null },
-        { $set: { status: "draft", approvedBy: null, approvedAt: null }, $push: { reopened: { by: user._id, at: new Date(), reason } } },
+        // Whoever reopens it becomes its preparer from here on (for "someone else must approve")
+        { $set: { status: "draft", approvedBy: null, approvedAt: null, preparedBy: [user._id] }, $push: { reopened: { by: user._id, at: new Date(), reason } } },
         { new: true }
       ).lean<RunDoc>();
       if (!done) return fail("This payroll was changed by someone else. Reload and try again.", 409);

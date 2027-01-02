@@ -45,6 +45,8 @@ type Data = {
   canEdit: boolean;
   readOnlyReason: string;
   settings: PayrollSettings;
+  /** "Someone else must approve": chosen = the setting, applies = in force (needs both a leader and a bursar) */
+  approval: { chosen: boolean; applies: boolean };
   grades: Grade[];
   staff: StaffRow[];
   totals: { staff: number; onPayroll: number; notSetUp: number; missingBank: number; gross: number; net: number; employerCost: number; paye: number; pension: number; nhf: number };
@@ -578,12 +580,13 @@ function GradeModal({ schoolId, grade, people, onClose, onSaved }: { schoolId: s
 
 function SettingsTab({ schoolId, data, reload }: { schoolId: string; data: Data; reload: () => Promise<void> }) {
   const [s, setS] = useState<PayrollSettings>(data.settings);
+  const [separateApproval, setSeparateApproval] = useState(!!data.approval?.chosen);
   const [saving, setSaving] = useState(false);
   const ro = !data.canEdit;
   const save = async () => {
     setSaving(true);
     try {
-      await api("/api/payroll/settings", "PUT", { schoolId, ...s });
+      await api("/api/payroll/settings", "PUT", { schoolId, ...s, separateApproval });
       toast.success("Payroll settings saved");
       await reload();
     } catch (e) {
@@ -634,6 +637,21 @@ function SettingsTab({ schoolId, data, reload }: { schoolId: string; data: Data;
             <Field label="No PAYE for monthly pay at or below" hint="The national minimum wage (₦70,000 a month).">
               <MoneyInput value={s.paye.minimumWage} onChange={(v) => setS({ ...s, paye: { ...s.paye, minimumWage: v } })} className="sm:w-56" />
             </Field>
+          )}
+        </div>
+
+        <div className="space-y-3 rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm">
+          <Toggle
+            checked={separateApproval}
+            onChange={setSeparateApproval}
+            label="Someone else must approve"
+            hint="The person who starts or changes a payroll can't approve it. Your school leader prepares and the bursar approves, or the other way round."
+          />
+          {separateApproval && !data.approval?.applies && (
+            <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>This only starts once your school has both an active school leader and an active bursar. Until then, one person can prepare and approve.</span>
+            </p>
           )}
         </div>
       </fieldset>

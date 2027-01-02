@@ -19,6 +19,8 @@ const payrollSettingsSchema = new mongoose.Schema(
       enabled: { type: Boolean, default: false },
       rate: { type: Number, default: 2.5 },
     },
+    // Where the school has both a leader and a bursar: whoever prepared a payroll can't also approve it
+    separateApproval: { type: Boolean, default: false },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   },
   { timestamps: true }
