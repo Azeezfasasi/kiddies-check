@@ -60,6 +60,8 @@ type Detail = {
   files: { schoolName: string; you: string };
   canEdit: boolean;
   canApprove: boolean;
+  /** "Someone else must approve": separate = in force at this school, youPrepared = you started or changed this payroll */
+  approval?: { separate: boolean; youPrepared: boolean };
 };
 type ListData = { runs: Run[]; periods: { now: string; from: string; to: string }; taken: string[] };
 
@@ -362,7 +364,7 @@ function RunDetail({ schoolId, runId, who, onBack }: { schoolId: string; runId: 
               <button type="button" className={btn.danger} onClick={() => setConfirm("delete")} disabled={busy}>
                 <Trash2 className="h-4 w-4" aria-hidden="true" /> Delete draft
               </button>
-              {d.canApprove && (
+              {d.canApprove && !(d.approval?.separate && d.approval.youPrepared) && (
                 <button type="button" className={btn.primary} onClick={() => setConfirm("approve")} disabled={busy || !included.length || negative.length > 0}>
                   <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> Approve
                 </button>
@@ -386,6 +388,11 @@ function RunDetail({ schoolId, runId, who, onBack }: { schoolId: string; runId: 
         </div>
       </div>
 
+      {run.status === "draft" && d.canApprove && d.approval?.separate && d.approval.youPrepared && (
+        <p className="mb-4 rounded-xl border border-kc-navy/15 bg-kc-sky/40 px-4 py-3 text-sm text-slate-700">
+          Your school needs someone else to approve this payroll, because you prepared it. Ask your school&apos;s other leader or bursar to check and approve it.
+        </p>
+      )}
       {run.status === "draft" && !d.canApprove && d.canEdit && who === "admin" && (
         <p className="mb-4 rounded-xl border border-kc-navy/15 bg-kc-sky/40 px-4 py-3 text-sm text-slate-700">You can prepare this payroll, but only the school&apos;s leaders or bursar can approve it.</p>
       )}

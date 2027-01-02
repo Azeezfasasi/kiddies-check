@@ -48,6 +48,8 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
       await PayRunItem.updateOne({ _id: itemId }, { $set: before });
       return fail("This payroll was approved meanwhile. Reopen it first to make changes.", 409);
     }
+    // Whoever changes a line helps prepare the payroll (used by "someone else must approve")
+    await PayRun.updateOne({ _id: id, status: "draft" }, { $addToSet: { preparedBy: auth.user._id } });
     const totals = await recomputeTotals(id);
     await logPayroll(auth.user, body.schoolId, {
       action: "update",

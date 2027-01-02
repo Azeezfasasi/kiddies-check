@@ -4,7 +4,7 @@ import { authenticateRequest } from "@/app/server/lib/requireAccess";
 import { connectDB } from "@/app/server/db/connect";
 import StaffPay from "@/app/server/models/StaffPay";
 import { staffOf } from "@/app/server/lib/staffAttendance";
-import { fail, getPayrollSettings, gradesOf, payShape, payrollAccess, type StaffPayDoc } from "@/app/server/lib/payroll";
+import { approvalRule, fail, getPayrollSettings, gradesOf, payShape, payrollAccess, type StaffPayDoc } from "@/app/server/lib/payroll";
 import { monthlyPayslip } from "@/utils/payroll";
 
 /**
@@ -22,8 +22,9 @@ export async function GET(req: NextRequest) {
     if (!access.ok) return fail(access.message, access.status);
     const write = await payrollAccess(auth.user, schoolId, "write");
 
-    const [settings, grades, staff, pays] = await Promise.all([
+    const [settings, approval, grades, staff, pays] = await Promise.all([
       getPayrollSettings(schoolId!),
+      approvalRule(schoolId!),
       gradesOf(schoolId!),
       staffOf(schoolId!),
       StaffPay.find({ school: schoolId }).lean<StaffPayDoc[]>(),
@@ -48,6 +49,7 @@ export async function GET(req: NextRequest) {
       canEdit: write.ok,
       readOnlyReason: write.ok ? "" : write.message,
       settings,
+      approval,
       grades,
       staff: rows,
       totals: {
