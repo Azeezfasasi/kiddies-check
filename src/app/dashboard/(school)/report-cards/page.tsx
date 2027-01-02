@@ -5,13 +5,14 @@ import Link from "next/link";
 import { toast } from "react-hot-toast";
 import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
-import { Download, Edit2, FileText, Loader2, Plus, School, Settings2, Trash2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Download, Edit2, FileText, Loader2, Plus, School, Settings2, Trash2, Undo2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import NurseryReportCard from "@/components/dashboard-components/report-cards/NurseryReportCard";
 import PrimaryReportCard from "@/components/dashboard-components/report-cards/PrimaryReportCard";
 import { resolveTypeConfig } from "@/utils/reportCardConfig";
 import { signoffForCard } from "@/utils/reportCardSignoff";
 import { can } from "@/utils/roles";
+import { REVIEW_LABEL, reviewStatus as statusOf } from "@/utils/reportCardReview";
 import { btn, ConfirmDialog, EmptyState, inputClass, LoadingBlock, PageHeader, Pager, SearchInput, StatTile } from "@/components/dashboard-ui";
 
 // The setup the card was created with; older cards (no snapshot) show every section
@@ -25,9 +26,16 @@ const TYPE_STYLE: Record<string, string> = {
   secondary: "bg-violet-50 text-violet-700",
 };
 const STATUS_STYLE: Record<string, string> = {
-  published: "bg-emerald-50 text-emerald-700",
+  approved: "bg-emerald-50 text-emerald-700",
+  awaiting: "bg-amber-50 text-amber-800",
+  returned: "bg-red-50 text-red-700",
   draft: "bg-slate-100 text-slate-600",
 };
+// The status staff see (the server sends it; older responses fall back to working it out here)
+const stateOf = (card) => card.reviewStatus || statusOf(card);
+// The latest "sent back" note, shown to the teacher
+const lastReturn = (card) => (stateOf(card) === "returned" ? [...(card.review || [])].reverse().find((r) => r.action === "returned") : null);
+const MISSING_LABEL = { scores: "missing scores", comments: "missing comments" };
 
 export default function ReportCardsPage() {
   const { user, token, isAdmin, isSchoolLeader, isLearningSpecialist, isTeacher } = useAuth();
@@ -50,6 +58,15 @@ export default function ReportCardsPage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [downloadCard, setDownloadCard] = useState(null);
+  const [requireApproval, setRequireApproval] = useState(false);
+  const [canApprove, setCanApprove] = useState(false);
+  // Approving: { ids, title } then the server's check of those cards
+  const [approveTarget, setApproveTarget] = useState(null);
+  const [approveCheck, setApproveCheck] = useState(null);
+  const [returnTarget, setReturnTarget] = useState(null);
+  const [returnReason, setReturnReason] = useState("");
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [approveClass, setApproveClass] = useState("");
 
   useEffect(() => {
     const stored = localStorage.getItem("activeSchoolId") || localStorage.getItem("schoolId");
@@ -69,6 +86,8 @@ export default function ReportCardsPage() {
       if (!response.ok || !data.success) throw new Error(data.message || "Failed to load report cards");
       setReportCards(data.reportCards || []);
       setSchoolSignoff(data.signoff || null);
+      setRequireApproval(!!data.requireApproval);
+      setCanApprove(!!data.canApprove);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to load report cards");
     } finally {
@@ -100,16 +119,29 @@ export default function ReportCardsPage() {
     return reportCards.filter(
       (c) =>
         (!cardType || c.cardType === cardType) &&
-        (!status || c.status === status) &&
+        (!status || stateOf(c) === status) &&
         (!classFilter || c.class?.name === classFilter) &&
         (!q || [studentNameOf(c), c.term, c.academicYear].filter(Boolean).some((v) => String(v).toLowerCase().includes(q)))
     );
   }, [reportCards, query, classFilter, cardType, status]);
 
   const totals = useMemo(
-    () => ({ all: reportCards.length, published: reportCards.filter((c) => c.status === "published").length, drafts: reportCards.filter((c) => c.status !== "published").length }),
+    () => ({
+      all: reportCards.length,
+      approved: reportCards.filter((c) => stateOf(c) === "approved").length,
+      awaiting: reportCards.filter((c) => stateOf(c) === "awaiting").length,
+      drafts: reportCards.filter((c) => stateOf(c) === "draft" || stateOf(c) === "returned").length,
+    }),
     [reportCards]
   );
+  const awaitingClasses = useMemo(
+    () =>
+      Array.from(new Set(reportCards.filter((c) => stateOf(c) === "awaiting").map((c) => c.class?.name).filter(Boolean))).sort((a: string, b: string) =>
+        a.localeCompare(b, undefined, { numeric: true })
+      ),
+    [reportCards]
+  );
+  const showReview = requireApproval || totals.awaiting > 0 || reportCards.some((c) => stateOf(c) === "returned");
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
   const visible = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
@@ -129,6 +161,69 @@ export default function ReportCardsPage() {
       toast.error(error instanceof Error ? error.message : "Unable to delete report card");
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const review = async (payload) => {
+    const response = await fetch("/api/report-cards/review", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ schoolId, ...payload }),
+    });
+    const data = await response.json();
+    if (!response.ok || !data.success) throw new Error(data.message || "Couldn't save. Please try again.");
+    return data;
+  };
+
+  const openApprove = async (ids, title) => {
+    setApproveTarget({ ids, title });
+    setApproveCheck(null);
+    try {
+      setApproveCheck(await review({ ids, action: "check" }));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't check these report cards");
+      setApproveTarget(null);
+    }
+  };
+
+  const approveByClass = () => {
+    const ids = reportCards.filter((c) => stateOf(c) === "awaiting" && c.class?.name === approveClass).map((c) => c._id);
+    if (ids.length) openApprove(ids, `Approve report cards for ${approveClass}?`);
+  };
+
+  const handleApprove = async () => {
+    if (!approveTarget) return;
+    setReviewBusy(true);
+    try {
+      const data = await review({ ids: approveTarget.ids, action: "approve" });
+      toast.success(data.message);
+      setApproveTarget(null);
+      setApproveClass("");
+      await loadReports();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't approve");
+    } finally {
+      setReviewBusy(false);
+    }
+  };
+
+  const handleReturn = async () => {
+    if (!returnTarget) return;
+    if (returnReason.trim().length < 3) {
+      toast.error("Say why you're sending it back");
+      return;
+    }
+    setReviewBusy(true);
+    try {
+      const data = await review({ ids: [returnTarget._id], action: "return", reason: returnReason.trim() });
+      toast.success(data.message);
+      setReturnTarget(null);
+      setReturnReason("");
+      await loadReports();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't send it back");
+    } finally {
+      setReviewBusy(false);
     }
   };
 
@@ -174,7 +269,32 @@ export default function ReportCardsPage() {
   const Actions = ({ card, compact = false }: { card: any; compact?: boolean }) => {
     const downloading = downloadCard?._id === card._id;
     return (
-      <div className={`flex items-center gap-1 ${compact ? "" : "justify-end"}`}>
+      <div className={`flex flex-wrap items-center gap-1 ${compact ? "" : "justify-end"}`}>
+        {canApprove && stateOf(card) === "awaiting" && (
+          <>
+            <button
+              type="button"
+              onClick={() => openApprove([card._id], `Approve ${studentNameOf(card)}'s report card?`)}
+              className={`${btn.ghost} text-emerald-700 hover:!bg-emerald-50`}
+              aria-label={`Approve report card for ${studentNameOf(card)}`}
+            >
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+              <span className={compact ? "" : "hidden lg:inline"}>Approve</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setReturnTarget(card);
+                setReturnReason("");
+              }}
+              className={`${btn.ghost} text-red-700 hover:!bg-red-50`}
+              aria-label={`Send back report card for ${studentNameOf(card)}`}
+            >
+              <Undo2 className="h-4 w-4" aria-hidden="true" />
+              <span className={compact ? "" : "hidden lg:inline"}>Send back</span>
+            </button>
+          </>
+        )}
         <button
           type="button"
           onClick={() => handleDownloadPdf(card)}
@@ -200,12 +320,20 @@ export default function ReportCardsPage() {
     );
   };
 
-  const Chips = ({ card }) => (
-    <span className="flex flex-wrap gap-1.5">
-      <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium capitalize ${TYPE_STYLE[card.cardType] || "bg-slate-100 text-slate-600"}`}>{card.cardType}</span>
-      <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium capitalize ${STATUS_STYLE[card.status] || STATUS_STYLE.draft}`}>{card.status || "draft"}</span>
-    </span>
-  );
+  const Chips = ({ card }) => {
+    const state = stateOf(card);
+    const note = lastReturn(card);
+    return (
+      <span className="block">
+        <span className="flex flex-wrap gap-1.5">
+          <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium capitalize ${TYPE_STYLE[card.cardType] || "bg-slate-100 text-slate-600"}`}>{card.cardType}</span>
+          <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_STYLE[state] || STATUS_STYLE.draft}`}>{REVIEW_LABEL[state] || "Draft"}</span>
+          {card.status === "published" && state !== "approved" && <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">Parents see the approved version</span>}
+        </span>
+        {note?.reason && <span className="mt-1 block max-w-xs text-xs text-red-700">Sent back: {note.reason}</span>}
+      </span>
+    );
+  };
 
   if (loading) return <LoadingBlock label="Loading report cards…" />;
 
@@ -250,11 +378,33 @@ export default function ReportCardsPage() {
         />
       ) : (
         <>
-          <div className="mb-6 grid grid-cols-3 gap-3 sm:gap-4">
+          <div className={`mb-6 grid gap-3 sm:gap-4 ${showReview ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}>
             <StatTile icon={FileText} label="Report cards" value={totals.all} tone="navy" index={0} />
-            <StatTile icon={FileText} label="Published" value={totals.published} tone="leaf" index={1} />
-            <StatTile icon={Edit2} label="Drafts" value={totals.drafts} tone={totals.drafts ? "sun" : "slate"} index={2} />
+            <StatTile icon={FileText} label={showReview ? "Approved" : "Published"} value={totals.approved} tone="leaf" index={1} />
+            {showReview && <StatTile icon={CheckCircle2} label="Awaiting approval" value={totals.awaiting} tone={totals.awaiting ? "sun" : "slate"} index={2} />}
+            <StatTile icon={Edit2} label={showReview ? "Drafts & sent back" : "Drafts"} value={totals.drafts} tone={totals.drafts ? "sun" : "slate"} index={3} />
           </div>
+
+          {canApprove && awaitingClasses.length > 0 && (
+            <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50/60 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm text-amber-900">
+                <strong>{totals.awaiting}</strong> report card{totals.awaiting === 1 ? " is" : "s are"} awaiting your approval.
+              </p>
+              <div className="flex gap-2">
+                <select aria-label="Class to approve" value={approveClass} onChange={(e) => setApproveClass(e.target.value)} className={inputClass}>
+                  <option value="">Choose a class</option>
+                  {awaitingClasses.map((c: string) => (
+                    <option key={c} value={c}>
+                      {c} ({reportCards.filter((x) => stateOf(x) === "awaiting" && x.class?.name === c).length})
+                    </option>
+                  ))}
+                </select>
+                <button type="button" onClick={approveByClass} disabled={!approveClass} className={`${btn.primary} whitespace-nowrap disabled:opacity-50`}>
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> Approve class
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="mb-4 rounded-2xl border border-slate-200/70 bg-white p-3 shadow-sm sm:p-4">
             <div className="grid gap-3 md:grid-cols-[minmax(0,1.5fr)_repeat(3,minmax(0,1fr))]">
@@ -275,8 +425,10 @@ export default function ReportCardsPage() {
               </select>
               <select aria-label="Filter by status" value={status} onChange={(e) => setStatus(e.target.value)} className={inputClass}>
                 <option value="">Any status</option>
-                <option value="published">Published</option>
                 <option value="draft">Draft</option>
+                {showReview && <option value="awaiting">Awaiting approval</option>}
+                {showReview && <option value="returned">Sent back</option>}
+                <option value="approved">{showReview ? "Approved" : "Published"}</option>
               </select>
             </div>
             {filtersActive && (
@@ -392,6 +544,83 @@ export default function ReportCardsPage() {
             />
           )}
         </div>
+      )}
+
+      {approveTarget && (
+        <ConfirmDialog
+          title={approveTarget.title}
+          tone="primary"
+          confirmLabel={!approveCheck ? "Checking…" : approveCheck.ready === 0 ? "Close" : `Approve ${approveCheck.ready}`}
+          busy={reviewBusy}
+          onConfirm={() => (!approveCheck ? undefined : approveCheck.ready === 0 ? setApproveTarget(null) : handleApprove())}
+          onCancel={() => !reviewBusy && setApproveTarget(null)}
+          message={
+            !approveCheck ? (
+              <span className="inline-flex items-center gap-2">
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Checking the report cards…
+              </span>
+            ) : approveCheck.ready === 0 ? (
+              <p>None of these report cards are awaiting approval any more.</p>
+            ) : (
+              <div className="space-y-3">
+                <p>
+                  <strong>{approveCheck.ready}</strong> report card{approveCheck.ready === 1 ? "" : "s"} will be approved. Parents will be able to see{" "}
+                  {approveCheck.ready === 1 ? "it" : "them"} straight away, and they{"'"}ll be told once.
+                </p>
+                {approveCheck.cards.some((c) => c.reviewStatus === "awaiting" && c.changesToApproved) && (
+                  <p className="text-slate-500">Cards that were approved before will show parents the new changes.</p>
+                )}
+                {approveCheck.cards.filter((c) => c.reviewStatus === "awaiting" && c.missing.length).length > 0 && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900">
+                    <p className="flex items-center gap-1.5 font-semibold">
+                      <AlertTriangle className="h-4 w-4" aria-hidden="true" /> Check these first
+                    </p>
+                    <ul className="mt-1 max-h-40 list-disc space-y-0.5 overflow-y-auto pl-5">
+                      {approveCheck.cards
+                        .filter((c) => c.reviewStatus === "awaiting" && c.missing.length)
+                        .map((c) => (
+                          <li key={c.id}>
+                            {c.student || "Unknown student"}: {c.missing.map((m) => MISSING_LABEL[m] || m).join(" and ")}
+                          </li>
+                        ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )
+          }
+        />
+      )}
+
+      {returnTarget && (
+        <ConfirmDialog
+          title="Send this report card back?"
+          tone="danger"
+          confirmLabel="Send back"
+          busy={reviewBusy}
+          onConfirm={handleReturn}
+          onCancel={() => !reviewBusy && setReturnTarget(null)}
+          message={
+            <div className="space-y-2">
+              <p>
+                {studentNameOf(returnTarget)}{"'"}s report card goes back to the teacher with your reason.{" "}
+                {returnTarget.status === "published" ? "Parents keep seeing the approved version." : "Parents won't see it."}
+              </p>
+              <label className="block text-sm font-medium text-kc-ink" htmlFor="return-reason">
+                Reason
+              </label>
+              <textarea
+                id="return-reason"
+                value={returnReason}
+                onChange={(e) => setReturnReason(e.target.value)}
+                maxLength={500}
+                rows={3}
+                className={inputClass}
+                placeholder="For example: Maths score is missing"
+              />
+            </div>
+          }
+        />
       )}
 
       {deleteTarget && (

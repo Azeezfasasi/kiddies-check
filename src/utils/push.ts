@@ -10,6 +10,7 @@ export const PUSH_ALERTS = [
   { key: "absence", label: "Absence alerts", help: "When your child is marked absent", roles: ["parent"] },
   { key: "report-cards", label: "Report cards", help: "When a report card is ready", roles: ["parent"] },
   { key: "cbt", label: "CBT results", help: "When a CBT result is ready", roles: ["parent"] },
+  { key: "report-card-reviews", label: "Report card reviews", help: "When a report card you sent for approval is approved or sent back", roles: ["teacher", "learning-specialist", "school-leader"] },
   { key: "fees", label: "Fee reminders", help: "When a school fee is due", roles: ["parent"] },
   // Everyone who has an inbox
   { key: "messages", label: "New messages", help: "When a message arrives in your inbox", roles: ["*"] },
