@@ -14,6 +14,7 @@ import { ArrowLeft, Eye, FileCheck2, Loader2, Save, X } from "lucide-react";
 import { btn, LoadingBlock, PageHeader } from "@/components/dashboard-ui";
 import { NURSERY_QUESTIONS, fieldOn, groupOn, resolveTypeConfig, visibleRatingRows, type TypeConfig } from "@/utils/reportCardConfig";
 import type { Loose } from "@/types/loose";
+import { canApproveReportCards, reviewStatus } from "@/utils/reportCardReview";
 import { cachedFetch } from "@/utils/clientCache";
 
 const nurseryTemplate = {
@@ -92,6 +93,11 @@ const cardDataFor = (card) =>
 export default function ReportCardForm({ title, description, submitLabel, initialCard = null, onSubmit }: ReportCardFormProps) {
   const isEdit = Boolean(initialCard);
   const { user, token } = useAuth();
+  // "Leaders approve report cards": a teacher's card goes to a leader before parents see it
+  const [requireApproval, setRequireApproval] = useState(false);
+  const mustAsk = requireApproval && !canApproveReportCards(user?.role);
+  const cardState = initialCard ? initialCard.reviewStatus || reviewStatus(initialCard) : "draft";
+  const isPublished = initialCard?.status === "published";
   const [schoolId, setSchoolId] = useState("");
   const [students, setStudents] = useState([]);
   const [classes, setClasses] = useState([]);
@@ -172,6 +178,7 @@ export default function ReportCardForm({ title, description, submitLabel, initia
         const settingsData = await settingsRes.json().catch(() => null);
         if (settingsData?.success && settingsData.settings) setSchoolSettings(settingsData.settings);
         if (settingsData?.success) setSchoolSignoff(settingsData.signoff || null);
+        if (settingsData?.success) setRequireApproval(!!settingsData.requireApproval);
 
         if (classesData?.classes) setClasses(classesData.classes);
         if (schoolData?.success && schoolData.school) {
@@ -821,10 +828,18 @@ export default function ReportCardForm({ title, description, submitLabel, initia
           <div className="sticky bottom-0 z-30 -mx-3 border-t border-slate-200 bg-white/95 px-3 py-3 backdrop-blur md:-mx-6 md:px-6">
             <div className="flex flex-col-reverse items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-xs text-slate-500">
-                {initialCard?.status === "published" ? "This card is published: parents see changes as soon as you save." : "Drafts are only visible to staff. Publish when it's ready for parents."}
+                {mustAsk
+                  ? isPublished
+                    ? "Parents keep seeing the approved card until a leader approves your changes."
+                    : cardState === "awaiting"
+                      ? "Waiting for a leader to approve it. Parents can't see it yet."
+                      : "Drafts are only visible to staff. Submit it for approval when it's ready."
+                  : isPublished
+                    ? "This card is published: parents see changes as soon as you save."
+                    : "Drafts are only visible to staff. Publish when it's ready for parents."}
               </p>
               <div className="flex gap-2">
-                {initialCard?.status !== "published" && (
+                {!isPublished && (
                   <button type="submit" disabled={saving} onClick={() => (intentRef.current = "draft")} className={`${btn.secondary} flex-1 sm:flex-none`}>
                     {saving && intentRef.current === "draft" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
                     Save as draft
@@ -832,7 +847,7 @@ export default function ReportCardForm({ title, description, submitLabel, initia
                 )}
                 <button type="submit" disabled={saving} onClick={() => (intentRef.current = "published")} className={`${btn.primary} flex-1 sm:flex-none`}>
                   {saving && intentRef.current === "published" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <FileCheck2 className="h-4 w-4" aria-hidden="true" />}
-                  {initialCard?.status === "published" ? submitLabel : "Publish"}
+                  {mustAsk ? (isPublished ? "Submit changes for approval" : cardState === "awaiting" ? "Save and keep in approval" : "Submit for approval") : isPublished ? submitLabel : "Publish"}
                 </button>
               </div>
             </div>

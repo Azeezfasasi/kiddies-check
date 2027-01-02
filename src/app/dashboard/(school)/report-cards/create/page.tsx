@@ -21,7 +21,14 @@ export default function CreateReportCardPage() {
 
     const data = await response.json();
     if (!response.ok || !data.success) throw new Error(data.message || "Failed to save report card");
-    toast.success(payload.status === "draft" ? "Saved as a draft. Parents can't see it yet." : "Report card published. Parents can see it now.");
+    const status = data.reportCard?.status;
+    toast.success(
+      status === "submitted"
+        ? "Sent for approval. Parents will see it once it's approved."
+        : status === "draft" || payload.status === "draft"
+          ? "Saved as a draft. Parents can't see it yet."
+          : "Report card published. Parents can see it now."
+    );
     router.push("/dashboard/report-cards");
   };
 

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "react-hot-toast";
-import { Loader, RotateCcw, Save, Eye, PenLine } from "lucide-react";
+import { Loader, RotateCcw, Save, Eye, PenLine, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { withFeature } from "@/utils/roles";
@@ -66,6 +66,12 @@ export default function ReportCardSettingsPage() {
   const [confirmApply, setConfirmApply] = useState(false);
   const [applying, setApplying] = useState(false);
   const [uploading, setUploading] = useState(false);
+  // "Leaders approve report cards" (only a school leader turns it on or off)
+  const [requireApproval, setRequireApproval] = useState(false);
+  const [canSetApproval, setCanSetApproval] = useState(false);
+  const [awaitingApproval, setAwaitingApproval] = useState(0);
+  const [confirmApproval, setConfirmApproval] = useState(false);
+  const [savingApproval, setSavingApproval] = useState(false);
 
   useEffect(() => {
     setSchoolId(localStorage.getItem("activeSchoolId") || localStorage.getItem("schoolId") || "");
@@ -95,6 +101,9 @@ export default function ReportCardSettingsPage() {
         setSignoffSaved(cleanSignoff(data.signoff));
         setSignoff(cleanSignoff(data.signoff));
         setUnsignedCount(data.publishedWithoutSignoff || 0);
+        setRequireApproval(Boolean(data.requireApproval));
+        setCanSetApproval(Boolean(data.canSetApproval));
+        setAwaitingApproval(data.awaitingApproval || 0);
       } catch (error) {
         toast.error(error.message);
       } finally {
@@ -200,6 +209,26 @@ export default function ReportCardSettingsPage() {
     }
   };
 
+  const toggleApproval = async () => {
+    setSavingApproval(true);
+    try {
+      const res = await fetch("/api/report-cards/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ schoolId, requireApproval: !requireApproval }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || "Couldn't save");
+      setRequireApproval(Boolean(data.requireApproval));
+      toast.success(data.requireApproval ? "Report cards now need a leader's approval" : "Teachers can publish report cards again");
+      setConfirmApproval(false);
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setSavingApproval(false);
+    }
+  };
+
   const enabledCount = (type: CardType) => {
     const c = draft?.[type];
     if (!c) return { on: 0, total: 0 };
@@ -268,6 +297,40 @@ export default function ReportCardSettingsPage() {
                 </p>
               )}
               {updatedAt && <p className="mb-4 text-xs text-slate-500">Last saved {new Date(updatedAt).toLocaleString()}</p>}
+
+              <section className="mb-6 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm sm:p-5" aria-labelledby="approval-title">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="flex gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-kc-sky text-kc-navy">
+                      <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <div>
+                      <h2 id="approval-title" className="font-semibold text-kc-ink">
+                        Leaders approve report cards{" "}
+                        <span className={`ml-1 rounded-full px-2 py-0.5 text-xs font-medium ${requireApproval ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
+                          {requireApproval ? "On" : "Off"}
+                        </span>
+                      </h2>
+                      <p className="mt-1 max-w-2xl text-sm text-slate-500">
+                        When this is on, teachers submit report cards for approval instead of publishing them. A school leader or learning specialist
+                        approves each one (parents see it straight away) or sends it back with a reason. Changes to an approved card also need approval,
+                        and parents keep seeing the approved version until then.
+                      </p>
+                      {awaitingApproval > 0 && (
+                        <p className="mt-1 text-sm text-amber-800">
+                          {awaitingApproval} report card{awaitingApproval === 1 ? " is" : "s are"} awaiting approval.
+                        </p>
+                      )}
+                      {!canSetApproval && <p className="mt-1 text-xs text-slate-500">Only a school leader can turn this on or off.</p>}
+                    </div>
+                  </div>
+                  {canSetApproval && (
+                    <button type="button" onClick={() => setConfirmApproval(true)} className={`${requireApproval ? btn.secondary : btn.primary} shrink-0`}>
+                      {requireApproval ? "Turn off" : "Turn on"}
+                    </button>
+                  )}
+                </div>
+              </section>
 
               <SignoffEditor value={signoff} onChange={setSignoff} canEdit={canEdit} schoolId={schoolId} onUploadingChange={setUploading} />
 
@@ -435,6 +498,21 @@ export default function ReportCardSettingsPage() {
           busy={applying}
           onConfirm={applyToPublished}
           onCancel={() => setConfirmApply(false)}
+        />
+      )}
+      {confirmApproval && (
+        <ConfirmDialog
+          tone="primary"
+          title={requireApproval ? "Turn off report card approval?" : "Turn on report card approval?"}
+          message={
+            requireApproval
+              ? `Teachers will be able to publish report cards themselves again.${awaitingApproval ? ` The ${awaitingApproval} waiting for approval stay waiting until a leader approves them; none are published automatically.` : ""}`
+              : "From now on, teachers submit report cards for approval. Report cards that parents can already see stay exactly as they are."
+          }
+          confirmLabel={requireApproval ? "Turn off" : "Turn on"}
+          busy={savingApproval}
+          onConfirm={toggleApproval}
+          onCancel={() => setConfirmApproval(false)}
         />
       )}
     </ProtectedRoute>

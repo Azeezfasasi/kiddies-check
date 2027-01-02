@@ -45,7 +45,8 @@ const reportCardSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ["draft", "published"],
+      // submitted = awaiting approval, returned = sent back (only used when the school asks leaders to approve)
+      enum: ["draft", "submitted", "returned", "published"],
       default: "draft",
       index: true,
     },
@@ -77,6 +78,27 @@ const reportCardSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.Mixed,
       default: null,
     },
+    // A teacher's changes to an approved card, waiting for approval. Parents keep seeing the card as
+    // it was approved (the fields above) until a leader approves these changes.
+    // { nurseryData?, primaryData?, secondaryData?, notes?, term?, academicYear? }
+    pendingEdit: { type: mongoose.Schema.Types.Mixed, default: null },
+    // Where those changes are: "submitted" (awaiting approval) or "returned" (sent back)
+    pendingStatus: { type: String, enum: ["submitted", "returned", null], default: null },
+    // Who submitted, approved or sent back the card, and when (newest last)
+    review: {
+      type: [
+        {
+          _id: false,
+          action: { type: String, enum: ["submitted", "approved", "returned"], required: true },
+          by: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+          at: { type: Date, default: Date.now },
+          reason: { type: String, trim: true, maxlength: 500, default: "" },
+        },
+      ],
+      default: [],
+    },
+    // First time parents were told about this card (they're told once per card)
+    parentsNotifiedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );

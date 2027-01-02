@@ -9,6 +9,15 @@ import { btn, LoadingBlock } from "@/components/dashboard-ui";
 import { useAuth } from "@/context/AuthContext";
 import type { Loose } from "@/types/loose";
 import ReportCardForm, { type ReportCardPayload } from "../../components/ReportCardForm";
+import { dataKey, reviewStatus } from "@/utils/reportCardReview";
+
+// Staff edit the latest version: changes waiting for approval, if any, otherwise the card itself
+const withPending = (card: Loose) => {
+  const p = card.pendingEdit;
+  if (!p) return card;
+  const key = dataKey(card.cardType);
+  return { ...card, [key]: p[key] ?? card[key], notes: p.notes ?? card.notes, term: p.term ?? card.term, academicYear: p.academicYear ?? card.academicYear };
+};
 
 export default function EditReportCardPage() {
   const router = useRouter();
@@ -27,7 +36,7 @@ export default function EditReportCardPage() {
         });
         const data = await res.json();
         if (!res.ok || !data.success) throw new Error(data.message || "Failed to load report card");
-        setCard(data.reportCard);
+        setCard(withPending(data.reportCard));
       } catch (err) {
         setError(err.message);
       }
@@ -48,8 +57,16 @@ export default function EditReportCardPage() {
 
     const data = await response.json();
     if (!response.ok || !data.success) throw new Error(data.message || "Failed to update report card");
+    const saved = data.reportCard ? data.reportCard.reviewStatus || reviewStatus(data.reportCard) : null;
     toast.success(
-      payload.status === "draft" ? "Draft saved" : card?.status === "published" ? "Report card updated. Parents will see the changes." : "Report card published. Parents can see it now."
+      data.message ||
+        (saved === "awaiting"
+          ? "Sent for approval. Parents will see it once it's approved."
+          : payload.status === "draft"
+            ? "Draft saved"
+            : card?.status === "published"
+              ? "Report card updated. Parents will see the changes."
+              : "Report card published. Parents can see it now.")
     );
     router.push("/dashboard/report-cards");
   };
@@ -72,14 +89,24 @@ export default function EditReportCardPage() {
   if (!card) return <LoadingBlock label="Loading report card…" />;
 
   const studentName = card.student ? `${card.student.firstName || ""} ${card.student.lastName || ""}`.trim() : "this student";
+  const state = card.reviewStatus || reviewStatus(card);
+  const sentBack = state === "returned" ? [...(card.review || [])].reverse().find((r) => r.action === "returned") : null;
+  const reviewNote =
+    state === "returned"
+      ? ` Sent back${sentBack?.by?.firstName ? ` by ${sentBack.by.firstName}` : ""}: ${sentBack?.reason || "no reason given"}`
+      : state === "awaiting"
+        ? card.status === "published"
+          ? " Changes are awaiting approval; parents see the approved version until then."
+          : " Awaiting approval."
+        : "";
 
   return (
     <ReportCardForm
       title="Edit Report Card"
       description={
         card.status === "published"
-          ? `Editing ${studentName}'s published report card. Parents see the changes as soon as you save.`
-          : `Editing ${studentName}'s report card.`
+          ? `Editing ${studentName}'s published report card.${reviewNote || " Parents see the changes as soon as you save."}`
+          : `Editing ${studentName}'s report card.${reviewNote}`
       }
       submitLabel="Save changes"
       initialCard={card}
