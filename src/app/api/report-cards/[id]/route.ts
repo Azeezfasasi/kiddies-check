@@ -1,5 +1,5 @@
-import { onReportCardPublished } from "@/app/server/lib/whatsapp/alerts";
-import { onReportCardPublishedPush } from "@/app/server/lib/push/alerts";
+import { approvalOn, teacherSave, tellParents } from "@/app/server/lib/reportCardReview";
+import { canApproveReportCards, dataKey, reviewStatus } from "@/utils/reportCardReview";
 import { withAudit } from "@/app/server/lib/audit";
 import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { verifiedUserId } from "@/app/server/lib/requireAccess";
@@ -46,7 +46,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const reportCard = await ReportCard.findById(id)
       .populate<{ student: PopulatedStudent }>({ path: "student", select: "firstName lastName enrollmentNo parent" })
       .populate({ path: "class", select: "name level section" })
-      .populate({ path: "createdBy", select: "firstName lastName role" });
+      .populate({ path: "createdBy", select: "firstName lastName role" })
+      .populate({ path: "review.by", select: "firstName lastName" });
 
     if (!reportCard) {
       return NextResponse.json({ success: false, message: "Report card not found" }, { status: 404 });
@@ -68,7 +69,21 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const locked = await featureGateFor(req, user, reportCard.school, "report-cards");
     if (locked) return locked;
 
-    return NextResponse.json({ success: true, reportCard }, { status: 200 });
+    if (user.role === "parent") {
+      // Parents only ever get the approved card: never changes waiting for approval or who reviewed it
+      const approved = reportCard.toObject();
+      for (const k of ["pendingEdit", "pendingStatus", "review", "parentsNotifiedAt"]) delete (approved as Record<string, unknown>)[k];
+      return NextResponse.json({ success: true, reportCard: approved }, { status: 200 });
+    }
+    return NextResponse.json(
+      {
+        success: true,
+        reportCard: { ...reportCard.toObject(), reviewStatus: reviewStatus(reportCard) },
+        requireApproval: await approvalOn(reportCard.school),
+        canApprove: canApproveReportCards(user.role),
+      },
+      { status: 200 }
+    );
   } catch (error) {
     console.error("[ReportCard GET by ID Error]", error);
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
@@ -119,13 +134,45 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
       }
     }
 
-    const status = body.status === "published" || body.status === "draft" ? body.status : existing.status;
+    const key = dataKey(existing.cardType);
+    const newData = body[key] || existing[key];
+
+    // "Leaders approve report cards": someone who can't approve only saves drafts or sends cards for
+    // approval. Their changes to an approved card wait for approval; parents keep the approved card.
+    const mustAsk = !canApproveReportCards(user.role) && (await approvalOn(existing.school));
+    const asked = mustAsk ? teacherSave(existing.toObject(), body.status, user._id) : null;
+    if (asked && "publishedEdit" in asked) {
+      const updated = await ReportCard.findByIdAndUpdate(
+        id,
+        {
+          $set: { pendingEdit: { [key]: newData, notes: body.notes ?? existing.notes, term, academicYear }, pendingStatus: "submitted", updatedAt: new Date() },
+          $push: { review: asked.push },
+        },
+        { new: true }
+      )
+        .populate({ path: "student", select: "firstName lastName enrollmentNo" })
+        .populate({ path: "class", select: "name level section" });
+      return NextResponse.json(
+        { success: true, reportCard: updated && { ...updated.toObject(), reviewStatus: reviewStatus(updated) }, message: "Changes sent for approval. Parents keep seeing the approved card until they're approved." },
+        { status: 200 }
+      );
+    }
+
+    const wanted = body.status === "published" || body.status === "draft" || body.status === "submitted" ? body.status : existing.status;
+    const status = asked ? asked.status : wanted;
     const payload: Record<string, unknown> = {
       term,
       academicYear,
       status,
       notes: body.notes ?? existing.notes,
+      // Saved directly, so any changes that were waiting are replaced by this version
+      pendingEdit: null,
+      pendingStatus: null,
     };
+    const history: Record<string, unknown>[] = [];
+    if (asked && "push" in asked && asked.push) history.push(asked.push);
+    if (!asked && status === "published" && (existing.status !== "published" || existing.pendingStatus)) history.push({ action: "approved", by: user._id, at: new Date() });
+    if (!asked && status === "submitted" && existing.status !== "submitted") history.push({ action: "submitted", by: user._id, at: new Date() });
 
     // Publishing copies the head teacher's sign-off onto the card; going back to draft clears it,
     // so it's signed again (with the then-current sign-off) when republished
@@ -136,27 +183,19 @@ async function putHandler(req: NextRequest, { params }: { params: Promise<{ id: 
       payload.signoff = null;
     }
 
-    if (existing.cardType === "nursery") {
-      payload.nurseryData = body.nurseryData || existing.nurseryData;
-    } else if (existing.cardType === "secondary") {
-      payload.secondaryData = body.secondaryData || existing.secondaryData;
-    } else {
-      payload.primaryData = body.primaryData || existing.primaryData;
-    }
+    payload[key] = newData;
 
-    const updated = await ReportCard.findByIdAndUpdate(id, payload, { new: true })
+    const updated = await ReportCard.findByIdAndUpdate(id, history.length ? { $set: payload, $push: { review: { $each: history } } } : { $set: payload }, { new: true })
       .populate({ path: "student", select: "firstName lastName enrollmentNo" })
       .populate({ path: "class", select: "name level section" });
 
     if (status === "published" && existing.status !== "published" && updated) {
-      // WhatsApp alert to the parent. Once per report card: republishing or editing doesn't resend.
-      const card = { _id: updated._id, school: existing.school, student: existing.student, term: updated.term, academicYear: updated.academicYear };
-      await onReportCardPublished(card).catch((e) => console.error("[Report card WhatsApp]", e?.message));
-      // And under the parent's bell / on their phone, whether or not the school uses WhatsApp
-      await onReportCardPublishedPush(card).catch((e) => console.error("[Report card push]", e?.message));
+      // WhatsApp and bell / phone alerts to the parent, once per report card: republishing or editing doesn't resend
+      const card = { _id: updated._id, school: existing.school, student: existing.student, term: updated.term, academicYear: updated.academicYear, cardType: existing.cardType, status };
+      await tellParents(card).catch((e) => console.error("[Report card alerts]", e?.message));
     }
 
-    return NextResponse.json({ success: true, reportCard: updated }, { status: 200 });
+    return NextResponse.json({ success: true, reportCard: updated && { ...updated.toObject(), reviewStatus: reviewStatus(updated) } }, { status: 200 });
   } catch (error) {
     console.error("[ReportCard PUT Error]", error);
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });

@@ -1,5 +1,5 @@
-import { onReportCardPublished } from "@/app/server/lib/whatsapp/alerts";
-import { onReportCardPublishedPush } from "@/app/server/lib/push/alerts";
+import { approvalOn, teacherSave, tellParents } from "@/app/server/lib/reportCardReview";
+import { canApproveReportCards, reviewStatus } from "@/utils/reportCardReview";
 import { withAudit } from "@/app/server/lib/audit";
 import { featureGateFor } from "@/app/server/lib/schoolFeatures";
 import { verifiedUserId } from "@/app/server/lib/requireAccess";
@@ -69,7 +69,11 @@ async function postHandler(req: NextRequest) {
     }
 
     const settings = await ReportCardSettings.findOne({ school: body.schoolId }).select(`${body.cardType} signoff`).lean();
-    const status = body.status === "published" ? "published" : "draft";
+    // "Leaders approve report cards": teachers can only save a draft or send it for approval
+    const mustAsk = !canApproveReportCards(user.role) && (await approvalOn(body.schoolId));
+    const asked = mustAsk ? teacherSave(null, body.status, user._id) : null;
+    const status = asked ? asked.status : body.status === "published" ? "published" : "draft";
+    const review = asked?.review ?? (status === "published" ? [{ action: "approved", by: user._id, at: new Date() }] : []);
 
     const reportCard = await ReportCard.create({
       school: body.schoolId,
@@ -88,14 +92,11 @@ async function postHandler(req: NextRequest) {
       fieldConfig: resolveTypeConfig(body.cardType, settings?.[body.cardType]),
       // Published straight away: print the head teacher's sign-off as it is today
       signoff: status === "published" ? signoffSnapshot(settings?.signoff) : null,
+      review,
     });
 
-    if (status === "published") {
-      // WhatsApp alert to the parent (once per report card). Never blocks saving.
-      await onReportCardPublished(reportCard).catch((e) => console.error("[Report card WhatsApp]", e?.message));
-      // And under the parent's bell / on their phone, whether or not the school uses WhatsApp
-      await onReportCardPublishedPush(reportCard).catch((e) => console.error("[Report card push]", e?.message));
-    }
+    // WhatsApp alert and bell / phone alert to the parent, once per report card. Never blocks saving.
+    if (status === "published") await tellParents(reportCard.toObject()).catch((e) => console.error("[Report card alerts]", e?.message));
 
     return NextResponse.json({ success: true, reportCard }, { status: 201 });
   } catch (error) {
@@ -141,6 +142,9 @@ export async function GET(req: NextRequest) {
     if (cardType) query.cardType = cardType;
 
     const reportCards = await ReportCard.find(query)
+      // Parents only ever get the approved card: never changes waiting for approval or who reviewed it
+      .select(user.role === "parent" ? "-pendingEdit -pendingStatus -review -parentsNotifiedAt" : "")
+      .populate({ path: "review.by", select: "firstName lastName" })
       .populate<{ student: PopulatedStudent }>({ path: "student", select: "firstName lastName enrollmentNo" })
       .populate<{ class: PopulatedNamed }>({ path: "class", select: "name level section" })
       .populate({ path: "createdBy", select: "firstName lastName role" })
@@ -156,7 +160,12 @@ export async function GET(req: NextRequest) {
     const signoff =
       user.role === "parent" ? null : cleanSignoff((await ReportCardSettings.findOne({ school: schoolId }).select("signoff").lean())?.signoff);
 
-    return NextResponse.json({ success: true, reportCards: filtered, signoff }, { status: 200 });
+    const requireApproval = user.role === "parent" ? undefined : await approvalOn(schoolId);
+    const list = user.role === "parent" ? filtered : filtered.map((c) => ({ ...c.toObject(), reviewStatus: reviewStatus(c) }));
+    return NextResponse.json(
+      { success: true, reportCards: list, signoff, ...(requireApproval === undefined ? {} : { requireApproval, canApprove: canApproveReportCards(user.role) }) },
+      { status: 200 }
+    );
   } catch (error) {
     console.error("[ReportCards GET Error]", error);
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });

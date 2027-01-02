@@ -9,6 +9,7 @@ import { can } from "@/utils/roles";
 import { CARD_TYPES, resolveSchoolSettings, resolveTypeConfig } from "@/utils/reportCardConfig";
 import ReportCard from "@/app/server/models/ReportCard";
 import { cleanSignoff, signoffProblems, signoffSnapshot } from "@/utils/reportCardSignoff";
+import { canSetReportCardApproval } from "@/utils/reportCardReview";
 
 // School leadership decides which report card fields teachers use
 const canManageSettings = (role: string) =>
@@ -46,6 +47,10 @@ export async function GET(req: NextRequest) {
           : 0,
         updatedAt: saved?.updatedAt ?? null,
         canEdit,
+        // "Leaders approve report cards": only a school leader can turn it on or off
+        requireApproval: !!saved?.requireApproval,
+        canSetApproval: canSetReportCardApproval(user.role),
+        awaitingApproval: await ReportCard.countDocuments({ school: schoolId, $or: [{ status: "submitted" }, { pendingStatus: "submitted" }] }),
       },
       { status: 200 }
     );
@@ -68,9 +73,12 @@ async function putHandler(req: NextRequest) {
       return NextResponse.json({ success: false, message: "Only school leaders can change report card settings" }, { status: 403 });
     }
 
-    const { schoolId, settings, signoff, applyToPublished } = await req.json();
+    const { schoolId, settings, signoff, applyToPublished, requireApproval } = await req.json();
     const hasSettings = settings && typeof settings === "object";
-    if (!schoolId || (!hasSettings && signoff === undefined && !applyToPublished)) {
+    if (requireApproval !== undefined && !canSetReportCardApproval(user.role)) {
+      return NextResponse.json({ success: false, message: "Only a school leader can turn report card approval on or off" }, { status: 403 });
+    }
+    if (!schoolId || (!hasSettings && signoff === undefined && !applyToPublished && requireApproval === undefined)) {
       return NextResponse.json({ success: false, message: "schoolId and settings are required" }, { status: 400 });
     }
 
@@ -96,6 +104,9 @@ async function putHandler(req: NextRequest) {
       }
       update.signoff = clean;
     }
+    // Turning approval on or off never changes a card: published cards stay published, and cards
+    // waiting for approval keep waiting (a leader or learning specialist can still approve them)
+    if (requireApproval !== undefined) update.requireApproval = !!requireApproval;
 
     const saved = await ReportCardSettings.findOneAndUpdate(
       { school: schoolId },
@@ -123,6 +134,7 @@ async function putHandler(req: NextRequest) {
         signedCards,
         publishedWithoutSignoff: await ReportCard.countDocuments({ school: schoolId, status: "published", signoff: null }),
         updatedAt: saved?.updatedAt,
+        requireApproval: !!saved?.requireApproval,
       },
       { status: 200 }
     );
