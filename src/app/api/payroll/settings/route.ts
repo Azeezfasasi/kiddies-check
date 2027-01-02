@@ -3,11 +3,11 @@ import { NextResponse } from "next/server";
 import { authenticateRequest } from "@/app/server/lib/requireAccess";
 import { connectDB } from "@/app/server/db/connect";
 import PayrollSettings from "@/app/server/models/PayrollSettings";
-import { fail, getPayrollSettings, logPayroll, payrollAccess, PayrollInputError, readAmount, readRate } from "@/app/server/lib/payroll";
+import { approvalRule, fail, getPayrollSettings, logPayroll, payrollAccess, PayrollInputError, readAmount, readRate } from "@/app/server/lib/payroll";
 
 /**
  * PUT /api/payroll/settings
- * { schoolId, payDay, paye: { enabled, minimumWage }, pension: { enabled, employeeRate, employerRate }, nhf: { enabled, rate } }
+ * { schoolId, payDay, paye: { enabled, minimumWage }, pension: { enabled, employeeRate, employerRate }, nhf: { enabled, rate }, separateApproval }
  */
 export async function PUT(req: NextRequest) {
   try {
@@ -42,6 +42,10 @@ export async function PUT(req: NextRequest) {
       if (body.nhf?.rate !== undefined) set["nhf.rate"] = readRate(body.nhf.rate, "NHF rate", 10);
       changed.push("NHF");
     }
+    if (body.separateApproval !== undefined) {
+      set.separateApproval = !!body.separateApproval;
+      changed.push(body.separateApproval ? "someone else must approve: on" : "someone else must approve: off");
+    }
 
     await PayrollSettings.findOneAndUpdate({ school: body.schoolId }, { $set: set, $setOnInsert: { school: body.schoolId } }, { upsert: true });
     await logPayroll(auth.user, body.schoolId, {
@@ -51,7 +55,7 @@ export async function PUT(req: NextRequest) {
       entityName: "Payroll settings",
       description: `Updated payroll settings${changed.length ? ` (${changed.join(", ")})` : ""}`,
     });
-    return NextResponse.json({ success: true, settings: await getPayrollSettings(body.schoolId) });
+    return NextResponse.json({ success: true, settings: await getPayrollSettings(body.schoolId), approval: await approvalRule(body.schoolId) });
   } catch (error) {
     if (error instanceof PayrollInputError) return fail(error.message);
     console.error("[Payroll settings error]", error);

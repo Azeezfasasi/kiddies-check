@@ -4,6 +4,7 @@ import ActivityLog from "@/app/server/models/ActivityLog";
 import PayrollSettingsModel from "@/app/server/models/PayrollSettings";
 import PayGrade from "@/app/server/models/PayGrade";
 import SchoolMember from "@/app/server/models/SchoolMember";
+import User from "@/app/server/models/User";
 import { allowedAt, type GateMode, schoolFeatureLevels } from "@/app/server/lib/schoolFeatures";
 import { featureMessage } from "@/utils/schoolFeatures";
 import {
@@ -199,3 +200,30 @@ export function payShape(doc: StaffPayDoc) {
   };
 }
 export type PayShape = ReturnType<typeof payShape>;
+
+// ---- Someone else must approve ----------------------------------------------------------------
+
+/** Whether the school has an active school leader and an active bursar (both can use payroll). */
+async function hasLeaderAndBursar(schoolId: string) {
+  const has = async (role: string) =>
+    !!(await SchoolMember.exists({ school: schoolId, role, status: "active" })) || !!(await User.exists({ schoolId, role, isActive: { $ne: false } }));
+  const [leader, bursar] = await Promise.all([has("school-leader"), has("bursar")]);
+  return leader && bursar;
+}
+
+/**
+ * The school's "someone else must approve" rule: `chosen` is the setting, `applies` is whether it's in
+ * force (it needs both a leader and a bursar, or nobody could approve).
+ */
+export async function approvalRule(schoolId: string) {
+  const doc = await PayrollSettingsModel.findOne({ school: schoolId }).select("separateApproval").lean<{ separateApproval?: boolean } | null>();
+  const chosen = !!doc?.separateApproval;
+  return { chosen, applies: chosen && (await hasLeaderAndBursar(schoolId)) };
+}
+
+/**
+ * Who prepared a payroll: whoever started it, plus anyone who refreshed or changed it as a draft.
+ * Once it has been reopened, whoever reopened it and anyone who changed it since.
+ */
+export const preparersOf = (run: { createdBy?: unknown; preparedBy?: unknown[]; reopened?: unknown[] }) =>
+  [...new Set([...(run.reopened?.length ? [] : [run.createdBy]), ...(run.preparedBy || [])].filter(Boolean).map(String))];
