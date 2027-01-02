@@ -33,10 +33,12 @@ export const connectDB = async () => {
 
   // Create new connection with pooling
   cached.promise = mongoose.connect(MONGODB_URI, {
-    // Connection pooling. Connections open as requests need them and then stay open while the
-    // instance lives: each new one costs a TLS handshake, so the pool no longer keeps a minimum of 2
-    // nor closes idle ones after 45 seconds (which made it reopen them, over and over, to keep 2).
-    maxPoolSize: 10, // Maximum connections in the pool
+    // Connection pooling. Connections open as requests need them, with no minimum kept open (a
+    // minimum of 2 made the pool reopen connections over and over). A connection left idle for a
+    // minute is closed: every warm Vercel instance holds its own pool, so pools that never shrank
+    // filled the free Atlas cluster's 500-connection limit and new connections were refused.
+    maxPoolSize: 5, // Maximum connections in the pool, per instance
+    maxIdleTimeMS: 60000, // Close a connection after a minute unused
     retryWrites: true,
     retryReads: true,
     // Timeouts
